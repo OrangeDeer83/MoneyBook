@@ -7923,3 +7923,27 @@ def t_widget_config():
     d.time.sleep(2.5)
     ns = d.shot("這個月的預購")
     d.check("預購預留：打開預購清單", d.has(ns, "預購清單", True), [n.text for n in ns if n.text][:30])
+
+
+@case(D, "欠款／報銷的帳沒有備註時，標題寫店家、下面小字寫分類；有備註的照舊寫備註", visual=True)
+def t_debt_bill_shop():
+    s = empty_seed()
+    t = s.expense(0, 800, S.C_DINNER, acc=None, note="")
+    t["shop"] = "MOS"
+    t.update(debtItems=[dict(who="Amy", amount=800, units=0, done=False, pays=[])], debtSelf=0)
+    t2 = s.expense(0, 2000, S.C_TRAFFIC, acc=None, note="ticket")
+    t2["shop"] = "EVA"
+    t2.update(debtItems=[dict(who="Amy", amount=2000, units=0, done=False, pays=[])], debtSelf=0)
+    d.fresh(s.json())
+    d.wait_text("本月支出", timeout=20)
+    open_reimb_debt_home()
+    f.tap_person("Amy")
+    f.person_page()
+    d.time.sleep(1)
+    ns = d.shot("Amy 的頁面")
+    mos = next((n for n in ns if n.text.startswith("MOS ")), None)
+    d.check("沒有備註那筆：標題「MOS 日期」", mos is not None, [n.text for n in ns if n.text][:30])
+    d.check("下面小字寫分類（晚餐）", mos is not None and any("晚餐" in n.text and 0 < n.cy - mos.cy < 90 for n in ns), [n.text for n in ns if n.text][:30])
+    d.check("有備註那筆照舊寫備註「ticket」、不寫店家", any(n.text.startswith("ticket ") for n in ns) and not any(n.text.startswith("EVA ") for n in ns),
+            [n.text for n in ns if n.text][:30])
+

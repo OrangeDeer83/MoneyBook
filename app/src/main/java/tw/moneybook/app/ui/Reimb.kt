@@ -189,13 +189,16 @@ fun catPath(d: AppData, t: Txn): String {
     return if (top.id == c.id) c.name else "${top.name} › ${c.name}"
 }
 
-/** 備註的第一行（太長就截斷）；沒有備註回傳空字串 */
+/** 備註的第一行（太長就截斷）；沒有備註用店家（使用者 12/5 要的）；都沒有回傳空字串 */
 private fun billNote(t: Txn): String {
-    val line = t.note.trim().lineSequence().firstOrNull()?.trim().orEmpty()
+    val line = t.note.trim().lineSequence().firstOrNull()?.trim().orEmpty().ifEmpty { t.shop.trim() }
     return if (line.length > 24) line.take(24) + "…" else line
 }
 
-/** 這筆是什麼：有備註就用備註（最能看出實際的項目），沒有就用分類路徑，後面接日期 */
+/** 標題用的是店家（沒有備註、有店家）：下面多一行小字寫分類 */
+private fun billFromShop(t: Txn): Boolean = t.note.isBlank() && t.shop.isNotBlank()
+
+/** 這筆是什麼：有備註就用備註（最能看出實際的項目），沒有用店家，再沒有才用分類路徑，後面接日期 */
 private fun billLabel(d: AppData, t: Txn): String {
     val date = LocalDate.ofEpochDay(t.day)
     val md = if (date.year == LocalDate.now().year) "${date.monthValue}/${date.dayOfMonth}" else "${date.year}/${date.monthValue}/${date.dayOfMonth}"
@@ -1586,6 +1589,7 @@ private fun ClaimBill(d: tw.moneybook.app.AppData, c: Claim, onClick: () -> Unit
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(billLabel(d, c.txn), style = MaterialTheme.typography.bodyLarge)
+                if (billFromShop(c.txn)) Text(catPath(d, c.txn), style = MaterialTheme.typography.labelSmall, color = cute.sub)
                 Text("應收 ${formatMoney(item.amount)}" + if (item.received > 0L) "・已收 ${formatMoney(item.received)}" else "", style = MaterialTheme.typography.labelMedium, color = cute.sub)
             }
             Text(status, style = MaterialTheme.typography.labelLarge, color = if (!item.closed) cute.income else cute.sub)
@@ -1611,6 +1615,7 @@ private fun DebtBill(d: tw.moneybook.app.AppData, r: DebtRef, onClick: () -> Uni
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(billLabel(d, r.t), style = MaterialTheme.typography.bodyLarge)
+                if (billFromShop(r.t)) Text(catPath(d, r.t), style = MaterialTheme.typography.labelSmall, color = cute.sub)
                 Text(
                     "欠 " + (if (r.currency.isEmpty()) formatMoney(item.amount) else "${formatFx(item.totalUnits, r.currency)}（約 ${formatMoney(item.amount)}）") +
                         if (back > 0L) "・已還 ${formatMoney(back)}" else "",
