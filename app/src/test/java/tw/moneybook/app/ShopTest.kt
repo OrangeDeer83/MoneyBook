@@ -127,4 +127,29 @@ class ShopTest {
         val s = data(t(food, "", shop = "7-11"), t(food, "", shop = "全聯"), t(food, "", shop = "7-11")).shopSuggestions()
         assertEquals(listOf("7-11", "全聯"), s)
     }
+
+    @Test
+    fun suggestionsFollowTheCategory() {
+        // 吃喝底下兩個子分類；另一個大分類
+        val kids = base.categories.filter { it.parentId == food }
+        val a = kids[0].id
+        val b = kids[1].id
+        val d = data(
+            t(shopCat, "", shop = "全聯"), t(shopCat, "", shop = "全聯"), t(shopCat, "", shop = "全聯"),
+            t(b, "", shop = "麥當勞"), t(b, "", shop = "麥當勞"),
+            t(a, "", shop = "早餐店"),
+            t(a, "", shop = "全聯"),
+        )
+        // 選了 a：先 a 用過的（早餐店、全聯各 1 次，全聯比較晚？一樣日期照出現順序），再同大分類的麥當勞
+        val sa = d.shopSuggestions(a)
+        assertEquals(setOf("早餐店", "全聯"), sa.take(2).toSet())
+        assertEquals("麥當勞", sa[2])
+        // 選了 b：麥當勞，再同大分類 a 用過的（早餐店、全聯），全聯不會因為購物用了 3 次就排前面
+        assertEquals("麥當勞", d.shopSuggestions(b)[0])
+        assertEquals(setOf("早餐店", "全聯"), d.shopSuggestions(b).drop(1).toSet())
+        // 選了購物：全聯第一，其他照次數
+        assertEquals(listOf("全聯", "麥當勞", "早餐店"), d.shopSuggestions(shopCat))
+        // 沒選分類：照次數
+        assertEquals(listOf("全聯", "麥當勞", "早餐店"), d.shopSuggestions())
+    }
 }

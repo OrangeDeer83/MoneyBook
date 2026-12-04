@@ -32,18 +32,36 @@ fun migrateCardShops(txns: List<Txn>): List<Txn> {
     }
 }
 
-/** 店家的建議：用過的店家，照用過的次數、最近用的日期排 */
-fun AppData.shopSuggestions(): List<String> {
-    class Stat(var n: Int = 0, var last: Long = Long.MIN_VALUE)
+/**
+ * 店家的建議：用過的店家，照用過的次數、最近用的日期排。
+ * 選了分類（catId）時先列這個分類用過的，再列同一個大分類（其他子分類）用過的，最後才是其他店家；
+ * 每一層各自照次數、日期排（使用者 12/5 要的）
+ */
+fun AppData.shopSuggestions(catId: Long? = null): List<String> {
+    class Stat(var n: Int = 0, var last: Long = Long.MIN_VALUE, var tier: Int = 2)
+    val cat = catId?.let { catMap[it] }
+    val top = cat?.let { topOf(it).id }
     val m = LinkedHashMap<String, Stat>()
+    // 每家店只算它最近的那一層（同分類 0、同大分類 1、其他 2）裡的次數
     for (t in txns) {
         val s = t.shop.trim()
         if (s.isEmpty() || t.adjust) continue
-        val st = m.getOrPut(s) { Stat() }
+        val tc = t.categoryId?.let { catMap[it] }
+        val tier = when {
+            cat == null -> 2
+            tc?.id == cat.id -> 0
+            tc != null && topOf(tc).id == top -> 1
+            else -> 2
+        }
+        val st = m.getOrPut(s) { Stat(tier = tier) }
+        if (tier < st.tier) { st.tier = tier; st.n = 0; st.last = Long.MIN_VALUE }
+        if (tier > st.tier) continue
         st.n++
         if (t.day > st.last) st.last = t.day
     }
-    return m.entries.sortedWith(compareByDescending<Map.Entry<String, Stat>> { it.value.n }.thenByDescending { it.value.last }).map { it.key }
+    return m.entries.sortedWith(
+        compareBy<Map.Entry<String, Stat>> { it.value.tier }.thenByDescending { it.value.n }.thenByDescending { it.value.last }
+    ).map { it.key }
 }
 
 /** 照上次的記法：src＝銀行寫的是同一家店的最近一筆；exact＝金額也一樣（備註、分類也照它帶） */

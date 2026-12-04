@@ -300,7 +300,7 @@ fun CardPendCard(vm: MoneyViewModel, all: List<CardPend>, onEdit: (Long) -> Unit
     shopAsk?.let { (p, cardId) ->
         val (catId, est, amt) = shopRest
         var shop by remember(p.id) { mutableStateOf("") }
-        val sugg = remember(d) { d.shopSuggestions().take(8) }
+        val sugg = remember(d, catId) { d.shopSuggestions(catId).take(8) }
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { shopAsk = null },
             title = { Text("${p.label.ifEmpty { "銀行" }} 的通知沒寫商店") },

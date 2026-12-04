@@ -697,7 +697,8 @@ fun EditScreen(
                 }
                 // 點店家格：用過的店家，打字時跟著篩選，點一下填上
                 if (shopOpen && shopFocused) {
-                    val sugg = remember(d) { d.shopSuggestions() }
+                    // 選了分類：先列這個分類用過的店家，再列同大分類的，最後其他
+                    val sugg = remember(d, catId) { d.shopSuggestions(catId) }
                     SuggestRow("用過的店家", filterSuggestions(sugg, shop).take(8), shop, { s -> shop = s; focus.clearFocus() }, Modifier.layoutId("sugg"))
                 }
                 noteField(Modifier.layoutId("note"))
