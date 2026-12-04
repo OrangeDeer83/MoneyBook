@@ -479,19 +479,10 @@ fun AccountDetailScreen(
         )
     }
     if (fetchAsk) {
-        AlertDialog(
-            onDismissRequest = { fetchAsk = false },
-            title = { Text("上網更新匯率？") },
-            text = {
-                Text(
-                    "記帳本平常完全不連網。開啟後，只有按「上網更新」（或持股頁的「抓最新價格」）時，" +
-                        "才會把幣別代碼（例如 USDTWD）傳給 Yahoo Finance 查匯率，不會傳送任何記帳資料。\n" +
-                        "之後可以隨時在「設定匯率」裡關閉。",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            },
-            confirmButton = { TextButton(onClick = { vm.setPriceFetch(true); fetchAsk = false; vm.refreshRates() }) { Text("開啟並更新") } },
-            dismissButton = { TextButton(onClick = { fetchAsk = false }) { Text("不要") } },
+        NetConsentDialog(
+            "上網更新匯率？", "開啟並更新",
+            onConfirm = { vm.setPriceFetch(true); fetchAsk = false; vm.refreshRates() },
+            onDismiss = { fetchAsk = false },
         )
     }
     if (editing) {

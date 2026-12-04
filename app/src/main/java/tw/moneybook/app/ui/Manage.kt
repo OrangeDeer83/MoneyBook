@@ -533,18 +533,10 @@ fun AccountsScreen(vm: MoneyViewModel, onOpen: (Long) -> Unit, onAsset: () -> Un
     }
     FetchReportDialog(vm)
     if (fetchAsk) {
-        AlertDialog(
-            onDismissRequest = { fetchAsk = false },
-            title = { Text("上網抓最新價格？") },
-            text = {
-                Text(
-                    "記帳本平常完全不連網。開啟後，按「更新全部價格」或進投資帳戶按「抓最新價格」時，" +
-                        "才會把持股的代號傳給 Yahoo Finance 查價格，不會傳送任何記帳資料。\n之後可以隨時在投資帳戶的持股頁下方關閉。",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            },
-            confirmButton = { TextButton(onClick = { vm.setPriceFetch(true); fetchAsk = false; vm.refreshPrices() }) { Text("開啟並抓價") } },
-            dismissButton = { TextButton(onClick = { fetchAsk = false }) { Text("不要") } },
+        NetConsentDialog(
+            "上網抓最新價格？", "開啟並抓價",
+            onConfirm = { vm.setPriceFetch(true); fetchAsk = false; vm.refreshPrices() },
+            onDismiss = { fetchAsk = false },
         )
     }
     if (adding) {

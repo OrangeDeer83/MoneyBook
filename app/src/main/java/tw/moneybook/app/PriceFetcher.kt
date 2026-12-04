@@ -8,6 +8,22 @@ import java.net.URL
 import java.time.Instant
 import java.time.ZoneId
 
+/** 已同意上網抓價時，打開投資帳戶看到持股價格幾天以上沒更新，就自動抓一次 */
+const val PRICE_STALE_DAYS = 3L
+
+/**
+ * 打開「上網抓價與匯率」前給使用者看的說明（四個同意視窗共用，見 ui/Common.kt 的 NetConsentDialog）。
+ * 會自動連網的時機都要列在這裡：改了自動抓價、自動查匯率的時機，這段也要跟著改（NetConsentTest 會檢查）。
+ */
+val NET_CONSENT_TEXT: String = listOf(
+    "記帳本平常不連網。開啟後，這些時候會連到 Yahoo Finance：",
+    "・按抓價格、更新匯率的按鈕時",
+    "・每天第一次打開 App、打開投資帳戶（價格 $PRICE_STALE_DAYS 天以上沒更新）、快速加入持股後，自動更新持股價格",
+    "・記外幣消費、還沒有那個幣別的匯率時，自動查匯率",
+    "只會送出股票代號或幣別代碼（例如 2330、USDTWD），不會傳送任何記帳資料；Yahoo 會看到手機連網用的 IP 位址。",
+    "之後可以隨時在投資帳戶的持股頁下方，或外幣帳戶的「設定匯率」裡關閉。",
+).joinToString("\n")
+
 /**
  * 從 Yahoo Finance 的公開行情介面抓最新價格（台股、美股、加密貨幣都用同一個來源）。
  * 只會把「代號」送出去，不會送任何記帳資料。抓不到就回傳 null，不影響手動輸入的價格。

@@ -191,18 +191,14 @@ fun FxSpendDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
     )
     if (askConsent) {
-        AlertDialog(
-            onDismissRequest = { askConsent = false },
-            title = { Text("上網更新匯率？") },
-            text = { Text("只會傳送幣別代碼（例如 $code）去抓目前匯率，不會傳送任何記帳資料。之後可以在「設定匯率」裡關閉。") },
-            confirmButton = {
-                TextButton(onClick = {
-                    askConsent = false
-                    vm.setPriceFetch(true)
-                    vm.fetchRateOf(code) { r -> if (r != null) { rateStr = rateText(r); rateTouched = true } }
-                }) { Text("允許並更新") }
+        NetConsentDialog(
+            "上網更新匯率？", "允許並更新",
+            onConfirm = {
+                askConsent = false
+                vm.setPriceFetch(true)
+                vm.fetchRateOf(code) { r -> if (r != null) { rateStr = rateText(r); rateTouched = true } }
             },
-            dismissButton = { TextButton(onClick = { askConsent = false }) { Text("不要") } },
+            onDismiss = { askConsent = false },
         )
     }
 }

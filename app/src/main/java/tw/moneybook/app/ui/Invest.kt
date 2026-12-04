@@ -159,10 +159,11 @@ fun InvestSection(vm: MoneyViewModel, a: Account, onHolding: (String) -> Unit = 
         dialog = "tradeEdit"
     }
 
-    // 已同意上網抓價、而且這個帳戶有持股超過 3 天沒更新，打開這一頁時自動抓一次這個帳戶的（每個月就會有幾次價格當代表）
+    // 已同意上網抓價、而且這個帳戶有持股 3 天以上沒更新，打開這一頁時自動抓一次這個帳戶的（每個月就會有幾次價格當代表）
+    // 天數跟同意視窗的說明共用 PRICE_STALE_DAYS
     LaunchedEffect(a.id) {
         val today = LocalDate.now().toEpochDay()
-        if (d.prefs.priceFetch && vm.autoFetched.add(a.id) && pf.positions.any { today - it.priceDay >= 3L }) vm.refreshPrices(silent = true, accountId = a.id)
+        if (d.prefs.priceFetch && vm.autoFetched.add(a.id) && pf.positions.any { today - it.priceDay >= tw.moneybook.app.PRICE_STALE_DAYS }) vm.refreshPrices(silent = true, accountId = a.id)
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -290,19 +291,10 @@ fun InvestSection(vm: MoneyViewModel, a: Account, onHolding: (String) -> Unit = 
                 onDismiss = { dialog = "" },
             )
         }
-        "fetchAsk" -> AlertDialog(
-            onDismissRequest = { dialog = "" },
-            title = { Text("上網抓最新價格？") },
-            text = {
-                Text(
-                    "記帳本平常完全不連網。開啟後，只有按「抓最新價格」，或打開這一頁而且超過 3 天沒更新時，" +
-                        "才會把這個帳戶持股的代號傳給 Yahoo Finance 查價格，不會傳送任何記帳資料。\n" +
-                        "每個月會留下幾次價格當作當月的代表。之後可以隨時在持股頁下方關閉。",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            },
-            confirmButton = { TextButton(onClick = { vm.setPriceFetch(true); dialog = ""; vm.refreshPrices(accountId = a.id) }) { Text("開啟並抓價") } },
-            dismissButton = { TextButton(onClick = { dialog = "" }) { Text("不要") } },
+        "fetchAsk" -> NetConsentDialog(
+            "上網抓最新價格？", "開啟並抓價",
+            onConfirm = { vm.setPriceFetch(true); dialog = ""; vm.refreshPrices(accountId = a.id) },
+            onDismiss = { dialog = "" },
         )
         "sync" -> AlertDialog(
             onDismissRequest = { dialog = "" },

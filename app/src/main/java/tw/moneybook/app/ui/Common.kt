@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -72,6 +73,25 @@ fun CuteCard(
     val base = modifier.clip(RoundedCornerShape(24.dp)).background(color)
     val clickable = if (onClick != null) base.clickable(onClick = onClick) else base
     Column(clickable.padding(padding), content = content)
+}
+
+/**
+ * 打開「上網抓價與匯率」的同意視窗。標題和按鈕看是從哪裡打開的，說明都一樣（NET_CONSENT_TEXT），
+ * 這樣每個入口寫的連網時機才不會跟實際不一致。字放大時說明可以捲動。
+ */
+@Composable
+fun NetConsentDialog(title: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                Text(tw.moneybook.app.NET_CONSENT_TEXT, style = MaterialTheme.typography.bodyMedium)
+            }
+        },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(confirm) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("不要") } },
+    )
 }
 
 /** 分類圖示：粉彩底色的圓角方塊 + 表情符號 */

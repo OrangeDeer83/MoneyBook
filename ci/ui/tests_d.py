@@ -7947,3 +7947,36 @@ def t_debt_bill_shop():
     d.check("有備註那筆照舊寫備註「ticket」、不寫店家", any(n.text.startswith("ticket ") for n in ns) and not any(n.text.startswith("EVA ") for n in ns),
             [n.text for n in ns if n.text][:30])
 
+
+
+NET_LINES = ["每天第一次打開 App", "快速加入持股後", "記外幣消費", "不會傳送任何記帳資料", "IP 位址"]
+
+
+def net_consent_check(where):
+    ns = d.shot(f"同意視窗（{where}）")
+    txt = "\n".join(n.text for n in ns if n.text)
+    miss = [s for s in NET_LINES if s not in txt]
+    d.check(f"{where}：說明寫出所有會自動連網的時機、只送代號、Yahoo 看得到 IP", not miss, miss)
+    d.check(f"{where}：不再寫「只有按…才會」「完全不連網」", "只有按" not in txt and "完全不連網" not in txt)
+    d.tap_text("不要", exact=True)
+    d.time.sleep(0.8)
+
+
+@case(D, "上網抓價與匯率的同意視窗：三個入口都寫出會自動連網的時機（每天打開 App、打開投資帳戶、快速加入持股、記外幣消費）、只送代號、Yahoo 看得到 IP", visual=True)
+def t_net_consent_text():
+    d.fresh(invest_seed().json())
+    acc_tab()
+    d.tap_text("更新全部價格", exact=True)
+    d.wait_text("上網抓最新價格？", timeout=10)
+    net_consent_check("帳戶總覽的更新全部價格")
+    open_account("測試證券")
+    d.tap_text("抓最新價格", exact=True)
+    d.wait_text("上網抓最新價格？", timeout=10)
+    net_consent_check("投資帳戶的抓最新價格")
+    d.fresh(usd_seed())
+    open_account("美元帳戶")
+    d.tap_text("上網更新", exact=True)
+    d.wait_text("上網更新匯率？", timeout=10)
+    net_consent_check("美元帳戶的上網更新")
+    ns = d.shot("按不要之後")
+    d.check("按不要：沒有開啟（匯率還是 31.5）", d.has(ns, "目前匯率 31.5（最近一次買賣）", True))
