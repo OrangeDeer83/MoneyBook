@@ -411,7 +411,12 @@ fun AppData.pendSubTxn(p: CardPend, m: SubMatch, id: Long, twd: Long? = null, pe
         p.cur.isEmpty() -> subTxn(s, p.day, id, p.amount, false)
         else -> subTxn(s, p.day, id, twd ?: subTwd(s) ?: return null, pending)
     }
-    return t.copy(time = p.minute, tags = (t.tags + CARD_NOTI_TAG).distinct(), noti = p.mainSrc)
+    // 店家照通知（同一家店以前記過就用你的叫法）；之前漏了，對到訂閱的那筆沒有店家（使用者 12/5 回報）
+    val ps = pendShop(p, false)
+    return t.copy(
+        time = p.minute, tags = (t.tags + CARD_NOTI_TAG).distinct(), noti = p.mainSrc,
+        shop = t.shop.ifBlank { ps.shop }, bankShop = t.bankShop.ifBlank { p.merchant },
+    )
 }
 
 // ───────── 「收到的通知」旁邊的標籤 ─────────

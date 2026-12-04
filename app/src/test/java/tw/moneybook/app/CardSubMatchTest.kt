@@ -87,6 +87,9 @@ class CardSubMatchTest {
         assertEquals(d15 + 1, t.day)
         assertEquals(cat, t.categoryId)
         assertEquals(listOf("娛樂", Sub.TAG, CARD_NOTI_TAG), t.tags)
+        // 店家照通知（之前漏了：對到訂閱的那筆沒有店家）
+        assertEquals("NETFLIX", t.shop)
+        assertEquals("NETFLIX", t.bankShop)
         // 存檔讀檔：不是這個訂閱
         val p = pend(390).copy(notSub = true)
         assertTrue(CardPendCodec.decode(CardPendCodec.encode(listOf(p))).single().notSub)
