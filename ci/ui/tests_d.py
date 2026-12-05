@@ -5145,7 +5145,7 @@ def t_sub_shop():
     d.time.sleep(1)
     ns = d.shot("點店家格")
     d.check("列出用過的店家 Spotify AB", d.has(ns, "用過的店家", True) and d.has(ns, "Spotify AB", True), [n.text for n in ns if n.text][:25])
-    d.fill(d.wait(lambda n: n.desc == "店家", 8, "店家"), "Spotify 家庭")
+    d.fill(d.wait(lambda n: n.desc == "店家", 8, "店家"), "SpotifyFamily")      # adb 打不了中文和空白
     d.hide_ime()
     d.time.sleep(0.5)
     sub_save()
@@ -5153,9 +5153,9 @@ def t_sub_shop():
     d.tap_text("Spotify", exact=True)
     d.wait_text("修改訂閱", timeout=8)
     d.time.sleep(0.8)
-    shop = _scroll_find(lambda n: n.text == "Spotify 家庭")
+    shop = _scroll_find(lambda n: n.text == "SpotifyFamily")
     d.shot("存好再打開")
-    d.check("存好再打開：店家是 Spotify 家庭", shop is not None, [n.text for n in d.nodes() if n.text][-15:])
+    d.check("存好再打開：店家是 SpotifyFamily", shop is not None, [n.text for n in d.nodes() if n.text][-15:])
     d.tap_back()
     d.time.sleep(1)
     d.tap_back()
@@ -5166,7 +5166,7 @@ def t_sub_shop():
     d.tap(d.wait(lambda n: n.desc == "記 Spotify", 8, "記 Spotify"))
     d.time.sleep(1.2)
     ns = d.shot("記好 Spotify")
-    d.check("記出來的那筆店家是 Spotify 家庭、標 #訂閱", d.has(ns, "Spotify 家庭", False) and d.has(ns, "#訂閱", True), [n.text for n in ns if n.text][:25])
+    d.check("記出來的那筆店家是 SpotifyFamily、標 #訂閱", d.has(ns, "SpotifyFamily", False) and d.has(ns, "#訂閱", True), [n.text for n in ns if n.text][:25])
 
 
 @case(D, "訂閱：改成每 2 週、星期可以複選；暫停後清單寫已暫停、不算合計", visual=True)
