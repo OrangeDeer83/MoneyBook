@@ -108,6 +108,9 @@ class WidgetLayoutTest {
         // 字放大：數字也要比較高
         assertEquals(2, WBlocks.plan(nums.copy(font = 2), 0, 164f).units)
         assertEquals(1, WBlocks.plan(nums.copy(font = 2), 0, 120f).units)
+        // 很高的小工具也最多畫 10 格（桌面小工具一欄最多放 10 個）
+        val many = WLayout(1, "m", CardLayout((1..12).map { CardRow(WBlocks.SPEND) }))
+        assertEquals(WBlocks.MAX_UNITS, WBlocks.plan(many, 0, 2000f).units)
         // 沒有區塊
         assertEquals(0, WBlocks.plan(WLayout(1, "e", CardLayout(emptyList())), 0, 300f).units)
     }

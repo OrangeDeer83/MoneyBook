@@ -111,7 +111,10 @@ class ComposeWidget : GlanceAppWidget() {
         }
         provideContent {
             val size = LocalSize.current
-            val (wDp, hDp) = portraitSize(context, wid) ?: (size.width.value to size.height.value)
+            // 拉大縮小時 Glance 會換新的 options 重畫；之前每次去系統問，拿到的是剛放上去時的大小（使用者 12/5：
+            // 從 3 格縮成 1 格，那一排還是照 3 格高畫，字被切掉、下面的圓角不見）
+            val opts = androidx.glance.appwidget.LocalAppWidgetOptions.current
+            val (wDp, hDp) = portraitSize(opts) ?: portraitSize(context, wid) ?: (size.width.value to size.height.value)
             // 記下現在的大小：長按 → 設定打開排版頁時，預覽用這個大小
             if (wid != 0) WidgetBinds.setSize(context, wid, wDp.toInt(), hDp.toInt())
             if (l == null) {
@@ -139,6 +142,11 @@ private fun portraitSize(context: Context, wid: Int): Pair<Float, Float>? {
     } catch (_: Exception) {
         return null
     }
+    return portraitSize(o)
+}
+
+private fun portraitSize(o: android.os.Bundle?): Pair<Float, Float>? {
+    if (o == null) return null
     val w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
     val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
     return if (w > 0 && h > 0) w.toFloat() to h.toFloat() else null
@@ -151,21 +159,27 @@ private fun Body(context: Context, d: AppData, l: WLayout, pendN: Int, wDp: Floa
     val tplN = WBlocks.tplIds(d, l.opts).size
     val p = WBlocks.plan(l, tplN, hDp)
     val inner = wDp - WBlocks.PAD * 2
+    // 每一格平分小工具實際的高度（不寫死幾 dp）：系統給的大小不準或慢一步時，也不會畫到小工具外面被切掉。
+    // 排與排之間的空隙用每一格上下各一半的 padding（Glance 一欄最多 10 個東西，不另外放 Spacer）
+    val halfGap = WBlocks.GAP / 2
     Column(
-        GlanceModifier.fillMaxSize().background(c.bg).cornerRadius(android.R.dimen.system_app_widget_background_radius).padding(WBlocks.PAD.dp),
+        GlanceModifier.fillMaxSize().background(c.bg).cornerRadius(android.R.dimen.system_app_widget_background_radius)
+            .padding(horizontal = WBlocks.PAD.dp, vertical = (WBlocks.PAD - halfGap).dp),
     ) {
-        p.rows.forEachIndexed { k0, (i, units) ->
+        p.rows.forEach { (i, units) ->
             val r = l.layout.rows[i]
-            if (k0 > 0) Spacer(GlanceModifier.height(WBlocks.GAP.dp))
-            Row(GlanceModifier.fillMaxWidth().height(p.height(units).dp)) {
-                if (!r.half) {
-                    Box(GlanceModifier.defaultWeight().fillMaxHeight()) { Block(context, d, l, c, r.left!!, false, f, pendN, inner, units, p.unit) }
-                } else {
-                    val half = (inner - WBlocks.GAP) / 2
-                    listOf(r.left, r.right).forEachIndexed { k, bid ->
-                        if (k == 1) Spacer(GlanceModifier.width(WBlocks.GAP.dp))
-                        Box(GlanceModifier.defaultWeight().fillMaxHeight()) {
-                            if (bid != null) Block(context, d, l, c, bid, true, f, pendN, half, units, p.unit)
+            // 常用記帳佔好幾格：一格畫一排；半排旁邊的區塊畫在第一格
+            for (sub in 0 until units) {
+                Row(GlanceModifier.fillMaxWidth().defaultWeight().padding(vertical = halfGap.dp)) {
+                    if (!r.half) {
+                        Box(GlanceModifier.defaultWeight().fillMaxHeight()) { Block(context, d, l, c, r.left!!, false, f, pendN, inner, sub) }
+                    } else {
+                        val half = (inner - WBlocks.GAP) / 2
+                        listOf(r.left, r.right).forEachIndexed { k, bid ->
+                            if (k == 1) Spacer(GlanceModifier.width(WBlocks.GAP.dp))
+                            Box(GlanceModifier.defaultWeight().fillMaxHeight()) {
+                                if (bid != null && (bid == WBlocks.TPLS || sub == 0)) Block(context, d, l, c, bid, true, f, pendN, half, sub)
+                            }
                         }
                     }
                 }
@@ -174,9 +188,9 @@ private fun Body(context: Context, d: AppData, l: WLayout, pendN: Int, wDp: Floa
     }
 }
 
-/** 一個區塊；wDp＝這個區塊多寬（畫條的長度用）；units、unit：佔幾格、一格多高（常用記帳一格一排） */
+/** 一個區塊；wDp＝這個區塊多寬（畫條的長度用）；sub：常用記帳畫第幾排 */
 @Composable
-private fun Block(context: Context, d: AppData, l: WLayout, c: GColors, id: String, half: Boolean, f: Float, pendN: Int, wDp: Float, units: Int, unit: Float) {
+private fun Block(context: Context, d: AppData, l: WLayout, c: GColors, id: String, half: Boolean, f: Float, pendN: Int, wDp: Float, sub: Int) {
     val today = LocalDate.now()
     val open = openApp(context, widgetOpen(id, l, today))
     val cellMod = GlanceModifier.fillMaxSize().background(c.cell).cornerRadius(android.R.dimen.system_app_widget_inner_radius)
@@ -232,17 +246,13 @@ private fun Block(context: Context, d: AppData, l: WLayout, c: GColors, id: Stri
             val cells: List<Long?> = ids + null
             val per = WBlocks.tplPerRow(half)
             val icon = WBlocks.tplShowIcon(wDp, per, f)
-            Column(GlanceModifier.fillMaxSize()) {
-                cells.chunked(per).take(units).forEachIndexed { ri, row ->
-                    if (ri > 0) Spacer(GlanceModifier.height(WBlocks.GAP.dp))
-                    Row(GlanceModifier.fillMaxWidth().height(unit.dp)) {
-                        (0 until per).forEach { k ->
-                            if (k > 0) Spacer(GlanceModifier.width(4.dp))
-                            val tid = row.getOrNull(k)
-                            Box(GlanceModifier.defaultWeight().fillMaxHeight()) {
-                                if (k < row.size) TplBlockCell(context, d, c, tid, f, icon)
-                            }
-                        }
+            val row = cells.chunked(per).getOrNull(sub) ?: return
+            Row(GlanceModifier.fillMaxSize()) {
+                (0 until per).forEach { k ->
+                    if (k > 0) Spacer(GlanceModifier.width(4.dp))
+                    val tid = row.getOrNull(k)
+                    Box(GlanceModifier.defaultWeight().fillMaxHeight()) {
+                        if (k < row.size) TplBlockCell(context, d, c, tid, f, icon)
                     }
                 }
             }

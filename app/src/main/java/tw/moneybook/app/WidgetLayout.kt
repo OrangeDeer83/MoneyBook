@@ -158,6 +158,9 @@ object WBlocks {
     /** 小工具高 heightDp 大約是幾格（至少一格） */
     fun cellsOf(heightDp: Float): Int = Math.round((heightDp + 12f) / CELL_H).coerceAtLeast(1)
 
+    /** 最多畫幾格：桌面小工具（Glance）一欄最多放 10 個東西 */
+    const val MAX_UNITS = 10
+
     /** 一格最少要多高（dp，字中等），再矮字就放不下了：這時少畫一排，不縮小字 */
     fun unitMin(id: String): Float = when {
         id == TOP3 -> 74f
@@ -184,7 +187,7 @@ object WBlocks {
         val rows = l.layout.rows
         if (rows.isEmpty()) return Plan(emptyList(), 0f)
         val f = fontScale(l.font)
-        var cap = minOf(cellsOf(heightDp), totalUnits(l.layout, tplCount))
+        var cap = minOf(cellsOf(heightDp), totalUnits(l.layout, tplCount), MAX_UNITS)
         while (true) {
             val shown = ArrayList<Pair<Int, Int>>()
             var left = cap
