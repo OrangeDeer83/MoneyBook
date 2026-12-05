@@ -70,6 +70,12 @@ class WidgetLayoutTest {
         fun h(cells: Int) = 88f * cells - 12f      // 跟排版頁預覽估的一樣
         assertEquals(3, WBlocks.cellsOf(h(3)))
         assertEquals(1, WBlocks.cellsOf(20f))
+        // 桌面照實際大小挑版本：每個版本的最矮高度算回去剛好是那個格數，再矮一點就是少一格
+        for (n in 1..WBlocks.MAX_UNITS) {
+            assertEquals(n, WBlocks.cellsOf(WBlocks.cellsMinHeight(n) + 1f))
+            assertEquals(n, WBlocks.cellsOf(WBlocks.cellsHeight(n)))
+            if (n > 1) assertEquals(n - 1, WBlocks.cellsOf(WBlocks.cellsMinHeight(n) - 2f))
+        }
         // 3 格高：前 3 排，每排一格
         val p3 = WBlocks.plan(l, 3, h(3))
         assertEquals(listOf(0 to 1, 1 to 1, 2 to 1), p3.rows)

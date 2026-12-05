@@ -90,10 +90,14 @@ private class GColors(l: WLayout, p: tw.moneybook.app.ui.Pal) {
 
 class ComposeWidget : GlanceAppWidget() {
     /**
-     * 只畫一種大小，自己讀系統記的「直向時的寬、高」來算放得下幾排：用 Exact 時有些桌面（例如小米）會挑橫向那個比較矮的版本，
-     * 下面明明還有空位卻少畫好幾排（使用者 11/28 回報）。拉大縮小時系統會通知，重新畫
+     * 高幾格就畫幾排：先畫好 1～10 格高的版本，由桌面照小工具「實際」的大小挑放得下的最高那個。
+     * 不能信桌面回報的高度：11/28 用 Exact 時小米挑了橫向那個比較矮的版本、少畫好幾排；
+     * 12/5 改讀「直向的高」，縮小之後回報的還是比實際高，4 排全擠進 1 格多（使用者截圖）。
+     * 寬度還是讀系統回報的（只用來算進度條多長）
      */
-    override val sizeMode: SizeMode = SizeMode.Single
+    override val sizeMode: SizeMode = SizeMode.Responsive(
+        (1..WBlocks.MAX_UNITS).map { n -> androidx.compose.ui.unit.DpSize(40.dp, WBlocks.cellsMinHeight(n).dp) }.toSet()
+    )
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val d0 = loadData(context)
@@ -110,13 +114,14 @@ class ComposeWidget : GlanceAppWidget() {
             0
         }
         provideContent {
-            val size = LocalSize.current
-            // 拉大縮小時 Glance 會換新的 options 重畫；之前每次去系統問，拿到的是剛放上去時的大小（使用者 12/5：
-            // 從 3 格縮成 1 格，那一排還是照 3 格高畫，字被切掉、下面的圓角不見）
+            // 這個版本是幾格高（桌面挑的，見 sizeMode）
+            val cells = WBlocks.cellsOf(LocalSize.current.height.value + 1f)
+            val hDp = WBlocks.cellsHeight(cells)
             val opts = androidx.glance.appwidget.LocalAppWidgetOptions.current
-            val (wDp, hDp) = portraitSize(opts) ?: portraitSize(context, wid) ?: (size.width.value to size.height.value)
-            // 記下現在的大小：長按 → 設定打開排版頁時，預覽用這個大小
-            if (wid != 0) WidgetBinds.setSize(context, wid, wDp.toInt(), hDp.toInt())
+            val reported = portraitSize(opts) ?: portraitSize(context, wid)
+            val wDp = reported?.first ?: 250f
+            // 記下系統回報的大小：長按 → 設定打開排版頁時，預覽用這個大小（每個版本都會跑這裡，不能記版本的高）
+            if (wid != 0 && reported != null) WidgetBinds.setSize(context, wid, reported.first.toInt(), reported.second.toInt())
             if (l == null) {
                 val c = GColors(WBlocks.example(0, "", d0), palOf(d0.prefs.palette))
                 Column(
