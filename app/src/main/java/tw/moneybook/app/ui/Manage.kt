@@ -537,6 +537,7 @@ fun AccountsScreen(vm: MoneyViewModel, onOpen: (Long) -> Unit, onAsset: () -> Un
             "上網抓最新價格？", "開啟並抓價",
             onConfirm = { vm.setPriceFetch(true); fetchAsk = false; vm.refreshPrices() },
             onDismiss = { fetchAsk = false },
+            lead = "按「開啟並抓價」會先抓所有投資帳戶持股的價格。",
         )
     }
     if (adding) {
