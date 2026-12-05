@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 以上的系統備份（Google 備份）與換手機搬資料：記帳資料照常帶走，刷卡通知原文只留在這支手機上 -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="card_notis.json" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="card_notis.json" />
+    </device-transfer>
+</data-extraction-rules>

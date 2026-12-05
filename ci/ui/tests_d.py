@@ -7980,3 +7980,38 @@ def t_net_consent_text():
     net_consent_check("美元帳戶的上網更新")
     ns = d.shot("按不要之後")
     d.check("按不要：沒有開啟（匯率還是 31.5）", d.has(ns, "目前匯率 31.5（最近一次買賣）", True))
+
+
+@case(D, "系統備份的說法：我的頁最下面寫記帳資料只存在手機裡、有開 Google 備份也會備份到自己的 Google 帳戶；刷卡通知頁寫原文不跟著 Google 備份", visual=True)
+def t_backup_wording():
+    s = S.Seed(f.today())
+    d.fresh(card_noti_seed(s))
+    card_noti_on()
+    f.tab("我的")
+    d.wait(lambda n: n.text == "帳本管理", 10, "我的")
+    foot = None
+    h = d._screen()[1]
+    for _ in range(8):
+        foot = next((n for n in d.nodes() if "記得定期備份" in n.text), None)
+        if foot:
+            break
+        d.swipe(540, int(h * 0.7), 540, int(h * 0.3), 400)
+        d.time.sleep(0.6)
+    d.shot("我的頁最下面")
+    d.check("最下面寫「記帳資料只存在這支手機裡（手機有開 Google 備份的話，也會備份到你自己的 Google 帳戶）」",
+            foot is not None and "記帳資料只存在這支手機裡" in foot.text and "也會備份到你自己的 Google 帳戶" in foot.text, foot.text if foot else None)
+    # 捲回最上面再進刷卡通知
+    for _ in range(4):
+        d.swipe(540, int(h * 0.3), 540, int(h * 0.8), 300)
+        d.time.sleep(0.4)
+    f.me_page("刷卡通知")
+    d.wait_text("正在收集刷卡通知", timeout=10)
+    line = None
+    for _ in range(8):
+        line = next((n for n in d.nodes() if n.text.startswith("原文只存在這支手機裡")), None)
+        if line:
+            break
+        d.swipe(540, int(h * 0.7), 540, int(h * 0.3), 400)
+        d.time.sleep(0.6)
+    d.shot("刷卡通知頁最下面")
+    d.check("寫「原文只存在這支手機裡（不放進備份檔，也不跟著 Google 備份）」", line is not None and "也不跟著 Google 備份" in line.text, line.text if line else None)

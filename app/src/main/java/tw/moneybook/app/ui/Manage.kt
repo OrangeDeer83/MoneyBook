@@ -171,7 +171,7 @@ fun MeScreen(vm: MoneyViewModel, open: (String) -> Unit) {
         }
         item {
             Text(
-                "記帳本 v${tw.moneybook.app.BuildConfig.VERSION_NAME}・資料只存在這支手機裡，記得定期備份喔",
+                "記帳本 v${tw.moneybook.app.BuildConfig.VERSION_NAME}・記帳資料只存在這支手機裡（手機有開 Google 備份的話，也會備份到你自己的 Google 帳戶），記得定期備份喔",
                 style = MaterialTheme.typography.bodySmall,
                 color = cute.sub,
                 modifier = Modifier.padding(start = 8.dp, top = 4.dp),

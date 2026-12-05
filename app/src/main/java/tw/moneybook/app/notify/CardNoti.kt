@@ -27,11 +27,12 @@ import tw.moneybook.app.pruneCaptured
 import java.io.File
 
 /**
- * 收到的通知（只有勾選的 App 的）：存在手機自己的檔案裡（不跟著備份），原文留 7 天。
+ * 收到的通知（只有勾選的 App 的）：存在手機自己的檔案裡，原文留 7 天。不放進備份檔，
+ * 系統備份（Google 備份、換手機搬資料）也排除這個檔（res/xml/backup_rules.xml、data_extraction_rules.xml，BackupRulesTest 會檢查檔名）。
  * 第一步只收集、給使用者看，還不會記帳；之後讀欄位、教範本都用這裡的原文。
  */
 object CardNotiLog {
-    private const val FILE = "card_notis.json"
+    internal const val FILE = "card_notis.json"
     private val lock = Any()
     private val _version = MutableStateFlow(0)
 

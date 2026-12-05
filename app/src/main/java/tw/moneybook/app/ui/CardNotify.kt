@@ -615,7 +615,7 @@ private fun NotiOverview(vm: MoneyViewModel, onEditApps: () -> Unit, onOpenApp: 
             Spacer(Modifier.height(8.dp))
             SoftButton("停用刷卡通知", { ask = "off" }, Modifier.fillMaxWidth())
             Spacer(Modifier.height(6.dp))
-            Text("原文只存在這支手機裡、不跟著備份，超過 7 天的自動刪掉。", style = MaterialTheme.typography.labelSmall, color = cute.sub)
+            Text("原文只存在這支手機裡（不放進備份檔，也不跟著 Google 備份），超過 7 天的自動刪掉。", style = MaterialTheme.typography.labelSmall, color = cute.sub)
         }
     }
     when (ask) {

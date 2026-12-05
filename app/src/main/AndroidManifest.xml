@@ -15,8 +15,11 @@
         </intent>
     </queries>
 
+    <!-- 系統備份（Google 備份、換手機搬資料）照常帶記帳資料，但不帶刷卡通知原文（見 res/xml 的兩個規則檔） -->
     <application
         android:allowBackup="true"
+        android:fullBackupContent="@xml/backup_rules"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:label="${appLabel}"

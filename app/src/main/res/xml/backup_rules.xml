@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 以下的系統備份（Google 備份）：記帳資料照常備份，刷卡通知原文只留在這支手機上 -->
+<full-backup-content>
+    <exclude domain="file" path="card_notis.json" />
+</full-backup-content>
