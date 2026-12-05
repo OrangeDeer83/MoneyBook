@@ -295,6 +295,7 @@ fun InvestSection(vm: MoneyViewModel, a: Account, onHolding: (String) -> Unit = 
             "上網抓最新價格？", "開啟並抓價",
             onConfirm = { vm.setPriceFetch(true); dialog = ""; vm.refreshPrices(accountId = a.id) },
             onDismiss = { dialog = "" },
+            lead = "按「開啟並抓價」會先抓這個帳戶持股的價格（只送出這個帳戶持股的代號）。",
         )
         "sync" -> AlertDialog(
             onDismissRequest = { dialog = "" },

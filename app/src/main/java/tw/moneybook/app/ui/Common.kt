@@ -77,15 +77,20 @@ fun CuteCard(
 
 /**
  * 打開「上網抓價與匯率」的同意視窗。標題和按鈕看是從哪裡打開的，說明都一樣（NET_CONSENT_TEXT），
- * 這樣每個入口寫的連網時機才不會跟實際不一致。字放大時說明可以捲動。
+ * 這樣每個入口寫的連網時機才不會跟實際不一致。[lead] 是這個入口按下去馬上會做什麼（例如只抓這個帳戶），寫在最前面。
+ * 字放大時說明可以捲動。
  */
 @Composable
-fun NetConsentDialog(title: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+fun NetConsentDialog(title: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit, lead: String? = null) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
             Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                if (lead != null) {
+                    Text(lead, style = MaterialTheme.typography.bodyMedium)
+                    Spacer(Modifier.height(8.dp))
+                }
                 Text(tw.moneybook.app.NET_CONSENT_TEXT, style = MaterialTheme.typography.bodyMedium)
             }
         },
