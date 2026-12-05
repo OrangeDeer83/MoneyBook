@@ -107,7 +107,7 @@ fun wColors(p: Pal, l: WLayout, appDark: Boolean): WColors {
 
 /** 預設可以選的大小（格數）；寬、高 dp 是一般手機上大約的大小 */
 val WIDGET_SIZES = listOf(2 to 2, 4 to 2, 4 to 3, 4 to 4, 5 to 5)
-fun cellsDp(cols: Int, rows: Int): Pair<Float, Float> = (75f * cols - 8f) to (88f * rows - 12f)
+fun cellsDp(cols: Int, rows: Int): Pair<Float, Float> = (75f * cols - 8f) to WBlocks.cellsHeight(rows)
 
 /** 排版裡常用記帳區塊放幾個（不含＋） */
 fun AppData.tplCount(l: WLayout): Int = WBlocks.tplIds(this, l.opts).size

@@ -67,9 +67,12 @@ class WidgetLayoutTest {
         val l = WBlocks.example(1000, "每天看", base)
         // 範例：支出｜剩餘、進度條、常用記帳（3 個＋＝一排）、報銷｜記一筆、收入、每天還能花＝6 排
         assertEquals(6, WBlocks.totalUnits(l.layout, 3))
-        fun h(cells: Int) = 88f * cells - 12f      // 跟排版頁預覽估的一樣
+        fun h(cells: Int) = WBlocks.cellsHeight(cells)      // 跟排版頁預覽估的一樣
         assertEquals(3, WBlocks.cellsOf(h(3)))
         assertEquals(1, WBlocks.cellsOf(20f))
+        // 使用者 12/5 的手機：1、2、3 格高大約 102、219、336dp，要是 1、2、3 排（舊的估成 1、3、4 排）
+        assertEquals(listOf(1, 2, 3), listOf(102f, 219f, 336f).map { WBlocks.cellsOf(it) })
+        assertEquals(listOf(1, 2, 3), listOf(95f, 205f, 320f).map { WBlocks.cellsOf(it) })
         // 桌面照實際大小挑版本：每個版本的最矮高度算回去剛好是那個格數，再矮一點就是少一格
         for (n in 1..WBlocks.MAX_UNITS) {
             assertEquals(n, WBlocks.cellsOf(WBlocks.cellsMinHeight(n) + 1f))
@@ -99,8 +102,8 @@ class WidgetLayoutTest {
         assertEquals(2, WBlocks.rowUnits(CardRow(WBlocks.TPLS, WBlocks.SPEND, true), 3))
         assertEquals(7, WBlocks.totalUnits(l.layout, 4))
         // 3 格高剛好切在常用記帳中間：只畫常用記帳的第一排
-        assertEquals(listOf(0 to 1, 1 to 1, 2 to 1), WBlocks.plan(l, 4, 88f * 3 - 12f).rows)
-        assertEquals(listOf(0 to 1, 1 to 1, 2 to 2), WBlocks.plan(l, 4, 88f * 4 - 12f).rows)
+        assertEquals(listOf(0 to 1, 1 to 1, 2 to 1), WBlocks.plan(l, 4, WBlocks.cellsHeight(3)).rows)
+        assertEquals(listOf(0 to 1, 1 to 1, 2 to 2), WBlocks.plan(l, 4, WBlocks.cellsHeight(4)).rows)
     }
 
     @Test

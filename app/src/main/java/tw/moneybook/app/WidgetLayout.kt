@@ -152,17 +152,22 @@ object WBlocks {
     /** 排版總共幾排（排版頁寫「共 N 排」） */
     fun totalUnits(l: CardLayout, tplCount: Int): Int = l.rows.sumOf { rowUnits(it, tplCount) }
 
-    /** 一般手機桌面一格大約多高（dp）；Android 不會告訴 App 小工具佔幾格，只能用高度估 */
-    const val CELL_H = 88f
+    /**
+     * 手機桌面直的時候一格大約多高（dp）；Android 不會告訴 App 小工具佔幾格，只能用高度估。
+     * 照 Android 文件的直向高度（1 格 102、2 格 220、3 格 337…＝117n−15）；
+     * 使用者 12/5 的手機：1、2、3 格高原本估成 1、3、4 排（舊的一格 88 太小）
+     */
+    const val CELL_H = 117f
+    private const val CELL_OFF = 15f
 
     /** 小工具高 heightDp 大約是幾格（至少一格） */
-    fun cellsOf(heightDp: Float): Int = Math.round((heightDp + 12f) / CELL_H).coerceAtLeast(1)
+    fun cellsOf(heightDp: Float): Int = Math.round((heightDp + CELL_OFF) / CELL_H).coerceAtLeast(1)
 
     /** n 格高的小工具一般多高（dp；排版頁預覽、桌面上算一格多高用） */
-    fun cellsHeight(n: Int): Float = CELL_H * n - 12f
+    fun cellsHeight(n: Int): Float = CELL_H * n - CELL_OFF
 
     /** 最矮多高就算 n 格（cellsOf 的分界）：桌面小工具照實際大小挑版本用 */
-    fun cellsMinHeight(n: Int): Float = CELL_H * (n - 0.5f) - 12f
+    fun cellsMinHeight(n: Int): Float = CELL_H * (n - 0.5f) - CELL_OFF
 
     /** 最多畫幾格：桌面小工具（Glance）一欄最多放 10 個東西 */
     const val MAX_UNITS = 10
