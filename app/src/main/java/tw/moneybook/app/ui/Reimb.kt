@@ -272,7 +272,7 @@ private fun SameTxnOffsetDialog(
                 }
             }
         },
-        confirmButton = { Button(onClick = { onOffset(picked) }, enabled = picked.isNotEmpty()) { Text("抵銷") } },
+        confirmButton = { Button(colors = fillButtonColors(), onClick = { onOffset(picked) }, enabled = picked.isNotEmpty()) { Text("抵銷") } },
         dismissButton = { TextButton(onClick = onSkip) { Text("不用") } },
     )
 }
@@ -458,7 +458,7 @@ fun ReimbEditPage(
             Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose) { Icon(AppIcons.ChevronLeft, contentDescription = "返回") }
                 Text("這筆的報銷／欠款", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                Button(onClick = { finish() }) { Text("完成") }
+                Button(colors = fillButtonColors(), onClick = { finish() }) { Text("完成") }
             }
             Column(
                 Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
@@ -662,8 +662,8 @@ private fun ReimbSummaryBar(actual: Long, debtTotal: Long, reimbTotal: Long, cap
                 Text(right, style = MaterialTheme.typography.labelMedium, color = cute.sub, maxLines = 1, modifier = Modifier.padding(start = 10.dp))
             }
         }
-        if (debtTotal > 0L) barLine("誰付的", listOf(frac(selfPay) to primary, frac(debtTotal) to cute.accent2), "我 $payMe%・別人 ${if (actual > 0L) 100 - payMe else 0}%")
-        barLine("誰負擔", listOf(frac(bear) to primary, frac(reimb) to cute.income), "我 $bearMe%・報銷 ${if (actual > 0L) 100 - bearMe else 0}%")
+        if (debtTotal > 0L) barLine("誰付的", listOf(frac(selfPay) to cute.fill, frac(debtTotal) to cute.accent2), "我 $payMe%・別人 ${if (actual > 0L) 100 - payMe else 0}%")
+        barLine("誰負擔", listOf(frac(bear) to cute.fill, frac(reimb) to cute.incFill), "我 $bearMe%・報銷 ${if (actual > 0L) 100 - bearMe else 0}%")
         if (expanded) {
             @Composable
             fun line(color: androidx.compose.ui.graphics.Color, label: String, pct: Int, v: Long, vColor: androidx.compose.ui.graphics.Color = cute.ink) {
@@ -675,10 +675,10 @@ private fun ReimbSummaryBar(actual: Long, debtTotal: Long, reimbTotal: Long, cap
                     Text(formatMoney(v), style = MaterialTheme.typography.bodyMedium, color = vColor)
                 }
             }
-            line(primary, "我付（從帳戶扣）", payMe, selfPay)
+            line(cute.fill, "我付（從帳戶扣）", payMe, selfPay)
             line(cute.accent2, "別人先付（欠款）", if (actual > 0L) 100 - payMe else 0, debtTotal)
-            line(primary, "自己負擔（算進支出）", bearMe, bear, primary)
-            line(cute.income, "可報銷（別人要還我）", if (actual > 0L) 100 - bearMe else 0, reimbTotal, cute.income)
+            line(cute.fill, "自己負擔（算進支出）", bearMe, bear, primary)
+            line(cute.incFill, "可報銷（別人要還我）", if (actual > 0L) 100 - bearMe else 0, reimbTotal, cute.income)
         } else {
             Row(verticalAlignment = Alignment.Bottom) {
                 Text("自己負擔 ", style = MaterialTheme.typography.labelMedium, color = cute.sub)
@@ -894,7 +894,7 @@ private fun ReimbHome(
             }
             // 用分帳軟體算完整團怎麼轉之後，照它的結論一次結清（收到的錢不一定是欠我的人給的）
             if (people.isNotEmpty()) item {
-                Button(onClick = onSettle, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("依分帳結論結清", style = MaterialTheme.typography.titleSmall) }
+                Button(colors = fillButtonColors(), onClick = onSettle, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("依分帳結論結清", style = MaterialTheme.typography.titleSmall) }
             }
             item { PillSegment(listOf("依對象", "依帳單", "紀錄"), tab, { tab = it }, Modifier.fillMaxWidth(), equal = true) }
 
@@ -1508,7 +1508,7 @@ private fun ReimbReceivePage(vm: MoneyViewModel, who: String, onBack: () -> Unit
             }
             Box(Modifier.fillMaxWidth().background(cute.card).padding(horizontal = 16.dp, vertical = 10.dp)) {
                 val shown = parsed.filter { it.amount > 0L }.joinToString("＋") { unitText(it.currency, it.amount) }
-                Button(
+                Button(colors = fillButtonColors(),
                     onClick = { if (need != null) tries.count++ else if (needChaseIdx.isNotEmpty()) askChase = true else submit() },
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("確認收款 " + shown.ifEmpty { formatMoney(0L) }) }
@@ -1811,11 +1811,11 @@ private fun ReimbPersonPage(
                     Modifier.fillMaxWidth().background(cute.card).padding(horizontal = 16.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    if (owed > 0L) Button(onClick = onReceive, modifier = Modifier.weight(1f)) { Text("收款") }
+                    if (owed > 0L) Button(colors = fillButtonColors(), onClick = onReceive, modifier = Modifier.weight(1f)) { Text("收款") }
                     // 幣別再多也只有一顆「還款」，進去一頁還完全部幣別
-                    if (groups.isNotEmpty()) Button(onClick = onRepay, modifier = Modifier.weight(1f)) { Text("還款") }
-                    if (owed > 0L && groups.isNotEmpty()) Button(onClick = onOffset, modifier = Modifier.weight(1f)) { Text("抵銷") }
-                    Button(onClick = onWaive, modifier = Modifier.weight(1f)) { Text("免除") }
+                    if (groups.isNotEmpty()) Button(colors = fillButtonColors(), onClick = onRepay, modifier = Modifier.weight(1f)) { Text("還款") }
+                    if (owed > 0L && groups.isNotEmpty()) Button(colors = fillButtonColors(), onClick = onOffset, modifier = Modifier.weight(1f)) { Text("抵銷") }
+                    Button(colors = fillButtonColors(), onClick = onWaive, modifier = Modifier.weight(1f)) { Text("免除") }
                 }
             }
         }
@@ -2099,7 +2099,7 @@ private fun DebtRepayPage(vm: MoneyViewModel, who: String, onBack: () -> Unit, o
                 Text("還款會從帳戶扣錢，但不算支出（這筆在記的那天已經算過了）。", style = MaterialTheme.typography.bodySmall, color = cute.sub)
             }
             Box(Modifier.fillMaxWidth().background(cute.card).padding(horizontal = 16.dp, vertical = 10.dp)) {
-                Button(
+                Button(colors = fillButtonColors(),
                     onClick = {
                         if (need != null) { tries.count++; return@Button }
                         if (vm.repayDebts(who, parts.map { it.part() }, day, timeMin)) onDone()
@@ -2286,7 +2286,7 @@ private fun OffsetPage(vm: MoneyViewModel, who: String, onBack: () -> Unit, onDo
                 }
             }
             Box(Modifier.fillMaxWidth().background(cute.card).padding(horizontal = 16.dp, vertical = 10.dp)) {
-                Button(
+                Button(colors = fillButtonColors(),
                     onClick = {
                         if (need != null) { tries.count++; return@Button }
                         val t = LocalTime.now()
@@ -2395,7 +2395,7 @@ private fun WaivePage(vm: MoneyViewModel, who: String, onBack: () -> Unit, onDon
                 CompactField(note, { note = it.replace("\n", "").take(40) }, "原因（選填，例如生日請客）", Modifier.fillMaxWidth())
             }
             Box(Modifier.fillMaxWidth().background(cute.card).padding(horizontal = 16.dp, vertical = 10.dp)) {
-                Button(
+                Button(colors = fillButtonColors(),
                     onClick = {
                         if (need != null) { tries.count++; return@Button }
                         if (vm.waive(who, dir == 0, keys, note)) onDone()
@@ -2805,7 +2805,7 @@ private fun SettlePage(vm: MoneyViewModel, editId: Long? = null, onBack: () -> U
                 }
             }
             Box(Modifier.fillMaxWidth().padding(16.dp)) {
-                Button(
+                Button(colors = fillButtonColors(),
                     onClick = {
                         if (need != null) { tries.count++; return@Button }
                         if (step == 0) {

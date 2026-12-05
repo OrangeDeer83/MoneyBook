@@ -214,7 +214,7 @@ fun SearchScreen(vm: MoneyViewModel, onEdit: (Long) -> Unit, onBack: () -> Unit)
 
 @Composable
 private fun CheckLine(emoji: String, name: String, on: Boolean, child: Boolean, onClick: () -> Unit) {
-    val primary = MaterialTheme.colorScheme.primary
+    val cute = LocalCute.current
     Row(
         Modifier
             .fillMaxWidth()
@@ -225,9 +225,9 @@ private fun CheckLine(emoji: String, name: String, on: Boolean, child: Boolean, 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(22.dp).clip(RoundedCornerShape(7.dp)).background(if (on) primary else LocalCute.current.soft),
+            Modifier.size(22.dp).clip(RoundedCornerShape(7.dp)).background(if (on) cute.fill else cute.soft),
             contentAlignment = Alignment.Center,
-        ) { if (on) Text("✓", color = MaterialTheme.colorScheme.onPrimary) }
+        ) { if (on) Text("✓", color = cute.onFill) }
         Spacer(Modifier.width(10.dp))
         Text(iconLabel(emoji, name), style = if (child) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge)
     }

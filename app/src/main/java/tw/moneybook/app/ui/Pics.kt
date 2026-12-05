@@ -316,7 +316,7 @@ fun PicCropDialog(source: Bitmap, corner: Float, onDone: (Bitmap) -> Unit, onDis
             Text("拖動、兩指縮放，亮的框裡就是圖示", style = MaterialTheme.typography.bodySmall, color = Color(0xFFD8CFC8), modifier = Modifier.padding(vertical = 8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(onClick = { reset() }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4A403C))) { Text("重來", color = Color.White) }
-                Button(onClick = {
+                Button(colors = fillButtonColors(), onClick = {
                     val f = frame()
                     val l = (box.width - f) / 2f
                     val t = (box.height - f) / 2f
@@ -532,7 +532,7 @@ fun PicCutoutDialog(source: Bitmap, initialKeep: BooleanArray?, onDone: (Bitmap)
                 style = MaterialTheme.typography.bodySmall, color = Color(0xFFD8CFC8),
             )
             Spacer(Modifier.height(8.dp))
-            Button(onClick = { onDone(render()) }, modifier = Modifier.fillMaxWidth()) { Text("完成") }
+            Button(colors = fillButtonColors(), onClick = { onDone(render()) }, modifier = Modifier.fillMaxWidth()) { Text("完成") }
         }
     }
 }

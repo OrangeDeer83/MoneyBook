@@ -140,11 +140,11 @@ fun CategoryLines(
                         val c = Offset(x(i), y(v))
                         if (single && i == mark) {
                             drawCircle(s.color, radius = 6.dp.toPx(), center = c)
-                            drawCircle(cute.expense, radius = 8.dp.toPx(), center = c, style = Stroke(width = 2.5f.dp.toPx()))
+                            drawCircle(cute.expFill, radius = 8.dp.toPx(), center = c, style = Stroke(width = 2.5f.dp.toPx()))
                             return@forEachIndexed
                         }
                         when {
-                            single && i in warn -> drawCircle(cute.expense, radius = 6.dp.toPx(), center = c)
+                            single && i in warn -> drawCircle(cute.expFill, radius = 6.dp.toPx(), center = c)
                             i == sel -> drawCircle(s.color, radius = 5.dp.toPx(), center = c)
                             single -> {
                                 drawCircle(s.color, radius = 3.5f.dp.toPx(), center = c)
@@ -226,7 +226,7 @@ fun DrillTrendCard(vm: MoneyViewModel, dr: Drill, cat: Category, focus: YearMont
             }
             if (st.warn.isNotEmpty()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(9.dp).clip(CircleShape).background(cute.expense))
+                    Box(Modifier.size(9.dp).clip(CircleShape).background(cute.expFill))
                     Text(" 比平均多 30% 以上", style = MaterialTheme.typography.labelMedium, color = cute.sub)
                 }
             }
@@ -278,8 +278,8 @@ fun CatTrendCard(vm: MoneyViewModel, months: List<YearMonth>, menu: CardMenu) {
             }
             Spacer(Modifier.width(8.dp))
             Text(
-                "切換分類", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.primary).clickable { pick = true }
+                "切換分類", style = MaterialTheme.typography.labelLarge, color = LocalCute.current.onFill,
+                modifier = Modifier.clip(CircleShape).background(LocalCute.current.fill).clickable { pick = true }
                     .padding(horizontal = 12.dp, vertical = 6.dp),
             )
         }
@@ -338,9 +338,9 @@ private fun CatTrendPickDialog(vm: MoneyViewModel, initial: List<Long>, onDone: 
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Box(
-                                Modifier.size(22.dp).clip(RoundedCornerShape(7.dp)).background(if (on) primary else cute.soft),
+                                Modifier.size(22.dp).clip(RoundedCornerShape(7.dp)).background(if (on) cute.fill else cute.soft),
                                 contentAlignment = Alignment.Center,
-                            ) { if (on) Text("✓", color = MaterialTheme.colorScheme.onPrimary) }
+                            ) { if (on) Text("✓", color = cute.onFill) }
                             Spacer(Modifier.width(10.dp))
                             Box(Modifier.size(12.dp).clip(CircleShape).background(catColor(c.color)))
                             Spacer(Modifier.width(8.dp))

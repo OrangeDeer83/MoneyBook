@@ -366,7 +366,7 @@ fun PicDecorateDialog(
                 Button(onClick = onDismiss, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4A403C))) {
                     Text(dismissLabel, color = Color.White)
                 }
-                Button(onClick = { onDone(layers, if (layers.isEmpty()) null else composePic(ctx, base, layers)) }, modifier = Modifier.weight(1f)) { Text("完成") }
+                Button(colors = fillButtonColors(), onClick = { onDone(layers, if (layers.isEmpty()) null else composePic(ctx, base, layers)) }, modifier = Modifier.weight(1f)) { Text("完成") }
             }
         }
     }

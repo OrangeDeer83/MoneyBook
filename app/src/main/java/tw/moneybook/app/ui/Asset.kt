@@ -165,7 +165,7 @@ private fun ComposeCard(p: NetWorthPoint, menu: CardMenu) {
         }
         if (p.debt > 0) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Dot(cute.expense.copy(alpha = 0.7f))
+                Dot(cute.expFill.copy(alpha = 0.7f))
                 Text(
                     " 負債 ${formatMoney(p.debt)}" + if (p.assets > 0) "，是資產的 ${pct(p.debt, p.assets)}%" else "",
                     style = MaterialTheme.typography.bodySmall, color = cute.expense,
@@ -197,7 +197,7 @@ private fun ChangeCard(
         AssetBars(labels, points, titles, years = years, onPick = onPick)
         Spacer(Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            listOf(AssetCashColor to "現金銀行", AssetInvestColor to "投資", cute.expense.copy(alpha = 0.7f) to "負債").forEach { (c, l) ->
+            listOf(AssetCashColor to "現金銀行", AssetInvestColor to "投資", cute.expFill.copy(alpha = 0.7f) to "負債").forEach { (c, l) ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(10.dp).background(c))
                     Text(" $l", style = MaterialTheme.typography.labelMedium, color = cute.sub)

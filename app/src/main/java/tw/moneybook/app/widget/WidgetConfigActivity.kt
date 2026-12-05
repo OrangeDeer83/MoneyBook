@@ -110,7 +110,7 @@ class WidgetConfigActivity : ComponentActivity() {
                             ) { Text("＋ 新增一份", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyLarge) }
                         }
                         Spacer(Modifier.height(12.dp))
-                        Button(onClick = { bindTo(pick); done() }, modifier = Modifier.fillMaxWidth()) { Text("用這份") }
+                        Button(colors = tw.moneybook.app.ui.fillButtonColors(), onClick = { bindTo(pick); done() }, modifier = Modifier.fillMaxWidth()) { Text("用這份") }
                         Spacer(Modifier.height(8.dp))
                         SoftButton("改這份排版 ›", { bindTo(pick); done(); openApp("wlayout:$pick:${sizeText()}") }, Modifier.fillMaxWidth())
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {

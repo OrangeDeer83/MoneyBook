@@ -535,7 +535,7 @@ fun SubEditScreen(vm: MoneyViewModel, id: Long?, fromTxn: Long?, onClose: () -> 
                 }
                 Text("改金額、帳戶只影響之後的扣款，已經記好的記錄不會變。", style = MaterialTheme.typography.bodySmall, color = cute.sub)
             }
-            Button(onClick = { save() }, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("儲存") }
+            Button(colors = fillButtonColors(), onClick = { save() }, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("儲存") }
             Spacer(Modifier.height(24.dp))
         }
     }
@@ -604,7 +604,6 @@ private fun Stepper(text: String, canMinus: Boolean, canPlus: Boolean, onMinus: 
 @Composable
 private fun MonthDayGrid(on: Set<Int>, onChange: (Set<Int>) -> Unit) {
     val cute = LocalCute.current
-    val primary = MaterialTheme.colorScheme.primary
     CuteCard(Modifier.fillMaxWidth(), padding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)) {
         Text("每月幾號（可以選好幾天；遇到小月沒有的日子算那個月最後一天）", style = MaterialTheme.typography.labelSmall, color = cute.sub, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
         val cells = (1..31).toList() + Sub.MONTH_END
@@ -615,11 +614,11 @@ private fun MonthDayGrid(on: Set<Int>, onChange: (Set<Int>) -> Unit) {
                     Box(Modifier.weight(if (n == Sub.MONTH_END) 2f else 1f).padding(2.dp), contentAlignment = Alignment.Center) {
                         Box(
                             Modifier.height(36.dp).then(if (n == Sub.MONTH_END) Modifier.fillMaxWidth() else Modifier.size(36.dp))
-                                .clip(CircleShape).background(if (sel) primary else Color.Transparent)
+                                .clip(CircleShape).background(if (sel) cute.fill else Color.Transparent)
                                 .clickable { onChange(if (sel) on - n else on + n) },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(if (n == Sub.MONTH_END) "月底" else "$n", color = if (sel) MaterialTheme.colorScheme.onPrimary else cute.ink)
+                            Text(if (n == Sub.MONTH_END) "月底" else "$n", color = if (sel) cute.onFill else cute.ink)
                         }
                     }
                 }
@@ -693,7 +692,7 @@ fun SubDueCard(vm: MoneyViewModel, due: List<Pair<Sub, Long>>) {
                 if (due.size == 1) "固定扣款到期了" else "有 ${due.size} 筆固定扣款還沒記",
                 style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f),
             )
-            if (due.size > 1 && recordable.isNotEmpty()) Button(onClick = { vm.recordAllSubs(recordable.map { it.first.id to it.second }) }, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp), modifier = Modifier.height(32.dp)) {
+            if (due.size > 1 && recordable.isNotEmpty()) Button(colors = fillButtonColors(), onClick = { vm.recordAllSubs(recordable.map { it.first.id to it.second }) }, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp), modifier = Modifier.height(32.dp)) {
                 Text("全部記", style = MaterialTheme.typography.labelLarge)
             }
         }
@@ -725,7 +724,7 @@ fun SubDueCard(vm: MoneyViewModel, due: List<Pair<Sub, Long>>) {
                         Text("（" + what.ifEmpty { "你自己記的" } + "）", style = MaterialTheme.typography.labelSmall, color = cute.sub)
                     }
                     Row(Modifier.padding(start = 44.dp, top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Button(
+                        Button(colors = fillButtonColors(),
                             onClick = { vm.subAlready(s.id, day, had.id) },
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp), modifier = Modifier.height(32.dp).semantics { contentDescription = "已經記過了 ${s.name}" },
                         ) { Text("已經記過了", style = MaterialTheme.typography.labelLarge) }
@@ -744,7 +743,7 @@ fun SubDueCard(vm: MoneyViewModel, due: List<Pair<Sub, Long>>) {
                 Text(subAmountText(s), color = cute.expense, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 6.dp))
                 SoftButton("略過", { vm.skipSub(s.id, day) }, compact = true)
                 Spacer(Modifier.width(4.dp))
-                Button(
+                Button(colors = fillButtonColors(),
                     onClick = {
                         // 外幣扣台幣帳戶：先確認匯率（記成外幣消費）；其他直接記
                         if (s.isForeign && a?.isForeign != true) fx = s to day else vm.recordSub(s.id, day)

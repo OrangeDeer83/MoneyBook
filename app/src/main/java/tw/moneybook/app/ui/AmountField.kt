@@ -176,7 +176,7 @@ internal fun AmountKeypadDialog(
                 // 「下一步」（草圖 ci-out/quick_cost_next.png A）：算式還沒算完就先算好，填好再跳下一格
                 if (nextLabel != null) {
                     Spacer(Modifier.width(4.dp))
-                    Button(onClick = { if (!divZero && !tooBig) onNext(result()) }, enabled = !divZero && !tooBig) { Text("$nextLabel ›") }
+                    Button(colors = fillButtonColors(), onClick = { if (!divZero && !tooBig) onNext(result()) }, enabled = !divZero && !tooBig) { Text("$nextLabel ›") }
                 }
             }
         }

@@ -8,62 +8,16 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import tw.moneybook.app.Contrast
 import tw.moneybook.app.R
-
-/** 一組配色：淺色與深色各一套 */
-class Pal(
-    val key: String,
-    val name: String,
-    val primary: Long,
-    val accent2: Long,
-    val bg: Long,
-    val card: Long,
-    val soft: Long,
-    val ink: Long,
-    val sub: Long,
-    val dPrimary: Long,
-    val dBg: Long,
-    val dCard: Long,
-    val dSoft: Long,
-    val dInk: Long,
-    val dSub: Long,
-    /** 收入、支出的顏色（每套配色可以不同，避免冷暖色衝突） */
-    val inc: Long = 0xFF4FA774,
-    val exp: Long = 0xFFE0675B,
-    val dInc: Long = 0xFF86CFA0,
-    val dExp: Long = 0xFFF28B80,
-    /** 預算外支出的顏色：大多是紫色；本身就是藍紫色系的（藍莓草莓、薰衣草紫）用琥珀色才分得出來 */
-    val out: Long = 0xFF9C8FD0,
-    val dOut: Long = 0xFFB9AEF0,
-)
-
-val Palettes: List<Pal> = listOf(
-    Pal("milktea", "奶茶可可", 0xFFB07F57, 0xFFE7B77B, 0xFFF7EFE6, 0xFFFFFCF8, 0xFFEFDDCB, 0xFF4D3B31, 0xFF9A8272,
-        0xFFE0B58E, 0xFF231B16, 0xFF30261F, 0xFF453629, 0xFFF3E5D8, 0xFFBFA590),
-    Pal("peach", "蜜桃橘", 0xFFF58A5C, 0xFFFFC857, 0xFFFFF4EA, 0xFFFFFFFF, 0xFFFFE1CF, 0xFF5A3E30, 0xFFA08272,
-        0xFFFFA27D, 0xFF241A16, 0xFF32251F, 0xFF4A3024, 0xFFF7E6DA, 0xFFC8A896),
-    Pal("mint", "薄荷奶綠", 0xFF4FB38F, 0xFFFFB29E, 0xFFEFF8F2, 0xFFFFFFFF, 0xFFD3EFE2, 0xFF2F4A40, 0xFF7C958A,
-        0xFF7DD3B2, 0xFF17211D, 0xFF213029, 0xFF2C4539, 0xFFE2F2EA, 0xFF9DB8AC),
-    Pal("strawberry", "草莓牛奶", 0xFFE8738A, 0xFFFFC7A8, 0xFFFFF3F4, 0xFFFFFFFF, 0xFFFFDDE3, 0xFF5B3940, 0xFFA77E86,
-        0xFFF59AAC, 0xFF241719, 0xFF33232A, 0xFF4A2C33, 0xFFF8E4E8, 0xFFC9A2AA),
-    Pal("blueberry", "藍莓草莓", 0xFF7A8CE0, 0xFFF4A6C0, 0xFFF3F4FC, 0xFFFFFFFF, 0xFFDFE3FA, 0xFF363C5E, 0xFF858AA8,
-        0xFFA3B0F2, 0xFF181A26, 0xFF232638, 0xFF30355A, 0xFFE6E8F7, 0xFFA7ABC9,
-        inc = 0xFF4FB3A6, exp = 0xFFE57A9A, dInc = 0xFF7FD3C8, dExp = 0xFFF29BB6, out = 0xFFD9A441, dOut = 0xFFF0C46A),
-    Pal("lavender", "薰衣草紫", 0xFF8C7BE0, 0xFFC7A8F0, 0xFFF5F3FC, 0xFFFFFFFF, 0xFFE6E0FA, 0xFF3A355E, 0xFF8A84A8,
-        0xFFB3A6F2, 0xFF1A1826, 0xFF262338, 0xFF35305A, 0xFFE9E6F7, 0xFFABA7C9,
-        inc = 0xFF5AAFC9, exp = 0xFFE0789A, dInc = 0xFF8ACDE0, dExp = 0xFFF09AB5, out = 0xFFD9A441, dOut = 0xFFF0C46A),
-    Pal("ocean", "海洋藍綠", 0xFF4A90D9, 0xFF6FCFD6, 0xFFF0F7FA, 0xFFFFFFFF, 0xFFD6EBF3, 0xFF2F4A5A, 0xFF7D98A6,
-        0xFF7FB4EC, 0xFF151D22, 0xFF1E2A31, 0xFF294049, 0xFFE2EFF4, 0xFF9DB6C2,
-        inc = 0xFF3FB58A, exp = 0xFFEF8A7C, dInc = 0xFF72D2AC, dExp = 0xFFF5A69B),
-)
-
-fun palOf(key: String): Pal = Palettes.firstOrNull { it.key == key } ?: Palettes[0]
 
 /** 分類的粉彩色（圖示底色、圖表顏色） */
 val CatColors: List<Color> = listOf(
@@ -75,6 +29,7 @@ fun catColor(i: Int): Color = CatColors[((i % CatColors.size) + CatColors.size) 
 
 /** Material 以外、這個 App 自己用的顏色 */
 data class Cute(
+    /** 收入、支出「當文字用」的顏色（金額）；淺色模式已經調深到對比 4.5，圖表、圓點用 incFill／expFill */
     val income: Color,
     val expense: Color,
     val card: Color,
@@ -85,9 +40,31 @@ data class Cute(
     val dark: Boolean,
     /** 預算外支出（標籤底色、統計的條）；標籤上的字用 onOut */
     val out: Color = Color(0xFF9C8FD0),
-) {
-    /** 預算外標籤上的字：淺色模式白字，深色模式顏色比較淺所以用深字 */
-    val onOut: Color get() = if (dark) Color(0xFF1E1A2E) else Color.White
+    /**
+     * 主色「填滿」用（按鈕、FAB、選到的底、進度條、圖表）：配色原本的顏色。
+     * colorScheme.primary 在淺色模式是調深、給文字用的版本，填滿的地方要用這個才不會整個變暗。
+     */
+    val fill: Color = Color(0xFFB07F57),
+    /** fill 上面的字：淺色模式是深色字（白字在淺的主色上對比不夠），深色模式跟 onPrimary 一樣 */
+    val onFill: Color = Color.White,
+    /** 收入、支出的圖形顏色（長條、圓點、折線），維持配色原本的顏色 */
+    val incFill: Color = income,
+    val expFill: Color = expense,
+    /** 預算外標籤上的字：淺色模式深色字，深色模式底色比較淺所以也是深字 */
+    val onOut: Color = if (dark) Color(0xFF1E1A2E) else Color.White,
+)
+
+/**
+ * 把圖形用的顏色（點綴色、預算外、漸層算出來的顏色…）拿來當字的時候用：
+ * 淺色模式調深到在背景、卡片、淡色底上都有 4.5（合規檢查第 14 項），深色模式原樣。
+ */
+@Composable
+fun Color.asText(): Color {
+    val cute = LocalCute.current
+    if (cute.dark) return this
+    val bgs = listOf(MaterialTheme.colorScheme.background, cute.card, cute.soft).map { it.toArgb().toLong() and 0xFFFFFFFFL }
+    val c = this
+    return remember(c, bgs) { Color(Contrast.darkenTo(c.toArgb().toLong() and 0xFFFFFFFFL, bgs)) }
 }
 
 val LocalCute = staticCompositionLocalOf {
@@ -119,6 +96,7 @@ private val AppShapes = Shapes(
 @Composable
 fun MoneyTheme(paletteKey: String, dark: Boolean, content: @Composable () -> Unit) {
     val p = palOf(paletteKey)
+    val t = p.lightText()
     val scheme = if (dark) {
         val primary = Color(p.dPrimary)
         darkColorScheme(
@@ -136,16 +114,16 @@ fun MoneyTheme(paletteKey: String, dark: Boolean, content: @Composable () -> Uni
             outline = Color(p.dSub), outlineVariant = Color(p.dSoft),
         )
     } else {
-        val primary = Color(p.primary)
+        // 淺色模式的 primary 是調深的版本（文字按鈕、連結、選到的字都直接用它），填滿的地方用 LocalCute.fill
         lightColorScheme(
-            primary = primary, onPrimary = Color.White,
+            primary = Color(t.pri), onPrimary = Color.White,
             primaryContainer = Color(p.soft), onPrimaryContainer = Color(p.ink),
             secondary = Color(p.accent2), onSecondary = Color(p.ink),
             secondaryContainer = Color(p.soft), onSecondaryContainer = Color(p.ink),
             tertiary = Color(p.accent2), onTertiary = Color(p.ink),
             background = Color(p.bg), onBackground = Color(p.ink),
             surface = Color(p.bg), onSurface = Color(p.ink),
-            surfaceVariant = Color(p.soft), onSurfaceVariant = Color(p.sub),
+            surfaceVariant = Color(p.soft), onSurfaceVariant = Color(t.sub),
             surfaceContainerLowest = Color(p.card), surfaceContainerLow = Color(p.card),
             surfaceContainer = Color(p.card), surfaceContainerHigh = Color(p.card),
             surfaceContainerHighest = Color(p.soft),
@@ -153,9 +131,11 @@ fun MoneyTheme(paletteKey: String, dark: Boolean, content: @Composable () -> Uni
         )
     }
     val cute = if (dark) {
-        Cute(Color(p.dInc), Color(p.dExp), Color(p.dCard), Color(p.dSoft), Color(p.accent2), Color(p.dSub), Color(p.dInk), true, Color(p.dOut))
+        Cute(Color(p.dInc), Color(p.dExp), Color(p.dCard), Color(p.dSoft), Color(p.accent2), Color(p.dSub), Color(p.dInk), true, Color(p.dOut),
+            fill = Color(p.dPrimary), onFill = Color(p.dBg))
     } else {
-        Cute(Color(p.inc), Color(p.exp), Color(p.card), Color(p.soft), Color(p.accent2), Color(p.sub), Color(p.ink), false, Color(p.out))
+        Cute(Color(t.inc), Color(t.exp), Color(p.card), Color(p.soft), Color(p.accent2), Color(t.sub), Color(p.ink), false, Color(p.out),
+            fill = Color(p.primary), onFill = Color(t.onFill), incFill = Color(p.inc), expFill = Color(p.exp), onOut = Color(t.onOut))
     }
     CompositionLocalProvider(LocalCute provides cute) {
         MaterialTheme(colorScheme = scheme, typography = AppTypography, shapes = AppShapes) {

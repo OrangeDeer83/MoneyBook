@@ -112,8 +112,8 @@ private fun StepPills(cur: Int) {
             Box(
                 Modifier.weight(1f).clip(CircleShape).background(
                     when {
-                        on -> MaterialTheme.colorScheme.primary
-                        done -> cute.income.copy(alpha = 0.18f)
+                        on -> cute.fill
+                        done -> cute.incFill.copy(alpha = 0.18f)
                         else -> cute.card
                     }
                 ).padding(vertical = 6.dp),
@@ -122,7 +122,7 @@ private fun StepPills(cur: Int) {
                 Text(
                     (if (done) "完成・" else "${i + 1}. ") + l, style = MaterialTheme.typography.labelMedium,
                     color = when {
-                        on -> MaterialTheme.colorScheme.onPrimary
+                        on -> cute.onFill
                         done -> cute.income
                         else -> cute.sub
                     },
@@ -204,7 +204,7 @@ private fun PermissionStep(@Suppress("UNUSED_PARAMETER") tick: Int) {
                         Text("打開通知存取權", style = MaterialTheme.typography.titleSmall)
                         Text("在清單裡找到「記帳本」打開", style = MaterialTheme.typography.bodySmall, color = cute.sub)
                     }
-                    Button(onClick = {
+                    Button(colors = fillButtonColors(), onClick = {
                         open(
                             if (Build.VERSION.SDK_INT >= 30) Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
                                 .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, cardNotiComponent(ctx).flattenToString())
@@ -304,7 +304,7 @@ private fun AppPickStep(vm: MoneyViewModel, onNext: () -> Unit) {
             if (tries > 0 && picked.isEmpty()) {
                 Text("請至少勾選一個 App", style = MaterialTheme.typography.bodySmall, color = cute.expense, modifier = Modifier.padding(bottom = 6.dp))
             }
-            Button(
+            Button(colors = fillButtonColors(),
                 onClick = {
                     if (picked.isEmpty()) {
                         tries++
@@ -365,7 +365,7 @@ private fun CardMapStep(vm: MoneyViewModel, onDone: () -> Unit) {
             }
         }
         item {
-            Button(onClick = onDone, modifier = Modifier.fillMaxWidth()) { Text("完成") }
+            Button(colors = fillButtonColors(), onClick = onDone, modifier = Modifier.fillMaxWidth()) { Text("完成") }
         }
     }
     pickDefault?.let { a ->
@@ -428,7 +428,7 @@ private fun NotiTagChip(kind: NotiTagKind, tag: String) {
         NotiTagKind.OFF -> cute.sub
     }
     Text(
-        tag, style = MaterialTheme.typography.labelSmall, color = if (kind == NotiTagKind.PART) cute.ink else col,
+        tag, style = MaterialTheme.typography.labelSmall, color = if (kind == NotiTagKind.PART) cute.ink else col.asText(),
         modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(col.copy(alpha = 0.18f)).padding(horizontal = 8.dp, vertical = 2.dp),
     )
 }

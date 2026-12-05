@@ -321,7 +321,7 @@ fun CardPendCard(vm: MoneyViewModel, all: List<CardPend>, onEdit: (Long) -> Unit
                     }
                 }
             },
-            confirmButton = { Button(onClick = { shopAsk = null; record(p, cardId, catId, est, shop.trim(), amt) }) { Text("記") } },
+            confirmButton = { Button(colors = fillButtonColors(), onClick = { shopAsk = null; record(p, cardId, catId, est, shop.trim(), amt) }) { Text("記") } },
             dismissButton = { TextButton(onClick = { shopAsk = null; record(p, cardId, catId, est, "", amt) }) { Text("略過") } },
         )
     }
@@ -346,7 +346,7 @@ fun CardPendCard(vm: MoneyViewModel, all: List<CardPend>, onEdit: (Long) -> Unit
                         )
                         nv.Message("amt")
                     }
-                    Button(
+                    Button(colors = fillButtonColors(),
                         onClick = {
                             if (amt == null) tries.count++
                             else { testAsk = null; if (cardId != null) record(p, cardId, d.pendCat(p, cardId), amt = amt) }
@@ -385,7 +385,7 @@ fun CardPendCard(vm: MoneyViewModel, all: List<CardPend>, onEdit: (Long) -> Unit
 /** 一列裡主要的那顆按鈕（實心） */
 @Composable
 private fun PendMainButton(text: String, desc: String, onClick: () -> Unit) {
-    Button(
+    Button(colors = fillButtonColors(),
         onClick = onClick, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
         modifier = Modifier.height(32.dp).semantics { contentDescription = desc },
     ) { Text(text, style = MaterialTheme.typography.labelLarge) }

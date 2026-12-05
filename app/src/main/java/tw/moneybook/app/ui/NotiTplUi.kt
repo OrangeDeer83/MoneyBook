@@ -101,8 +101,8 @@ fun tplColor(f: TplField): Color {
     val cute = LocalCute.current
     return when (f) {
         // 金額用支出的顏色；末四碼用點綴色（tertiary 跟點綴色一樣，會跟金額分不出來）
-        TplField.AMOUNT -> cute.expense
-        TplField.MERCHANT -> cute.income
+        TplField.AMOUNT -> cute.expFill
+        TplField.MERCHANT -> cute.incFill
         TplField.LAST4 -> cute.accent2
         TplField.TIME -> cute.out
     }
@@ -276,7 +276,7 @@ fun TplTeachScreen(vm: MoneyViewModel, teach: TplTeach, onDone: () -> Unit) {
                     }
                 }
             }
-            Button(
+            Button(colors = fillButtonColors(),
                 onClick = { if (need != null) tries.count++ else stage = 2 },
                 modifier = Modifier.fillMaxWidth().height(48.dp),
             ) { Text("存成 ${teach.label} 的範本") }
@@ -328,7 +328,7 @@ private fun TplConfirm(vm: MoneyViewModel, tpl: NotiTpl, teach: TplTeach, onBack
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(onClick = onBack, modifier = Modifier.weight(1f).height(48.dp)) { Text("回去改") }
-                Button(onClick = { vm.saveTpl(tpl); onSaved() }, modifier = Modifier.weight(1f).height(48.dp)) { Text("存好") }
+                Button(colors = fillButtonColors(), onClick = { vm.saveTpl(tpl); onSaved() }, modifier = Modifier.weight(1f).height(48.dp)) { Text("存好") }
             }
             Text(
                 "・範本用看得懂的樣子顯示，不給你看正規表示式\n" +

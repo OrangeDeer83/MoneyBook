@@ -71,7 +71,7 @@ fun EstDueCard(vm: MoneyViewModel, due: List<Txn>) {
                     )
                 }
                 Row(Modifier.padding(start = 44.dp, top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Button(
+                    Button(colors = fillButtonColors(),
                         onClick = { fill = t },
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
                         modifier = Modifier.height(32.dp).semantics { contentDescription = "填金額 $name" },

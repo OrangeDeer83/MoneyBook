@@ -475,14 +475,14 @@ private fun BottomBar(tab: Int, onTab: (Int) -> Unit, onAdd: () -> Unit) {
                 .size(62.dp)
                 .shadow(8.dp, RoundedCornerShape(22.dp), clip = false)
                 .clip(RoundedCornerShape(22.dp))
-                .background(primary)
+                .background(cute.fill)
                 .clickable(onClick = onAdd),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 androidx.compose.material.icons.Icons.Filled.Add,
                 contentDescription = "記一筆",
-                tint = MaterialTheme.colorScheme.onPrimary,
+                tint = cute.onFill,
                 modifier = Modifier.size(34.dp),
             )
         }

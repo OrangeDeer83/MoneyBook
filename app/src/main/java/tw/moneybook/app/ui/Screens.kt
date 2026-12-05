@@ -782,6 +782,7 @@ fun HomeScreen(
                 val outSpent = expense - inBudget
                 val frac = used.toFloat() / budget.toFloat()
                 val color = budgetColor(frac)
+                val textColor = budgetColor(frac, text = true)
                 val level = when {
                     frac > 1f -> 2
                     frac >= 0.8f -> 1
@@ -827,7 +828,7 @@ fun HomeScreen(
                         Text(
                             "${(frac * 100).toInt()}%",
                             style = if (level > 0) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelLarge,
-                            color = color,
+                            color = textColor,
                             fontWeight = FontWeight.Bold,
                         )
                     }
@@ -853,7 +854,7 @@ fun HomeScreen(
                     if (outSpent > 0) {
                         Text(
                             "另有預算外 ${formatMoney(outSpent)}（不算在預算裡）",
-                            style = MaterialTheme.typography.labelSmall, color = cute.out, modifier = Modifier.padding(top = 3.dp),
+                            style = MaterialTheme.typography.labelSmall, color = cute.out.asText(), modifier = Modifier.padding(top = 3.dp),
                         )
                     }
                     Text(
@@ -1200,14 +1201,14 @@ fun CalendarScreen(vm: MoneyViewModel, onEdit: (Long) -> Unit) {
                     .offset { IntOffset((dragPos.x - boxPos.x).roundToInt() - 60, (dragPos.y - boxPos.y).roundToInt() - 90) }
                     .shadow(10.dp, CircleShape)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary)
+                    .background(LocalCute.current.fill)
                     .padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     "${iconLabel(c?.emoji ?: "img:ui_transfer", c?.name ?: "轉帳")} ${formatMoney(dt.paid)}" +
                         (hoverDay?.let { "  →  ${LocalDate.ofEpochDay(it).monthValue}/${LocalDate.ofEpochDay(it).dayOfMonth}" } ?: ""),
-                    color = MaterialTheme.colorScheme.onPrimary,
+                    color = LocalCute.current.onFill,
                     style = MaterialTheme.typography.labelLarge,
                 )
             }

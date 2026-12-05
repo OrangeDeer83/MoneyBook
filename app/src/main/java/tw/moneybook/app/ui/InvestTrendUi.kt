@@ -106,7 +106,7 @@ fun InvestTrendCard(
         Spacer(Modifier.height(6.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (!pct) {
-                Box(Modifier.size(width = 16.dp, height = 3.dp).clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.primary))
+                Box(Modifier.size(width = 16.dp, height = 3.dp).clip(RoundedCornerShape(2.dp)).background(LocalCute.current.fill))
                 Text(" 現值", style = MaterialTheme.typography.labelSmall)
                 Spacer(Modifier.width(10.dp))
                 DashSwatch()
@@ -193,16 +193,16 @@ private fun InvestLines(key: String, pts: List<InvestPoint>, pct: Boolean, step:
                         lineTo(x(0), size.height)
                         close()
                     }
-                    drawPath(area, Brush.verticalGradient(listOf(primary.copy(alpha = 0.25f), primary.copy(alpha = 0.02f))))
+                    drawPath(area, Brush.verticalGradient(listOf(cute.fill.copy(alpha = 0.25f), cute.fill.copy(alpha = 0.02f))))
                     drawPath(
                         path(costs), cute.sub,
                         style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 9f))),
                     )
                 }
-                drawPath(path(vals), primary, style = Stroke(width = 2.5f.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                drawPath(path(vals), cute.fill, style = Stroke(width = 2.5f.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                 // 最後一點（今天）和長按選到的那一點畫圓點；報酬率的點用賺賠的顏色
                 for (i in listOf(n - 1, sel).distinct().filter { it in 0 until n }) {
-                    val c = if (pct) (if (vals[i] >= 0.0) cute.income else cute.expense) else primary
+                    val c = if (pct) (if (vals[i] >= 0.0) cute.incFill else cute.expFill) else cute.fill
                     drawCircle(c, radius = 5.dp.toPx(), center = Offset(x(i), y(vals[i])))
                 }
             }

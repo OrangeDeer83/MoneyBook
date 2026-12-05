@@ -169,7 +169,7 @@ fun QuickHoldingsDialog(vm: MoneyViewModel, a: Account, onClose: () -> Unit) {
             Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose) { Icon(AppIcons.ChevronLeft, contentDescription = "返回") }
                 Text("快速加入庫存", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                Button(onClick = { submit() }) { Text("全部加入" + if (filled.isNotEmpty()) "（${filled.size} 檔）" else "") }
+                Button(colors = fillButtonColors(), onClick = { submit() }) { Text("全部加入" + if (filled.isNotEmpty()) "（${filled.size} 檔）" else "") }
             }
             Column(
                 Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),

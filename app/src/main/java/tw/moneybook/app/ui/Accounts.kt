@@ -416,7 +416,7 @@ fun AccountDetailScreen(
                 .size(58.dp)
                 .shadow(8.dp, RoundedCornerShape(20.dp), clip = false)
                 .clip(RoundedCornerShape(20.dp))
-                .background(MaterialTheme.colorScheme.primary)
+                .background(LocalCute.current.fill)
                 .clickable(role = androidx.compose.ui.semantics.Role.Button) { onAdd(a.id) }
                 .semantics { contentDescription = "記一筆" },
             contentAlignment = Alignment.Center,
@@ -424,7 +424,7 @@ fun AccountDetailScreen(
             androidx.compose.material3.Icon(
                 androidx.compose.material.icons.Icons.Filled.Add,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimary,
+                tint = LocalCute.current.onFill,
                 modifier = Modifier.size(32.dp),
             )
         }
@@ -722,17 +722,22 @@ private fun CardBillCard(vm: MoneyViewModel, a: Account, onPayCard: (Long, Long?
     }
 }
 
-/** 預算越接近上限，顏色從主題色漸漸變成警告色、再變成紅色 */
+/**
+ * 預算越接近上限，顏色從主題色漸漸變成警告色、再變成紅色。
+ * 條用原本的顏色；text = true 是百分比的字，用調深的版本（淺色模式對比 4.5）。
+ */
 @Composable
-fun budgetColor(frac: Float): Color {
+fun budgetColor(frac: Float, text: Boolean = false): Color {
     val cute = LocalCute.current
-    val primary = MaterialTheme.colorScheme.primary
+    val primary = if (text) MaterialTheme.colorScheme.primary else cute.fill
+    val warn = if (text) cute.accent2.asText() else cute.accent2
+    val red = if (text) cute.expense else cute.expFill
     val f = frac.coerceIn(0f, 1.2f)
     return when {
         f <= 0.4f -> primary
-        f <= 0.75f -> androidx.compose.ui.graphics.lerp(primary, cute.accent2, (f - 0.4f) / 0.35f)
-        f <= 1f -> androidx.compose.ui.graphics.lerp(cute.accent2, cute.expense, (f - 0.75f) / 0.25f)
-        else -> cute.expense
+        f <= 0.75f -> androidx.compose.ui.graphics.lerp(primary, warn, (f - 0.4f) / 0.35f)
+        f <= 1f -> androidx.compose.ui.graphics.lerp(warn, red, (f - 0.75f) / 0.25f)
+        else -> red
     }
 }
 

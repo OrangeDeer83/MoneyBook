@@ -296,14 +296,15 @@ internal fun ChartTip(index: Int, n: Int, title: String, lines: List<TipLine>, f
             lines.forEach { l ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(l.label, style = MaterialTheme.typography.labelMedium, color = cute.sub, modifier = Modifier.weight(1f))
-                    Text(l.value, style = MaterialTheme.typography.bodyMedium, color = l.color, maxLines = 1)
+                    // 圖表的顏色拿來當字：淺色模式調深（對比 4.5）
+                    Text(l.value, style = MaterialTheme.typography.bodyMedium, color = l.color.asText(), maxLines = 1)
                 }
             }
             if (footer.isNotEmpty()) {
                 Row {
                     footer.forEachIndexed { i, l ->
                         Text(
-                            l.label + " " + l.value, style = MaterialTheme.typography.labelSmall, color = l.color, maxLines = 1,
+                            l.label + " " + l.value, style = MaterialTheme.typography.labelSmall, color = l.color.asText(), maxLines = 1,
                             textAlign = if (i == 0) TextAlign.Start else TextAlign.End, modifier = Modifier.weight(1f),
                         )
                     }
@@ -510,13 +511,13 @@ fun SavingsLine(
                     area.lineTo(x(n - 1), zy)
                     area.lineTo(x(0), zy)
                     area.close()
-                    drawPath(area, Brush.verticalGradient(listOf(primary.copy(alpha = 0.30f), primary.copy(alpha = 0.02f)), startY = top, endY = bottom))
-                    drawPath(line(cumulative), primary, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                    drawPath(area, Brush.verticalGradient(listOf(cute.fill.copy(alpha = 0.30f), cute.fill.copy(alpha = 0.02f)), startY = top, endY = bottom))
+                    drawPath(line(cumulative), cute.fill, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                 }
                 cumulative.forEachIndexed { i, v ->
                     val big = i == n - 1 || i == sel
                     val r = if (big) 6.dp.toPx() else 4.dp.toPx()
-                    drawCircle(primary, radius = r, center = Offset(x(i), y(v)))
+                    drawCircle(cute.fill, radius = r, center = Offset(x(i), y(v)))
                     // 選到的那一點實心，其他空心
                     if (i != sel) drawCircle(card, radius = r - 2.dp.toPx(), center = Offset(x(i), y(v)))
                 }
@@ -757,12 +758,12 @@ fun Keypad(onKey: (String) -> Unit, doneLabel: String, doneEnabled: Boolean, onD
                     val isOk = k == "OK"
                     val isOp = k in OP_KEYS
                     val bg = when {
-                        isOk -> if (doneEnabled) primary else primary.copy(alpha = 0.4f)
+                        isOk -> if (doneEnabled) cute.fill else cute.fill.copy(alpha = 0.4f)
                         isOp -> cute.soft
                         else -> cute.card
                     }
                     val fg = when {
-                        isOk -> MaterialTheme.colorScheme.onPrimary
+                        isOk -> cute.onFill
                         isOp -> primary
                         else -> cute.ink
                     }

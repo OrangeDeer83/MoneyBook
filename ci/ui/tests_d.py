@@ -8015,3 +8015,77 @@ def t_backup_wording():
         d.time.sleep(0.6)
     d.shot("刷卡通知頁最下面")
     d.check("寫「原文只存在這支手機裡（不放進備份檔，也不跟著 Google 備份）」", line is not None and "也不跟著 Google 備份" in line.text, line.text if line else None)
+
+
+# ───────── 淺色模式對比度（合規檢查第 14 項，使用者 12/5 選乙：只調字）
+CONTRAST_PALS = {   # 配色 → 原本的主色（按鈕底色不能變）
+    "milktea": (0xB0, 0x7F, 0x57),
+    "peach": (0xF5, 0x8A, 0x5C),
+    "ocean": (0x4A, 0x90, 0xD9),
+}
+
+
+def _last_png():
+    import os
+    return os.path.join(d.CURRENT.dir, f"{d.CURRENT._n:02d}.png")
+
+
+def text_ratio(png, n):
+    """截圖裡一個元件的字和底的對比：最多的顏色當底，跟底差最多的當字（不縮圖，字的中間是實色）"""
+    from collections import Counter
+    from PIL import Image
+    im = Image.open(png).convert("RGB")
+    crop = im.crop((max(n.x1, 0), max(n.y1, 0), min(n.x2, im.width), min(n.y2, im.height)))
+    counts = Counter(crop.getdata())
+    bg = counts.most_common(1)[0][0]
+    lb = d._lum(bg)
+    cands = [c for c, k in counts.items() if k >= 3] or list(counts)
+    fg = max(cands, key=lambda c: abs(d._lum(c) - lb))
+    lf = d._lum(fg)
+    return (max(lb, lf) + 0.05) / (min(lb, lf) + 0.05), bg, fg
+
+
+def _hex(c):
+    return "#%02X%02X%02X" % c
+
+
+@case(D, "淺色模式對比度：奶茶、蜜桃、海洋三套配色，首頁的金額、預算百分比、主色的字到 4.5；記一筆的「完成」鍵底色維持原本主色、上面的字到 4.5", visual=True)
+def t_light_contrast():
+    import json
+    import re
+    for pal, fill in CONTRAST_PALS.items():
+        root = json.loads(f.base_seed(budget=10000))
+        root["prefs"]["palette"] = pal
+        d.fresh(json.dumps(root, ensure_ascii=False))
+        ns = d.shot(f"{pal} 首頁")
+        png = _last_png()
+        targets = [
+            ("支出金額 -$120", d.first(ns, "-$120")),
+            ("預算百分比", next((n for n in ns if re.fullmatch(r"\d+%", n.text)), None)),
+            ("主色的字「點這裡看錢花在哪」", next((n for n in ns if n.text.startswith("點這裡看錢花在哪")), None)),
+        ]
+        for name, n in targets:
+            if n is None:
+                d.check(f"{pal}：找到{name}", False)
+                continue
+            r, bg, fg = text_ratio(png, n)
+            d.check(f"{pal}：{name} 對比 4.5 以上", r >= 4.45, f"{r:.2f}（字 {_hex(fg)}、底 {_hex(bg)}）")
+        f.open_add()
+        f.keypad("5")
+        ns = d.shot(f"{pal} 記一筆（打了 5）")
+        png = _last_png()
+        ok = [n for n in ns if n.text == "完成"]
+        if not ok:
+            d.check(f"{pal}：找到完成鍵", False)
+        else:
+            n = max(ok, key=lambda n: n.cy)
+            # 完成鍵的節點是字的範圍，往外一點取底色
+            from PIL import Image
+            im = Image.open(png).convert("RGB")
+            bgpx = im.getpixel((n.x1 + 4, max(n.y1 - 10, 0)))
+            same = all(abs(a - b) <= 6 for a, b in zip(bgpx, fill))
+            d.check(f"{pal}：完成鍵的底色還是原本的主色 {_hex(fill)}", same, _hex(bgpx))
+            r, bg, fg = text_ratio(png, n)
+            d.check(f"{pal}：完成鍵上的字是深色、對比 4.5 以上", r >= 4.45 and d._lum(fg) < d._lum(bg), f"{r:.2f}（字 {_hex(fg)}、底 {_hex(bg)}）")
+        d.back()
+        d.time.sleep(1)

@@ -192,7 +192,7 @@ fun PreorderScreen(
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("預估 ${formatMoney(p.amount)}・${whenText(p.day, today)}", style = MaterialTheme.typography.bodyMedium)
-                        Button(onClick = { act = null; onBuy(p.id) }, modifier = Modifier.fillMaxWidth()) { Text("買了") }
+                        Button(colors = fillButtonColors(), onClick = { act = null; onBuy(p.id) }, modifier = Modifier.fillMaxWidth()) { Text("買了") }
                         SoftButton("沒買", { act = null; vm.skipPreorder(p.id) }, Modifier.fillMaxWidth())
                         SoftButton("延後", { act = null; later = p }, Modifier.fillMaxWidth())
                         SoftButton("修改", { act = null; onEdit(p.id) }, Modifier.fillMaxWidth())
@@ -329,7 +329,7 @@ fun PreorderDueCard(vm: MoneyViewModel, due: List<Preorder>, onPreorder: (String
                 }
                 Row(Modifier.padding(start = 44.dp, top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     // 順序跟手機通知一樣：買了、沒買、延後
-                    Button(
+                    Button(colors = fillButtonColors(),
                         onClick = { onPreorder("po-buy:${p.id}") },
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
                         modifier = Modifier.height(32.dp).semantics { contentDescription = "買了 ${d.preorderName(p)}" },

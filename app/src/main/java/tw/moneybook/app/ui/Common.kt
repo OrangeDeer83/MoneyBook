@@ -193,6 +193,16 @@ fun ChipRow(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     ) { content() }
 }
 
+/**
+ * 實心按鈕（material Button）的顏色：底色維持配色原本的主色，字用 onFill（淺色模式是深色字）。
+ * 淺色模式的 colorScheme.primary 是給文字用的深色版，Button 不指定 colors 的話底色會整個變深。
+ */
+@Composable
+fun fillButtonColors(): androidx.compose.material3.ButtonColors {
+    val cute = LocalCute.current
+    return androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = cute.fill, contentColor = cute.onFill)
+}
+
 @Composable
 fun CuteChip(
     text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, icon: String? = null,
@@ -200,7 +210,7 @@ fun CuteChip(
     color: Color? = null, onColor: Color? = null,
 ) {
     val cute = LocalCute.current
-    val primary = color ?: MaterialTheme.colorScheme.primary
+    val primary = color ?: cute.fill
     Box(
         modifier = modifier
             .clip(CircleShape)
@@ -209,7 +219,7 @@ fun CuteChip(
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp),
     ) {
-        val textColor = if (selected) onColor ?: MaterialTheme.colorScheme.onPrimary else cute.ink
+        val textColor = if (selected) onColor ?: cute.onFill else cute.ink
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (icon != null) {
                 CompositionLocalProvider(LocalContentColor provides textColor) { IconGlyph(icon, 15.sp) }
@@ -525,6 +535,7 @@ fun CuteDatePickerDialog(
 ) {
     val cute = LocalCute.current
     val primary = MaterialTheme.colorScheme.primary
+    val fill = cute.fill
     val today = LocalDate.now()
     var sel by remember { mutableStateOf(LocalDate.ofEpochDay(initial)) }
     var shown by remember { mutableStateOf(YearMonth.from(sel)) }
@@ -614,15 +625,15 @@ fun CuteDatePickerDialog(
                                         Modifier
                                             .size(36.dp)
                                             .clip(CircleShape)
-                                            .background(if (isSel) primary else Color.Transparent)
-                                            .then(if (isToday && !isSel) Modifier.border(1.5.dp, primary, CircleShape) else Modifier)
+                                            .background(if (isSel) fill else Color.Transparent)
+                                            .then(if (isToday && !isSel) Modifier.border(1.5.dp, fill, CircleShape) else Modifier)
                                             .clickable { sel = date },
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Text(
                                             "$n",
                                             color = when {
-                                                isSel -> MaterialTheme.colorScheme.onPrimary
+                                                isSel -> cute.onFill
                                                 isToday -> primary
                                                 else -> cute.ink
                                             },

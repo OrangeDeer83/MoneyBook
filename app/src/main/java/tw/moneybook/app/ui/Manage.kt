@@ -1363,7 +1363,7 @@ fun AppearanceScreen(vm: MoneyViewModel, onBack: () -> Unit) {
                             modifier = Modifier.fillMaxWidth(),
                         )
                         if (name != p.mascotName) {
-                            Button(onClick = { vm.setMascotName(name.trim()); vm.toast("名字改好了！") }) { Text("儲存名字") }
+                            Button(colors = fillButtonColors(), onClick = { vm.setMascotName(name.trim()); vm.toast("名字改好了！") }) { Text("儲存名字") }
                         }
                         Text(
                             "吉祥物會看你的預算狀況換表情：有記帳時開心、花太快時會擔心。",
@@ -1539,7 +1539,7 @@ private fun DataCard(icon: String, title: String, desc: String, action: String, 
         Spacer(Modifier.height(4.dp))
         Text(desc, style = MaterialTheme.typography.bodySmall, color = LocalCute.current.sub)
         Spacer(Modifier.height(10.dp))
-        Button(onClick = onClick) { Text(action) }
+        Button(colors = fillButtonColors(), onClick = onClick) { Text(action) }
     }
 }
 

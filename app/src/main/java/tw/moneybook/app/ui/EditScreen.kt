@@ -1232,7 +1232,7 @@ fun EditScreen(
                 },
                 confirmButton = {
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { dialog = ""; doSave(true) }, modifier = Modifier.fillMaxWidth()) { Text("以後都記到$newName") }
+                        Button(colors = fillButtonColors(), onClick = { dialog = ""; doSave(true) }, modifier = Modifier.fillMaxWidth()) { Text("以後都記到$newName") }
                         OutlinedButton(onClick = { dialog = ""; doSave(false) }, modifier = Modifier.fillMaxWidth()) { Text("只改這一筆") }
                     }
                 },

@@ -133,7 +133,7 @@ fun TipsCard(vm: MoneyViewModel, mode: Int, menu: CardMenu) {
                 list.indices.forEach { i ->
                     Box(
                         Modifier.padding(horizontal = 4.dp).size(8.dp).clip(CircleShape)
-                            .background(if (i == idx) MaterialTheme.colorScheme.primary else cute.soft)
+                            .background(if (i == idx) cute.fill else cute.soft)
                     )
                 }
             }

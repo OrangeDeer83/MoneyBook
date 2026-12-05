@@ -313,7 +313,7 @@ fun WidgetEditScreen(vm: MoneyViewModel, id: Long, initW: Int?, initH: Int?, onB
             title = { Text("排版的名字") },
             text = { CompactField(text, { text = it.replace("\n", "").take(20) }, "例如 每天看", Modifier.fillMaxWidth()) },
             confirmButton = {
-                Button(onClick = { rename = false; if (text.isNotBlank()) save(l.copy(name = text.trim())) }) { Text("好") }
+                Button(colors = fillButtonColors(), onClick = { rename = false; if (text.isNotBlank()) save(l.copy(name = text.trim())) }) { Text("好") }
             },
             dismissButton = { TextButton(onClick = { rename = false }) { Text("取消") } },
         )
@@ -376,7 +376,7 @@ private fun WidgetTplDialog(d: AppData, init: List<Long>, onDone: (List<Long>) -
                 }
             }
         },
-        confirmButton = { Button(onClick = { onDone(picked); onDismiss() }) { Text("好") } },
+        confirmButton = { Button(colors = fillButtonColors(), onClick = { onDone(picked); onDismiss() }) { Text("好") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
     )
 }

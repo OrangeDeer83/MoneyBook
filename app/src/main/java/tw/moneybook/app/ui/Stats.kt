@@ -331,7 +331,7 @@ private fun InOutCard(vm: MoneyViewModel, mode: Int, scope: List<Txn>, half: Boo
     val total = scope.expenseSum()
     val inB = d.budgetSpent(scope)
     val outB = total - inB
-    val inColor = cute.expense
+    val inColor = cute.expFill
     val openOut = {
         vm.drill = tw.moneybook.app.Drill("預算外", mode, { t -> t.spent > 0 && d.isOutOfBudget(t) }, { t -> t.spent })
         onDrill()
@@ -362,8 +362,8 @@ private fun InOutCard(vm: MoneyViewModel, mode: Int, scope: List<Txn>, half: Boo
                 )
             }
         }
-        line(inColor, "預算內", inB, null)
-        line(cute.out, "預算外", outB, if (outB > 0) openOut else null)
+        line(cute.expense, "預算內", inB, null)
+        line(cute.out.asText(), "預算外", outB, if (outB > 0) openOut else null)
         if (outB > 0) Text("點預算外看是哪幾筆", style = MaterialTheme.typography.labelSmall, color = cute.sub, modifier = Modifier.padding(top = 2.dp))
         if (!half && outB > 0) {
             // 預算外最多的幾個大分類
@@ -519,8 +519,8 @@ private fun YearBarsCard(scope: List<Txn>, year: Int, menu: CardMenu) {
             labels = (1..12).map { "$it" },
             a = incs,
             b = exps,
-            colorA = cute.income,
-            colorB = cute.expense,
+            colorA = cute.incFill,
+            colorB = cute.expFill,
             highlight = if (now.year == year) now.monthValue - 1 else -1,
             titles = (1..12).map { "$year 年 $it 月" },
             key = "yearBars",
@@ -596,11 +596,11 @@ private fun Legend() {
     val cute = LocalCute.current
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(10.dp).clip(CircleShape).background(cute.income))
+            Box(Modifier.size(10.dp).clip(CircleShape).background(cute.incFill))
             Text(" 收入", style = MaterialTheme.typography.labelMedium, color = cute.sub)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(10.dp).clip(CircleShape).background(cute.expense))
+            Box(Modifier.size(10.dp).clip(CircleShape).background(cute.expFill))
             Text(" 支出", style = MaterialTheme.typography.labelMedium, color = cute.sub)
         }
     }
@@ -674,7 +674,7 @@ private fun SavingsCard(t: TrendData, menu: CardMenu) {
         Spacer(Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(width = 14.dp, height = 4.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
+                Box(Modifier.size(width = 14.dp, height = 4.dp).clip(CircleShape).background(cute.fill))
                 Text(" 累積存款", style = MaterialTheme.typography.labelMedium, color = cute.sub)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -701,7 +701,7 @@ private fun TrendBarsCard(t: TrendData, menu: CardMenu) {
         CardTitle("${t.lead}收支", "bars", menu)
         Text("${t.months.first().year}/${t.months.first().monthValue} ～ ${t.end.year}/${t.end.monthValue}", style = MaterialTheme.typography.labelMedium, color = cute.sub)
         Spacer(Modifier.height(12.dp))
-        PairBars(t.labels, t.incs, t.exps, cute.income, cute.expense, highlight = n - 1, titles = t.titles, key = "trendBars")
+        PairBars(t.labels, t.incs, t.exps, cute.incFill, cute.expFill, highlight = n - 1, titles = t.titles, key = "trendBars")
         Spacer(Modifier.height(6.dp))
         Legend()
         val exps = t.exps

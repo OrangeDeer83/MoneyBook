@@ -80,7 +80,7 @@ fun MonthRangeDialog(initFrom: YearMonth, initTo: YearMonth, onPick: (YearMonth,
     val tries = rememberNeedTries()
     val need = if (p.count < 2) Need("end", "至少要選 2 個月") else null
     val nv = NeedView(need, tries.count)
-    val band = primary.copy(alpha = 0.16f)
+    val band = cute.fill.copy(alpha = 0.16f)
 
     Dialog(onDismissRequest = onDismiss) {
         Column(
@@ -143,12 +143,12 @@ fun MonthRangeDialog(initFrom: YearMonth, initTo: YearMonth, onPick: (YearMonth,
                                     .semantics { contentDescription = "${m.year} 年 ${m.monthValue} 月"; selected = isEnd },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                if (isEnd) Box(Modifier.size(42.dp).clip(CircleShape).background(primary))
+                                if (isEnd) Box(Modifier.size(42.dp).clip(CircleShape).background(cute.fill))
                                 Text(
                                     "${m.monthValue}月",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = when {
-                                        isEnd -> MaterialTheme.colorScheme.onPrimary
+                                        isEnd -> cute.onFill
                                         future -> cute.sub.copy(alpha = 0.4f)
                                         else -> cute.ink
                                     },
@@ -168,7 +168,7 @@ fun MonthRangeDialog(initFrom: YearMonth, initTo: YearMonth, onPick: (YearMonth,
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = onDismiss) { Text("取消") }
                 Spacer(Modifier.width(4.dp))
-                Button(onClick = { if (need != null) tries.count++ else onPick(p.from, p.to) }) { Text("好") }
+                Button(colors = fillButtonColors(), onClick = { if (need != null) tries.count++ else onPick(p.from, p.to) }) { Text("好") }
             }
         }
     }
