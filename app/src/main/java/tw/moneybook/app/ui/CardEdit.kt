@@ -1,5 +1,8 @@
 package tw.moneybook.app.ui
 
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -204,6 +207,10 @@ fun CardLayoutEditor(
         val half = i >= 0 && layout.rows[i].half
         val canHalf = page.canHalf(id)
         var menu by remember { mutableStateOf(false) }
+        // TalkBack：卡片的 ••• 上有「上移／下移」動作（合規檢查第 13 項，畫面不變），跟拖到上一排前面、下一排後面一樣。
+        // 放在 ••• 上：它本來就念得到，緊接在卡片名字後面
+        val up = page.moveBy(layout, id, -1)
+        val down = page.moveBy(layout, id, 1)
         Row(
             modifier.alpha(if (dragId == id) 0.35f else 1f).draggable(id)
                 .clip(RoundedCornerShape(14.dp)).background(cute.card).border(1.dp, cute.soft, RoundedCornerShape(14.dp))
@@ -232,7 +239,13 @@ fun CardLayoutEditor(
             }
             Box {
                 Box(
-                    Modifier.size(36.dp).clip(CircleShape).clickable { menu = true },
+                    Modifier.size(36.dp).clip(CircleShape).clickable { menu = true }
+                        .semantics {
+                            customActions = listOfNotNull(
+                                up?.let { l -> CustomAccessibilityAction("上移") { save(l); true } },
+                                down?.let { l -> CustomAccessibilityAction("下移") { save(l); true } },
+                            )
+                        },
                     contentAlignment = Alignment.Center,
                 ) { Icon(AppIcons.More, contentDescription = texts.menuDesc, tint = cute.sub, modifier = Modifier.size(20.dp)) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {

@@ -1,5 +1,9 @@
 package tw.moneybook.app.ui
 
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -369,7 +373,17 @@ fun <T> ReorderColumn(
                                 clip = false
                             }
                     ) {
+                        // TalkBack：把手上有「上移／下移」動作（合規檢查第 13 項，畫面不變），也念出第幾個
+                        val at = order.indexOf(k)
+                        val n = order.size
                         val handle = Modifier.onGloballyPositioned { handleRects[k] = it.boundsInRoot() }
+                            .semantics(mergeDescendants = true) {
+                                stateDescription = "第 ${at + 1} 個，共 $n 個"
+                                customActions = listOfNotNull(
+                                    tw.moneybook.app.moveKey(order, k, -1)?.let { o -> CustomAccessibilityAction("上移") { order = o; latestReorder(o); true } },
+                                    tw.moneybook.app.moveKey(order, k, 1)?.let { o -> CustomAccessibilityAction("下移") { order = o; latestReorder(o); true } },
+                                )
+                            }
                         itemContent(item, handle, isDrag)
                     }
                 }

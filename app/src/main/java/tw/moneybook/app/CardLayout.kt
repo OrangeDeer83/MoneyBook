@@ -154,6 +154,21 @@ class CardPage(val key: String, val title: String, val specs: List<CardSpec>, va
         return CardLayout(compact(rows), d.hidden)
     }
 
+    /**
+     * TalkBack 的「上移／下移」（合規檢查第 13 項，使用者 12/5 選只給 TalkBack 用）：
+     * 往上（delta < 0）或往下移一排，跟拖到上一排前面、下一排後面放下一樣；移不動或沒變回傳 null
+     */
+    fun moveBy(l: CardLayout, id: String, delta: Int): CardLayout? {
+        val i = l.rowOf(id)
+        if (i < 0) return null
+        val out = when {
+            delta < 0 && i > 0 -> moveToRow(l, id, i - 1)
+            delta > 0 && i < l.rows.lastIndex -> moveToRow(l, id, i + 2)
+            else -> return null
+        }
+        return out.takeIf { it != l }
+    }
+
     /** 拖進半排的空位（只有能半排的卡片可以）：row 是原本排版的第幾排，right＝右邊那一格 */
     fun moveToSlot(l: CardLayout, id: String, row: Int, right: Boolean): CardLayout {
         if (!canHalf(id) || row !in l.rows.indices) return l
