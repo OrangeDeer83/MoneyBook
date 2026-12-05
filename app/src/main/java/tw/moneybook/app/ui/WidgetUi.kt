@@ -221,8 +221,18 @@ fun WidgetEditScreen(vm: MoneyViewModel, id: Long, initW: Int?, initH: Int?, onB
         cellsDp(c, r)
     }
     val tplN = d.tplCount(l)
-    val fit = WBlocks.fitRows(l, tplN, hDp)
-    val cutIds = l.layout.rows.drop(fit).flatMap { it.ids }
+    // 這個大小看不到（或常用記帳只看得到前幾排）的區塊
+    val plan = WBlocks.plan(l, tplN, hDp)
+    val cutIds = l.layout.rows.withIndex().filter { (i, r) -> plan.rows.none { it.first == i && it.second >= WBlocks.rowUnits(r, tplN) } }.flatMap { it.value.ids }
+    val total = WBlocks.totalUnits(l.layout, tplN)
+    // 排版頁左邊的「第幾排」：常用記帳佔好幾排時寫「3–4」
+    val rowLabels = run {
+        var at = 1
+        l.layout.rows.map { r ->
+            val u = WBlocks.rowUnits(r, tplN)
+            (if (u == 1) "$at" else "$at–${at + u - 1}").also { at += u }
+        }
+    }
     var rename by remember { mutableStateOf(false) }
     var pickTpl by remember { mutableStateOf(false) }
     var pickShortcut by remember { mutableStateOf<String?>(null) }
@@ -235,7 +245,7 @@ fun WidgetEditScreen(vm: MoneyViewModel, id: Long, initW: Int?, initH: Int?, onB
         onBack = onBack,
         onReset = { vm.resetWidgetLayout(l.id) },
         texts = LayoutTexts(
-            hint = "長按區塊拖到想要的位置；••• 改寬度、設定或拿掉",
+            hint = "長按區塊拖到想要的位置，拖到旁邊那塊上面就對調；••• 改寬度、設定或拿掉",
             reset = "恢復範例",
             empty = "還沒有區塊，從下面加",
             hiddenTitle = { "可以加的區塊（$it）" },
@@ -249,6 +259,18 @@ fun WidgetEditScreen(vm: MoneyViewModel, id: Long, initW: Int?, initH: Int?, onB
             else WBlocks.name(bid, l.opts)
         },
         badge = { bid -> if (bid in cutIds) "放不下" else null },
+        // 高幾格就是幾排（使用者 12/5，草圖 ci-out/widget_rows2.png ①）
+        rowLabel = { i -> rowLabels.getOrElse(i) { "" } },
+        afterRows = {
+            if (total > 0) {
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(cute.soft.copy(alpha = 0.6f)).padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    Text("共 $total 排・桌面上拉到 $total 格高才會全部看到", style = MaterialTheme.typography.bodySmall)
+                    Text("（拉幾格高就顯示前幾排，拉長又會出現）", style = MaterialTheme.typography.labelSmall, color = cute.sub)
+                }
+            }
+        },
         hiddenIds = WBlocks.addable(l.layout),
         extraMenu = { bid, close ->
             when {
@@ -278,7 +300,7 @@ fun WidgetEditScreen(vm: MoneyViewModel, id: Long, initW: Int?, initH: Int?, onB
             WidgetPreview(d, l, wDp, hDp, pendN)
             if (cutIds.isNotEmpty()) {
                 Text(
-                    "放不下：" + cutIds.joinToString("、") { WBlocks.name(it, l.opts) } + "（把小工具拉大，或把它們往上排）",
+                    "放不下：" + cutIds.joinToString("、") { WBlocks.name(it, l.opts) } + "（小工具拉高就看得到）",
                     style = MaterialTheme.typography.bodySmall, color = cute.sub, modifier = Modifier.padding(top = 6.dp),
                 )
             }
@@ -420,19 +442,19 @@ fun WidgetPreview(d0: AppData, l: WLayout, wDp: Float, hDp: Float, pendN: Int) {
 private fun WidgetBody(d: AppData, l: WLayout, c: WColors, wDp: Float, hDp: Float, pendN: Int) {
     val f = WBlocks.fontScale(l.font)
     val tplN = WBlocks.tplIds(d, l.opts).size
-    val heights = WBlocks.rowHeights(l, tplN)
-    val fit = WBlocks.fitRows(l, tplN, hDp)
+    val p = WBlocks.plan(l, tplN, hDp)
     Column(
         Modifier.size(wDp.dp, hDp.dp).clip(RoundedCornerShape(22.dp)).background(Color(c.bg).copy(alpha = c.bgAlpha)).padding(WBlocks.PAD.dp),
         verticalArrangement = Arrangement.spacedBy(WBlocks.GAP.dp),
     ) {
-        l.layout.rows.take(fit).forEachIndexed { i, r ->
-            Row(Modifier.fillMaxWidth().height(heights[i].dp), horizontalArrangement = Arrangement.spacedBy(WBlocks.GAP.dp)) {
+        p.rows.forEach { (i, units) ->
+            val r = l.layout.rows[i]
+            Row(Modifier.fillMaxWidth().height(p.height(units).dp), horizontalArrangement = Arrangement.spacedBy(WBlocks.GAP.dp)) {
                 val inner = wDp - WBlocks.PAD * 2
-                if (!r.half) PreviewBlock(d, l, c, r.left!!, false, f, pendN, inner, Modifier.weight(1f).fillMaxHeight())
+                if (!r.half) PreviewBlock(d, l, c, r.left!!, false, f, pendN, inner, units, p.unit, Modifier.weight(1f).fillMaxHeight())
                 else listOf(r.left, r.right).forEach { bid ->
                     if (bid == null) Spacer(Modifier.weight(1f))
-                    else PreviewBlock(d, l, c, bid, true, f, pendN, (inner - WBlocks.GAP) / 2, Modifier.weight(1f).fillMaxHeight())
+                    else PreviewBlock(d, l, c, bid, true, f, pendN, (inner - WBlocks.GAP) / 2, units, p.unit, Modifier.weight(1f).fillMaxHeight())
                 }
             }
         }
@@ -440,7 +462,7 @@ private fun WidgetBody(d: AppData, l: WLayout, c: WColors, wDp: Float, hDp: Floa
 }
 
 @Composable
-private fun PreviewBlock(d: AppData, l: WLayout, c: WColors, id: String, half: Boolean, f: Float, pendN: Int, wDp: Float, modifier: Modifier) {
+private fun PreviewBlock(d: AppData, l: WLayout, c: WColors, id: String, half: Boolean, f: Float, pendN: Int, wDp: Float, units: Int, unit: Float, modifier: Modifier) {
     val today = LocalDate.now()
     val cellBg = Color(c.cell).copy(alpha = if (c.bgAlpha == 0f) 0.9f else 1f)
     val cellMod = modifier.clip(RoundedCornerShape(14.dp)).background(cellBg).padding(horizontal = 10.dp, vertical = 6.dp)
@@ -492,9 +514,9 @@ private fun PreviewBlock(d: AppData, l: WLayout, c: WColors, id: String, half: B
             val cells: List<Long?> = ids + null
             val per = WBlocks.tplPerRow(half)
             val icon = WBlocks.tplShowIcon(wDp, per, f)
-            Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                cells.chunked(per).forEach { row ->
-                    Row(Modifier.fillMaxWidth().height((WBlocks.TPL_CELL * f).dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(modifier, verticalArrangement = Arrangement.spacedBy(WBlocks.GAP.dp)) {
+                cells.chunked(per).take(units).forEach { row ->
+                    Row(Modifier.fillMaxWidth().height(unit.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         row.forEach { tid ->
                             val t = tid?.let { x -> d.templates.firstOrNull { it.id == x } }
                             Row(

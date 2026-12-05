@@ -7,7 +7,8 @@ import java.time.YearMonth
  * 自組桌面小工具（使用者 11/28 在試玩頁選的「要」，草圖 ci-out/widget_compose2.png）：
  *  - 一份一份的排版存在 App 資料裡（跟著備份），桌面上每個小工具選一份來畫（綁定記在手機上，見 widget/ComposeWidget.kt）
  *  - 排版跟統計卡片的調整排版一樣是一排一排：整排、半排（兩個半排並排）；還沒加的區塊放在 hidden（排版頁的「可以加的區塊」）
- *  - 照順序從上面畫，放不下的不畫（不縮小字）
+ *  - 高幾格就是幾排（使用者 12/5，草圖 ci-out/widget_rows2.png）：排版排幾排都可以，桌面上拉幾格高就畫前幾排，拉長又會出現；
+ *    常用記帳超過一排算好幾排；排版比小工具矮時每排一起拉高、填滿（不縮小字、也不放大字）
  */
 
 /**
@@ -124,7 +125,7 @@ object WBlocks {
         return PAGE.specs.map { it.id }.filter { it in l.hidden && (!isShortcut(it) || it == firstSc) }
     }
 
-    // ───────── 放不下就不畫 ─────────
+    // ───────── 高幾格就是幾排 ─────────
 
     /** 字的大小的倍率 */
     fun fontScale(font: Int): Float = when (font) {
@@ -135,7 +136,6 @@ object WBlocks {
 
     const val PAD = 8f
     const val GAP = 6f
-    const val TPL_CELL = 44f
 
     /** 常用記帳的格子夠寬才放分類圖示（太窄時名字會被拆成好幾行，只放名字） */
     fun tplShowIcon(blockW: Float, perRow: Int, font: Float): Boolean = (blockW - (perRow - 1) * 4f) / perRow >= 84f * font
@@ -143,38 +143,62 @@ object WBlocks {
     /** 常用記帳一排幾格：整排 4、半排 2 */
     fun tplPerRow(half: Boolean) = if (half) 2 else 4
 
-    /** 一個區塊大約多高（dp，字中等）；tplCount＝常用記帳幾個（不含最後的＋） */
-    fun blockHeight(id: String, half: Boolean, tplCount: Int): Float = when {
-        id == TPLS -> {
-            val n = tplCount + 1
-            val rows = (n + tplPerRow(half) - 1) / tplPerRow(half)
-            rows * TPL_CELL + (rows - 1) * 4f
-        }
-        id == BAR -> 50f
-        id == ADD || isShortcut(id) -> 44f
-        id == WEEK || id == TOP3 -> 84f
-        id == MASCOT -> 58f
-        else -> 54f
+    /** 常用記帳佔幾排（連最後的＋；使用者 12/5：超過一排算兩排） */
+    fun tplRows(half: Boolean, tplCount: Int): Int = (tplCount + 1 + tplPerRow(half) - 1) / tplPerRow(half)
+
+    /** 排版的這一排佔幾格高：常用記帳照它有幾排，其他都是一格 */
+    fun rowUnits(r: CardRow, tplCount: Int): Int = if (TPLS in r.ids) tplRows(r.half, tplCount) else 1
+
+    /** 排版總共幾排（排版頁寫「共 N 排」） */
+    fun totalUnits(l: CardLayout, tplCount: Int): Int = l.rows.sumOf { rowUnits(it, tplCount) }
+
+    /** 一般手機桌面一格大約多高（dp）；Android 不會告訴 App 小工具佔幾格，只能用高度估 */
+    const val CELL_H = 88f
+
+    /** 小工具高 heightDp 大約是幾格（至少一格） */
+    fun cellsOf(heightDp: Float): Int = Math.round((heightDp + 12f) / CELL_H).coerceAtLeast(1)
+
+    /** 一格最少要多高（dp，字中等），再矮字就放不下了：這時少畫一排，不縮小字 */
+    fun unitMin(id: String): Float = when {
+        id == TOP3 -> 74f
+        id == WEEK -> 60f
+        id == MASCOT -> 52f
+        id in NUMBERS -> 48f
+        id == BAR -> 40f
+        else -> 36f
     }
 
-    /** 每一排的高度（dp，照字的大小） */
-    fun rowHeights(l: WLayout, tplCount: Int): List<Float> {
+    /** 要畫哪幾排：rows 是（排版的第幾排, 畫幾格），常用記帳可能只畫前面幾排；unit 是一格多高（dp） */
+    data class Plan(val rows: List<Pair<Int, Int>>, val unit: Float) {
+        val units: Int get() = rows.sumOf { it.second }
+
+        /** 排版的第 i 排畫出來多高（dp） */
+        fun height(units: Int): Float = units * unit + (units - 1) * GAP
+    }
+
+    /**
+     * 小工具高 heightDp 時怎麼畫：估出幾格高，就畫前幾格的排；排版比較矮時每排一起拉高填滿。
+     * 一格比最矮的區塊需要的還矮時（桌面的格子比較小、字放大）少畫一排。
+     */
+    fun plan(l: WLayout, tplCount: Int, heightDp: Float): Plan {
+        val rows = l.layout.rows
+        if (rows.isEmpty()) return Plan(emptyList(), 0f)
         val f = fontScale(l.font)
-        return l.layout.rows.map { r -> r.ids.maxOfOrNull { blockHeight(it, r.half, tplCount) * f } ?: 0f }
-    }
-
-    /** 小工具高 heightDp 時畫得下前面幾排（至少一排，免得整個空白） */
-    fun fitRows(l: WLayout, tplCount: Int, heightDp: Float): Int {
-        val hs = rowHeights(l, tplCount)
-        var used = PAD * 2
-        var n = 0
-        for (h in hs) {
-            val add = h + if (n > 0) GAP else 0f
-            if (n > 0 && used + add > heightDp) break
-            used += add
-            n++
+        var cap = minOf(cellsOf(heightDp), totalUnits(l.layout, tplCount))
+        while (true) {
+            val shown = ArrayList<Pair<Int, Int>>()
+            var left = cap
+            for ((i, r) in rows.withIndex()) {
+                if (left <= 0) break
+                val u = minOf(rowUnits(r, tplCount), left)
+                shown.add(i to u)
+                left -= u
+            }
+            val unit = (heightDp - PAD * 2 - (cap - 1) * GAP) / cap
+            val need = shown.maxOf { (i, _) -> rows[i].ids.maxOf { unitMin(it) } } * f
+            if (unit >= need || cap == 1) return Plan(shown, unit.coerceAtLeast(1f))
+            cap--
         }
-        return n
     }
 }
 

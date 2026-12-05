@@ -1,6 +1,7 @@
 package tw.moneybook.app.ui
 
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.activity.compose.BackHandler
@@ -68,16 +69,18 @@ import tw.moneybook.app.CardLayout
 import tw.moneybook.app.CardPage
 import tw.moneybook.app.MoneyViewModel
 
-/** 拖曳放下的位置：插在第 index 排前面、放進半排的空位、或丟進隱藏區 */
+/** 拖曳放下的位置：插在第 index 排前面、放進半排的空位、跟同一排的另一張對調、或丟進隱藏區 */
 private sealed interface Drop {
     data class Row(val index: Int) : Drop
     data class Slot(val row: Int, val right: Boolean) : Drop
+    data class Swap(val row: Int, val right: Boolean) : Drop
     data object Hide : Drop
 }
 
 /**
  * 調整排版（從統計頁卡片的 •••「調整排版…」進來）：照實際寬度排的簡化卡片（只寫名字），所見即所得。
- * 長按卡片拖到兩排之間、半排的空位或隱藏區；••• 選整排／半排、靠左／靠右、隱藏。改了馬上存，右上角「完成」回去。
+ * 長按卡片拖到兩排之間、半排的空位或隱藏區，拖到同一排另一張上面就兩張對調；••• 選整排／半排、隱藏
+ * （使用者 12/5 選：靠左／靠右拿掉，改用拖的，草圖 ci-out/widget_rows.png ③）。改了馬上存，右上角「完成」回去。
  */
 @Composable
 fun CardLayoutScreen(vm: MoneyViewModel, page: CardPage, onBack: () -> Unit) {
@@ -90,7 +93,7 @@ fun CardLayoutScreen(vm: MoneyViewModel, page: CardPage, onBack: () -> Unit) {
 
 /** 排版頁上的字（統計卡片、自組小工具各用自己的說法） */
 class LayoutTexts(
-    val hint: String = "長按卡片拖到想要的位置；••• 改寬度或隱藏",
+    val hint: String = "長按卡片拖到想要的位置，拖到旁邊那張上面就對調；••• 改寬度或隱藏",
     val reset: String = "恢復預設",
     val empty: String = "所有卡片都隱藏了，從下面加回來",
     val hiddenTitle: (Int) -> String = { "隱藏的卡片（$it）" },
@@ -105,7 +108,7 @@ class LayoutTexts(
 /**
  * 調整排版的畫面本體（統計卡片、自組小工具共用）：header 放在清單上面（小工具的預覽、名字…）、footer 放在最下面（外觀）；
  * name：卡片上寫的名字；badge：名字下面多一個灰色小標（例如「放不下」）；hiddenIds：隱藏區要列哪幾張（照順序）；
- * extraMenu：••• 選單多的項目（close 關掉選單）
+ * extraMenu：••• 選單多的項目（close 關掉選單）；rowLabel：每一排左邊的小字（小工具寫第幾排）；afterRows：排版下面、隱藏區上面
  */
 @Composable
 fun CardLayoutEditor(
@@ -120,6 +123,8 @@ fun CardLayoutEditor(
     badge: (String) -> String? = { null },
     hiddenIds: List<String> = layout.hidden,
     extraMenu: @Composable (id: String, close: () -> Unit) -> Unit = { _, _ -> },
+    rowLabel: ((Int) -> String)? = null,
+    afterRows: @Composable () -> Unit = {},
     header: @Composable () -> Unit = {},
     footer: @Composable () -> Unit = {},
 ) {
@@ -158,6 +163,8 @@ fun CardLayoutEditor(
                     val who = if (right) r.right else r.left
                     if (who == null) return Drop.Slot(i, right)
                     if (who == id) return null
+                    // 拖到同一排另一張上面：兩張對調
+                    if (id in r.ids) return Drop.Swap(i, right)
                 }
                 return Drop.Row(if (p.y < b.center.y) i else i + 1)
             }
@@ -168,6 +175,7 @@ fun CardLayoutEditor(
     fun apply(id: String, t: Drop): CardLayout = when (t) {
         is Drop.Row -> page.moveToRow(layout, id, t.index)
         is Drop.Slot -> page.moveToSlot(layout, id, t.row, t.right)
+        is Drop.Swap -> page.setSide(layout, id, t.right)
         Drop.Hide -> page.hide(layout, id)
     }
 
@@ -211,9 +219,15 @@ fun CardLayoutEditor(
         // 放在 ••• 上：它本來就念得到，緊接在卡片名字後面
         val up = page.moveBy(layout, id, -1)
         val down = page.moveBy(layout, id, 1)
+        // 靠左／靠右改用拖的，TalkBack 一樣有動作可以換邊
+        val side = if (half) page.setSide(layout, id, layout.rows[i].right != id).takeIf { it != layout } else null
+        val sideName = if (half && layout.rows[i].right == id) "換到左邊" else "換到右邊"
+        // 拖過來要跟這張對調：框起來
+        val swapLit = target is Drop.Swap && dragId != id && i == (target as Drop.Swap).row
         Row(
             modifier.alpha(if (dragId == id) 0.35f else 1f).draggable(id)
-                .clip(RoundedCornerShape(14.dp)).background(cute.card).border(1.dp, cute.soft, RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(14.dp)).background(cute.card)
+                .border(if (swapLit) 2.5.dp else 1.dp, if (swapLit) primary else cute.soft, RoundedCornerShape(14.dp))
                 .heightIn(min = 60.dp).padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -244,6 +258,7 @@ fun CardLayoutEditor(
                             customActions = listOfNotNull(
                                 up?.let { l -> CustomAccessibilityAction("上移") { save(l); true } },
                                 down?.let { l -> CustomAccessibilityAction("下移") { save(l); true } },
+                                side?.let { l -> CustomAccessibilityAction(sideName) { save(l); true } },
                             )
                         },
                     contentAlignment = Alignment.Center,
@@ -253,11 +268,6 @@ fun CardLayoutEditor(
                     if (canHalf) {
                         DropdownMenuItem(text = { Text("整排") }, trailingIcon = if (!half) check else null, onClick = { menu = false; save(page.setHalf(layout, id, false)) })
                         DropdownMenuItem(text = { Text("半排") }, trailingIcon = if (half) check else null, onClick = { menu = false; save(page.setHalf(layout, id, true)) })
-                    }
-                    if (half) {
-                        val right = layout.rows[i].right == id
-                        DropdownMenuItem(text = { Text("靠左") }, trailingIcon = if (!right) check else null, onClick = { menu = false; save(page.setSide(layout, id, false)) })
-                        DropdownMenuItem(text = { Text("靠右") }, trailingIcon = if (right) check else null, onClick = { menu = false; save(page.setSide(layout, id, true)) })
                     }
                     extraMenu(id) { menu = false }
                     DropdownMenuItem(text = { Text(texts.hide, color = cute.expense) }, onClick = { menu = false; save(page.hide(layout, id)) })
@@ -297,6 +307,13 @@ fun CardLayoutEditor(
                             Modifier.fillMaxWidth().height(IntrinsicSize.Min).onGloballyPositioned { rowBounds[i] = it.boundsInWindow() },
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
+                            rowLabel?.let { lab ->
+                                Text(
+                                    lab(i), style = MaterialTheme.typography.labelMedium, color = primary, maxLines = 1,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                    modifier = Modifier.width(30.dp).align(Alignment.CenterVertically).semantics { contentDescription = "第 ${lab(i)} 排" },
+                                )
+                            }
                             if (!r.half) {
                                 key(r.left) { EditCard(r.left!!, Modifier.weight(1f)) }
                             } else {
@@ -320,6 +337,7 @@ fun CardLayoutEditor(
                             }
                         }
                     }
+                    afterRows()
                     // 隱藏的卡片：點「＋ 顯示」加到最下面，或長按拖到上面
                     Spacer(Modifier.height(12.dp))
                     HorizontalDivider(color = cute.soft, thickness = 2.dp)

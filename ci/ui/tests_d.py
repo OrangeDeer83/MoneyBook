@@ -7820,7 +7820,8 @@ def t_widget_layout_edit():
     d.tap_text("5×5", exact=True)
     d.time.sleep(0.8)
     ns = d.shot("5×5")
-    d.check("5×5：全部放得下", not any(n.text.startswith("放不下：") for n in ns), [n.text for n in ns if n.text][:40])
+    # 高幾格就是幾排（12/5）：範例 6 排，5×5 只畫前 5 排
+    d.check("5×5：只畫前 5 排，寫「放不下：每天還能花」", any(n.text.startswith("放不下：每天還能花（") for n in ns), [n.text for n in ns if n.text][:40])
     d.tap_text("2×2", exact=True)
     d.time.sleep(0.8)
     tag = w_find(lambda n: n.text == "放不下", "區塊上的「放不下」")
@@ -7892,6 +7893,50 @@ def t_widget_layout_edit():
         d.time.sleep(1)
     ns = d.shot("復原")
     d.check("復原：每天看又回來", d.has(ns, "每天看", True), [n.text for n in ns if n.text][:20])
+
+
+@case(D, "自組小工具高幾格就是幾排：排版頁左邊標第幾排、寫「共 N 排」；••• 沒有靠左／靠右，拖到旁邊那塊上面就對調；預覽拉高時每排一起變高", visual=True)
+def t_widget_rows():
+    # 使用者 12/5（草圖 ci-out/widget_rows2.png）
+    d.fresh(widget_seed().json())
+    f.me_page("桌面小工具")
+    d.tap_text("＋ 新增一份排版", exact=True)
+    d.time.sleep(1.2)
+    lab = w_find(lambda n: n.desc == "第 1 排", "第 1 排")
+    d.check("排版左邊標第幾排（第 1 排）", lab is not None)
+    tot = w_find(lambda n: n.text.startswith("共 6 排"), "共 6 排")
+    ns = d.shot("排版頁：第幾排、共 6 排")
+    d.check("寫「共 6 排・桌面上拉到 6 格高才會全部看到」", tot is not None and tot.text == "共 6 排・桌面上拉到 6 格高才會全部看到", tot.text if tot else None)
+    d.check("每一排都標了（第 6 排）", any(n.desc == "第 6 排" for n in ns), [n.desc for n in ns if n.desc.startswith("第 ")])
+    # ••• 只剩整排／半排、拿掉
+    m = block_menu("本月支出")
+    d.check("「本月支出」有 •••", m is not None)
+    if m:
+        d.tap(m)
+        d.time.sleep(0.8)
+        ns = d.shot("本月支出的 •••")
+        d.check("••• 有整排、半排、拿掉，沒有靠左／靠右",
+                d.has(ns, "整排", True) and d.has(ns, "半排", True) and d.has(ns, "拿掉", True) and not d.has(ns, "靠左", True) and not d.has(ns, "靠右", True),
+                [n.text for n in ns if n.text][-10:])
+        d.back()
+        d.time.sleep(0.6)
+    # 拖「剩餘預算」到「本月支出」上面：對調
+    ns = d.nodes()
+    spend = max([n for n in ns if n.text == "本月支出"], key=lambda n: n.cy)
+    left = max([n for n in ns if n.text == "剩餘預算"], key=lambda n: n.cy)
+    d.check("一開始：本月支出在左、剩餘預算在右", spend.cx < left.cx, (spend.cx, left.cx))
+    d.drag_long(left.cx, left.cy, spend.cx, spend.cy)
+    d.time.sleep(1)
+    ns = d.shot("拖過去對調")
+    spend = max([n for n in ns if n.text == "本月支出"], key=lambda n: n.cy)
+    left = max([n for n in ns if n.text == "剩餘預算"], key=lambda n: n.cy)
+    d.check("對調了：剩餘預算在左、本月支出在右，還是同一排", left.cx < spend.cx and abs(left.cy - spend.cy) < 30, (left.cx, spend.cx, left.cy, spend.cy))
+    # 預覽：2×2 只畫前 2 排；5×5 畫 5 排，第 6 排放不下
+    w_find(lambda n: n.text == "2×2", "2×2", up=True)
+    d.tap_text("2×2", exact=True)
+    d.time.sleep(0.8)
+    ns = d.shot("2×2 只畫前 2 排")
+    d.check("2×2：放不下常用記帳以後的", any(n.text.startswith("放不下：常用記帳") for n in ns), [n.text for n in ns if n.text.startswith("放不下")])
 
 
 def widget_cfg(wid):

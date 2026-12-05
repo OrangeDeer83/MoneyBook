@@ -62,7 +62,8 @@ import tw.moneybook.app.widgetTop3
 import tw.moneybook.app.widgetWeek
 
 /*
- * 自組的桌面小工具（草圖 ci-out/widget_compose2.png）：照綁定的那一份排版（見 WidgetBinds）由上往下畫，放不下的排不畫。
+ * 自組的桌面小工具（草圖 ci-out/widget_compose2.png、widget_rows2.png）：照綁定的那一份排版（見 WidgetBinds）由上往下畫，
+ * 高幾格就畫前幾排（見 WBlocks.plan），排版比較矮時每排一起拉高。
  * 放到桌面時、長按 → 設定會打開 WidgetConfigActivity 選排版。顏色「跟 App 一樣」時跟著手機的深淺色。
  */
 
@@ -148,23 +149,23 @@ private fun Body(context: Context, d: AppData, l: WLayout, pendN: Int, wDp: Floa
     val c = GColors(l, palOf(d.prefs.palette))
     val f = WBlocks.fontScale(l.font)
     val tplN = WBlocks.tplIds(d, l.opts).size
-    val heights = WBlocks.rowHeights(l, tplN)
-    val fit = WBlocks.fitRows(l, tplN, hDp)
+    val p = WBlocks.plan(l, tplN, hDp)
     val inner = wDp - WBlocks.PAD * 2
     Column(
         GlanceModifier.fillMaxSize().background(c.bg).cornerRadius(android.R.dimen.system_app_widget_background_radius).padding(WBlocks.PAD.dp),
     ) {
-        l.layout.rows.take(fit).forEachIndexed { i, r ->
-            if (i > 0) Spacer(GlanceModifier.height(WBlocks.GAP.dp))
-            Row(GlanceModifier.fillMaxWidth().height(heights[i].dp)) {
+        p.rows.forEachIndexed { k0, (i, units) ->
+            val r = l.layout.rows[i]
+            if (k0 > 0) Spacer(GlanceModifier.height(WBlocks.GAP.dp))
+            Row(GlanceModifier.fillMaxWidth().height(p.height(units).dp)) {
                 if (!r.half) {
-                    Box(GlanceModifier.defaultWeight().fillMaxHeight()) { Block(context, d, l, c, r.left!!, false, f, pendN, inner) }
+                    Box(GlanceModifier.defaultWeight().fillMaxHeight()) { Block(context, d, l, c, r.left!!, false, f, pendN, inner, units, p.unit) }
                 } else {
                     val half = (inner - WBlocks.GAP) / 2
                     listOf(r.left, r.right).forEachIndexed { k, bid ->
                         if (k == 1) Spacer(GlanceModifier.width(WBlocks.GAP.dp))
                         Box(GlanceModifier.defaultWeight().fillMaxHeight()) {
-                            if (bid != null) Block(context, d, l, c, bid, true, f, pendN, half)
+                            if (bid != null) Block(context, d, l, c, bid, true, f, pendN, half, units, p.unit)
                         }
                     }
                 }
@@ -173,9 +174,9 @@ private fun Body(context: Context, d: AppData, l: WLayout, pendN: Int, wDp: Floa
     }
 }
 
-/** 一個區塊；wDp＝這個區塊多寬（畫條的長度用） */
+/** 一個區塊；wDp＝這個區塊多寬（畫條的長度用）；units、unit：佔幾格、一格多高（常用記帳一格一排） */
 @Composable
-private fun Block(context: Context, d: AppData, l: WLayout, c: GColors, id: String, half: Boolean, f: Float, pendN: Int, wDp: Float) {
+private fun Block(context: Context, d: AppData, l: WLayout, c: GColors, id: String, half: Boolean, f: Float, pendN: Int, wDp: Float, units: Int, unit: Float) {
     val today = LocalDate.now()
     val open = openApp(context, widgetOpen(id, l, today))
     val cellMod = GlanceModifier.fillMaxSize().background(c.cell).cornerRadius(android.R.dimen.system_app_widget_inner_radius)
@@ -232,9 +233,9 @@ private fun Block(context: Context, d: AppData, l: WLayout, c: GColors, id: Stri
             val per = WBlocks.tplPerRow(half)
             val icon = WBlocks.tplShowIcon(wDp, per, f)
             Column(GlanceModifier.fillMaxSize()) {
-                cells.chunked(per).forEachIndexed { ri, row ->
-                    if (ri > 0) Spacer(GlanceModifier.height(4.dp))
-                    Row(GlanceModifier.fillMaxWidth().height((WBlocks.TPL_CELL * f).dp)) {
+                cells.chunked(per).take(units).forEachIndexed { ri, row ->
+                    if (ri > 0) Spacer(GlanceModifier.height(WBlocks.GAP.dp))
+                    Row(GlanceModifier.fillMaxWidth().height(unit.dp)) {
                         (0 until per).forEach { k ->
                             if (k > 0) Spacer(GlanceModifier.width(4.dp))
                             val tid = row.getOrNull(k)

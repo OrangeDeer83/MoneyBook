@@ -62,19 +62,54 @@ class WidgetLayoutTest {
     }
 
     @Test
-    fun drawOnlyTheRowsThatFit() {
+    fun cellsTallMeansThatManyRows() {
+        // 使用者 12/5（草圖 ci-out/widget_rows2.png）：高幾格就畫前幾排，排版比較矮就每排一起拉高
         val l = WBlocks.example(1000, "每天看", base)
-        // 排高：54（數字半排）、50（進度條）、常用記帳 3 個＋＝4 格一排 44、54、54、54
-        assertEquals(listOf(54f, 50f, 44f, 54f, 54f, 54f), WBlocks.rowHeights(l, 3))
-        // 4×2 約 160dp：8＋54＋6＋50＋6＋44＝168 放不下第 3 排
-        assertEquals(2, WBlocks.fitRows(l, 3, 160f))
-        assertEquals(3, WBlocks.fitRows(l, 3, 180f))
-        // 很小也至少畫一排
-        assertEquals(1, WBlocks.fitRows(l, 3, 20f))
-        assertEquals(6, WBlocks.fitRows(l, 3, 1000f))
-        // 字大一點就放得比較少；常用記帳超過 3 個（加上＋超過 4 格）變兩排
-        assertEquals(2, WBlocks.fitRows(l.copy(font = 2), 3, 190f))
-        assertEquals(44f * 2 + 4f, WBlocks.rowHeights(l, 4)[2])
+        // 範例：支出｜剩餘、進度條、常用記帳（3 個＋＝一排）、報銷｜記一筆、收入、每天還能花＝6 排
+        assertEquals(6, WBlocks.totalUnits(l.layout, 3))
+        fun h(cells: Int) = 88f * cells - 12f      // 跟排版頁預覽估的一樣
+        assertEquals(3, WBlocks.cellsOf(h(3)))
+        assertEquals(1, WBlocks.cellsOf(20f))
+        // 3 格高：前 3 排，每排一格
+        val p3 = WBlocks.plan(l, 3, h(3))
+        assertEquals(listOf(0 to 1, 1 to 1, 2 to 1), p3.rows)
+        assertEquals((h(3) - 16f - 12f) / 3, p3.unit, 0.01f)
+        // 拉長到 5 格：又多畫兩排
+        assertEquals(5, WBlocks.plan(l, 3, h(5)).units)
+        // 8 格高、排版只有 6 排：6 排都畫、每排拉高填滿
+        val p8 = WBlocks.plan(l, 3, h(8))
+        assertEquals(6, p8.units)
+        assertEquals(h(8) - 16f, 6 * p8.unit + 5 * WBlocks.GAP, 0.01f)
+    }
+
+    @Test
+    fun templatesOverOneRowCountAsMoreRows() {
+        val l = WBlocks.example(1000, "每天看", base)
+        // 常用記帳 4 個＋＝5 格：整排一排 4 格 → 兩排
+        assertEquals(2, WBlocks.tplRows(false, 4))
+        assertEquals(1, WBlocks.tplRows(false, 3))
+        assertEquals(3, WBlocks.tplRows(false, WBlocks.TPL_MAX))
+        // 半排一排 2 格：3 個＋ → 兩排
+        assertEquals(2, WBlocks.rowUnits(CardRow(WBlocks.TPLS, WBlocks.SPEND, true), 3))
+        assertEquals(7, WBlocks.totalUnits(l.layout, 4))
+        // 3 格高剛好切在常用記帳中間：只畫常用記帳的第一排
+        assertEquals(listOf(0 to 1, 1 to 1, 2 to 1), WBlocks.plan(l, 4, 88f * 3 - 12f).rows)
+        assertEquals(listOf(0 to 1, 1 to 1, 2 to 2), WBlocks.plan(l, 4, 88f * 4 - 12f).rows)
+    }
+
+    @Test
+    fun tooShortCellsDrawOneRowLessInsteadOfShrinkingText() {
+        val top = WLayout(1, "t", CardLayout(listOf(CardRow(WBlocks.TOP3), CardRow(WBlocks.SPEND))))
+        // 兩格高（164dp）：一格約 71dp，本月花最多要 74 → 只畫一排
+        assertEquals(1, WBlocks.plan(top, 0, 164f).units)
+        // 換成數字就放得下兩排
+        val nums = WLayout(1, "n", CardLayout(listOf(CardRow(WBlocks.SPEND), CardRow(WBlocks.INCOME))))
+        assertEquals(2, WBlocks.plan(nums, 0, 164f).units)
+        // 字放大：數字也要比較高
+        assertEquals(2, WBlocks.plan(nums.copy(font = 2), 0, 164f).units)
+        assertEquals(1, WBlocks.plan(nums.copy(font = 2), 0, 120f).units)
+        // 沒有區塊
+        assertEquals(0, WBlocks.plan(WLayout(1, "e", CardLayout(emptyList())), 0, 300f).units)
     }
 
     @Test
