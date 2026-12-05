@@ -29,6 +29,11 @@ object WidgetBinds {
     fun sizeOf(ctx: Context, widgetId: Int): Pair<Int, Int>? =
         sp(ctx).getString("s$widgetId", null)?.split(',')?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 2 }?.let { it[0] to it[1] }
 
+    /** 清除所有資料時：每個小工具都忘掉用哪一份排版（變回「長按 → 設定，選一份排版」） */
+    fun clearAll(ctx: Context) {
+        sp(ctx).edit().clear().apply()
+    }
+
     /** 桌面上有幾個小工具用這一份排版 */
     fun countFor(ctx: Context, layoutId: Long): Int =
         sp(ctx).all.count { (k, v) -> k.startsWith("w") && v == layoutId }

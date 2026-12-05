@@ -166,7 +166,7 @@ fun MeScreen(vm: MoneyViewModel, open: (String) -> Unit) {
         item {
             CuteCard(Modifier.fillMaxWidth(), padding = PaddingValues(8.dp)) {
                 MenuRow("vec:palette", "外觀與吉祥物", "${palOf(d.prefs.palette).name}・" + (if (mascot == "none") "不顯示吉祥物" else mascotDefaultName(mascot))) { open("appearance") }
-                MenuRow("vec:save", "備份與匯入匯出", "備份檔、CSV") { open("data") }
+                MenuRow("vec:save", "備份與匯入匯出", "備份檔、CSV、清除所有資料") { open("data") }
                 MenuRow("vec:info", "關於記帳本", "隱私說明、免責聲明、開源授權") { open("about") }
             }
         }
@@ -1400,6 +1400,8 @@ fun DataScreen(vm: MoneyViewModel, onBack: () -> Unit) {
     val cute = LocalCute.current
     var pendingRestore by remember { mutableStateOf<String?>(null) }
     var pendingLegacy by remember { mutableStateOf<tw.moneybook.app.LegacyImport.Result?>(null) }
+    /** 清除所有資料：0 沒開、1 第一次確認、2 再問一次（使用者 12/5 選兩次確認） */
+    var wipeStep by remember { mutableStateOf(0) }
     val stamp = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE)
 
     fun write(uri: android.net.Uri, bytes: ByteArray, okMsg: String) {
@@ -1497,12 +1499,90 @@ fun DataScreen(vm: MoneyViewModel, onBack: () -> Unit) {
                 ) { csvIn.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain", "*/*")) }
             }
             item {
+                // 清除所有資料（草圖 ci-out/about_wipe.png ④）
+                CuteCard(Modifier.fillMaxWidth()) {
+                    Text("清除所有資料", style = MaterialTheme.typography.titleMedium, color = cute.expense)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "刪掉所有帳本、帳戶、分類、記錄、設定、刷卡通知，回到剛安裝的樣子。不能復原，請先建立備份。",
+                        style = MaterialTheme.typography.bodySmall, color = cute.sub,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = { wipeStep = 1 },
+                        border = androidx.compose.foundation.BorderStroke(1.5.dp, cute.expense),
+                        colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = cute.expense),
+                    ) { Text("清除所有資料") }
+                }
+            }
+            item {
                 Text(
                     "小提醒：解除安裝 App 會把資料一起刪掉，請先備份。",
                     style = MaterialTheme.typography.bodySmall, color = cute.sub,
                 )
             }
         }
+    }
+
+    if (wipeStep == 1) {
+        val d = vm.data
+        val notiOn = remember { tw.moneybook.app.notify.cardNotiEnabled(context) }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { wipeStep = 0 },
+            title = { Text("要清除所有資料嗎？") },
+            text = {
+                Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                    Text("會刪掉：", style = MaterialTheme.typography.bodyMedium)
+                    listOf(
+                        "${d.books.size} 本帳本、${d.txns.size} 筆記錄、${d.accounts.size} 個帳戶",
+                        "分類、常用記帳、訂閱、預購、小工具排版",
+                        "刷卡通知的原文、待確認、勾選的 App",
+                        "外觀、吉祥物、預算這些設定",
+                    ).forEach { Text("・$it", style = MaterialTheme.typography.bodyMedium) }
+                    Spacer(Modifier.height(10.dp))
+                    Text("不能復原。手機上的備份檔不會被刪。", style = MaterialTheme.typography.bodyMedium)
+                    if (notiOn) {
+                        Spacer(Modifier.height(10.dp))
+                        Text("通知存取權要到系統設定自己關，清除後會幫你打開那一頁。", style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Button(
+                        colors = fillButtonColors(),
+                        onClick = { wipeStep = 0; backupOut.launch("記帳本備份_$stamp.json") },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("先建立備份") }
+                }
+            },
+            confirmButton = { TextButton(onClick = { wipeStep = 2 }) { Text("清除", color = cute.expense) } },
+            dismissButton = { TextButton(onClick = { wipeStep = 0 }) { Text("取消") } },
+        )
+    }
+    if (wipeStep == 2) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { wipeStep = 0 },
+            title = { Text("真的要清除？") },
+            text = { Text("所有記帳資料會被刪掉，不能復原。", style = MaterialTheme.typography.bodyMedium) },
+            confirmButton = {
+                TextButton(onClick = {
+                    wipeStep = 0
+                    val notiOn = tw.moneybook.app.notify.cardNotiEnabled(context)
+                    vm.wipeAll()
+                    vm.toast("已清除所有資料")
+                    onBack()
+                    // 通知存取權 App 自己關不掉：帶去系統設定那一頁
+                    if (notiOn) {
+                        try {
+                            context.startActivity(
+                                android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        } catch (_: Exception) {
+                        }
+                    }
+                }) { Text("清除", color = cute.expense) }
+            },
+            dismissButton = { TextButton(onClick = { wipeStep = 0 }) { Text("取消") } },
+        )
     }
 
     pendingLegacy?.let { r ->

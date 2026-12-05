@@ -8139,3 +8139,60 @@ def t_about_page():
         body = " ".join(n.text for n in ns)
         d.check("Material 圖示的條文是 Apache License 2.0", "Apache License" in body and "Version 2.0" in body)
         d.tap_text("關閉")
+
+
+# ───────── 清除所有資料（合規檢查第 20 項，使用者 12/5 選兩次確認）
+@case(D, "清除所有資料：備份與匯入匯出最下面，第一次問會刪掉什麼、可以先建立備份；按清除再問一次「真的要清除？」，兩次都按清除才刪，回到剛安裝的樣子", visual=True)
+def t_wipe_all():
+    d.fresh(f.base_seed())
+    f.me_page("備份與匯入匯出")
+    d.wait_text("建立備份", timeout=10)
+    _scroll_find(lambda n: n.text.startswith("小提醒：解除安裝"))
+    ns = d.shot("備份與匯入匯出最下面")
+    d.check("有「清除所有資料」", len(d.find(ns, "清除所有資料")) >= 2 and any("回到剛安裝的樣子" in n.text for n in ns))
+
+    def open_first():
+        d.tap_text("清除所有資料", lowest=True)
+        d.wait_text("要清除所有資料嗎？", timeout=10)
+        return d.nodes()
+
+    # 第一次問：取消不會刪
+    ns = open_first()
+    d.shot("第一次確認")
+    texts = " ".join(n.text for n in ns)
+    d.check("寫出會刪掉幾本帳本、幾筆記錄", "本帳本" in texts and "筆記錄" in texts and "個帳戶" in texts, texts[:200])
+    d.check("寫不能復原、備份檔不會被刪", "不能復原" in texts and "備份檔不會被刪" in texts)
+    d.check("有「先建立備份」按鈕", d.has(ns, "先建立備份", True))
+    d.tap_text("取消")
+    d.gone("要清除所有資料嗎？")
+    # 第二次問：取消也不會刪
+    open_first()
+    d.tap_text("清除")
+    d.wait_text("真的要清除？", timeout=10)
+    d.shot("第二次確認")
+    d.tap_text("取消")
+    d.gone("真的要清除？")
+    f.tab("明細")
+    d.time.sleep(1)
+    d.check("兩次都取消：記錄還在", d.has(d.nodes(), "-$120", True))
+    # 真的清除
+    f.me_page("備份與匯入匯出")
+    d.wait_text("建立備份", timeout=10)
+    _scroll_find(lambda n: n.text.startswith("小提醒：解除安裝"))
+    open_first()
+    d.tap_text("清除")
+    d.wait_text("真的要清除？", timeout=10)
+    d.tap_text("清除")
+    d.wait(lambda n: n.text == "已清除所有資料" or n.text == "帳本管理", 10, "清除後")
+    ns = d.shot("清除後")
+    d.check("回到我的", d.has(ns, "帳本管理", True))
+    d.check("我的寫已經一起記了 0 筆", any(n.text.startswith("已經一起記了 0 筆") for n in ns), [n.text for n in ns if "已經一起記了" in n.text])
+    f.tab("明細")
+    d.time.sleep(1)
+    ns = d.shot("清除後的明細")
+    d.check("明細沒有記錄了", not d.has(ns, "-$120", True) and not d.has(ns, "-$85", True))
+    # 重新打開 App 也是空的（存檔真的換掉了，舊資料沒有被搬回來）
+    d.restart()
+    f.tab("我的")
+    d.wait(lambda n: n.text.startswith("已經一起記了"), 15, "我的")
+    d.check("重新打開還是 0 筆", any(n.text.startswith("已經一起記了 0 筆") for n in d.nodes()))

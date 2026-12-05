@@ -455,6 +455,17 @@ class Store(private val dir: File) {
         return base
     }
 
+    /**
+     * 清除所有資料：記帳資料換成剛安裝時的預設。舊版的資料、壞掉的副本也刪掉，
+     * 不然重新讀檔時 load() 會把舊版資料搬回來。回傳預設的資料
+     */
+    fun wipe(): AppData {
+        listOf(legacy, File(dir, "moneybook_v2.broken.json"), File(dir, file.name + ".tmp")).forEach { it.delete() }
+        val d = Defaults.create()
+        save(d)
+        return d
+    }
+
     fun save(d: AppData) {
         val text = Codec.encode(d)
         val tmp = File(dir, file.name + ".tmp")

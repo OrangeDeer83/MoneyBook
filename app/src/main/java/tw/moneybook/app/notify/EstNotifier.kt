@@ -46,6 +46,11 @@ object EstNotifier {
         false
     }
 
+    /** 清除所有資料時：忘掉通知過哪幾筆（清除後記錄的 id 從頭算，不忘掉的話新的那筆會被當成通知過） */
+    fun forget(ctx: Context) {
+        ctx.getSharedPreferences(SP, Context.MODE_PRIVATE).edit().clear().apply()
+    }
+
     private fun notified(ctx: Context): Set<Long> =
         ctx.getSharedPreferences(SP, Context.MODE_PRIVATE).getStringSet(KEY, emptySet()).orEmpty().mapNotNull { it.toLongOrNull() }.toSet()
 

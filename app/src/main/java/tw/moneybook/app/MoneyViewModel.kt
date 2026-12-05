@@ -1893,6 +1893,31 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
 
     fun exportCsv(): ByteArray = CsvIO.export(data)
 
+    /**
+     * 清除所有資料（合規檢查第 20 項；草圖 ci-out/about_wipe.png ④，使用者 12/5 選兩次確認）：回到剛安裝的樣子。
+     * 記帳資料換成預設的，刷卡通知的原文、待確認、桌面小工具選的排版、通知過的紀錄、掛著的通知都清掉；手機上的備份檔不動。
+     * 不能復原，所以沒有「復原」。通知存取權 App 關不掉，畫面要帶使用者去系統設定
+     */
+    fun wipeAll() {
+        val ctx = appContext
+        fun safe(f: () -> Unit) = try { f() } catch (_: Exception) { }
+        safe { tw.moneybook.app.notify.CardNotiLog.clear(ctx) }
+        safe { tw.moneybook.app.notify.CardPendLog.clear(ctx) }
+        safe { java.io.File(ctx.filesDir, "card_backfill_done").delete() }
+        safe { tw.moneybook.app.widget.WidgetBinds.clearAll(ctx) }
+        safe { tw.moneybook.app.notify.EstNotifier.forget(ctx) }
+        accMonths.clear()
+        month = YearMonth.now()
+        val d = try {
+            store.wipe()
+        } catch (_: Exception) {
+            Defaults.create()
+        }
+        commit(d)
+        safe { androidx.core.app.NotificationManagerCompat.from(ctx).cancelAll() }
+        safe { tw.moneybook.app.notify.SubNotifier.schedule(ctx, data.prefs) }
+    }
+
     /** 備份：記帳資料＋刷卡待確認（還沒按記的那幾筆也跟著換手機） */
     fun exportBackup(): ByteArray =
         BackupCodec.encode(data, tw.moneybook.app.notify.CardPendLog.load(appContext)).toByteArray(Charsets.UTF_8)
