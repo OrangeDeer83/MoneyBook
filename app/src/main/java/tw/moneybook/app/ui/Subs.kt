@@ -526,8 +526,7 @@ fun SubEditScreen(vm: MoneyViewModel, id: Long?, fromTxn: Long?, onClose: () -> 
                 val focus = androidx.compose.ui.platform.LocalFocusManager.current
                 var shopFocused by remember { mutableStateOf(false) }
                 OutlinedTextField(
-                    shop, { shop = it.replace("
-", "").take(40) }, singleLine = true, shape = RoundedCornerShape(14.dp),
+                    shop, { shop = it.replace("\n", "").take(40) }, singleLine = true, shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth().onFocusChanged { shopFocused = it.isFocused }.semantics { contentDescription = "店家" },
                 )
                 if (shopFocused) {
