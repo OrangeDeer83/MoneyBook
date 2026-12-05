@@ -5123,6 +5123,48 @@ def t_sub_from_txn():
     d.check("清單有 gym，寫下次扣款日", d.has(ns, "gym", True) and any(n.text.startswith("下次 ") for n in ns), [n.text for n in ns if n.text][:20])
 
 
+@case(D, "訂閱：修改頁有「店家」，點了列出用過的店家；存好後按「記」，記出來的那筆帶上店家", visual=True)
+def t_sub_shop():
+    # 使用者 12/5：訂閱不能填店家（草圖 ci-out/sub_shop.png，選甲＋A）
+    s = sub_due_seed()
+    s.expense(s.back(3), 149, S.C_PLAY, acc=S.CARD)["shop"] = "Spotify AB"
+    d.fresh(s.json())
+    d.time.sleep(1.5)
+    sub_list()
+    d.tap_text("Spotify", exact=True)
+    d.wait_text("修改訂閱", timeout=8)
+    d.time.sleep(0.8)
+    shop = _scroll_find(lambda n: n.desc == "店家")
+    d.check("修改訂閱有「店家」格（在備註上面）", shop is not None)
+    if shop is None:
+        return
+    d.tap(shop)
+    d.time.sleep(1)
+    ns = d.shot("點店家格")
+    d.check("列出用過的店家 Spotify AB", d.has(ns, "用過的店家", True) and d.has(ns, "Spotify AB", True), [n.text for n in ns if n.text][:25])
+    d.fill(d.wait(lambda n: n.desc == "店家", 8, "店家"), "Spotify 家庭")
+    d.hide_ime()
+    d.time.sleep(0.5)
+    sub_save()
+    d.wait_text("每月固定扣款", timeout=8)
+    d.tap_text("Spotify", exact=True)
+    d.wait_text("修改訂閱", timeout=8)
+    d.time.sleep(0.8)
+    shop = _scroll_find(lambda n: n.desc == "店家")
+    d.check("存好再打開：店家是 Spotify 家庭", shop is not None and shop.text == "Spotify 家庭", shop.text if shop else None)
+    d.tap_back()
+    d.time.sleep(1)
+    d.tap_back()
+    d.time.sleep(1)
+    f.tab("明細")
+    d.time.sleep(1.5)
+    home_open("扣款")
+    d.tap(d.wait(lambda n: n.desc == "記 Spotify", 8, "記 Spotify"))
+    d.time.sleep(1.2)
+    ns = d.shot("記好 Spotify")
+    d.check("記出來的那筆店家是 Spotify 家庭、標 #訂閱", d.has(ns, "Spotify 家庭", False) and d.has(ns, "#訂閱", True), [n.text for n in ns if n.text][:25])
+
+
 @case(D, "訂閱：改成每 2 週、星期可以複選；暫停後清單寫已暫停、不算合計", visual=True)
 def t_sub_week_pause():
     s = S.Seed(f.today())

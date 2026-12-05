@@ -90,6 +90,11 @@ class CardSubMatchTest {
         // 店家照通知（之前漏了：對到訂閱的那筆沒有店家）
         assertEquals("NETFLIX", t.shop)
         assertEquals("NETFLIX", t.bankShop)
+        // 訂閱有填店家：用訂閱的（使用者 12/5，草圖 ci-out/sub_shop.png ②），銀行寫的還是記在 bankShop
+        val mine = data(sub(1, 390).copy(shop = "Netflix"))
+        val t2 = mine.pendSubTxn(pend(390, d15 + 1), mine.pendSub(pend(390, d15 + 1), 9001)!!, 51)!!
+        assertEquals("Netflix", t2.shop)
+        assertEquals("NETFLIX", t2.bankShop)
         // 存檔讀檔：不是這個訂閱
         val p = pend(390).copy(notSub = true)
         assertTrue(CardPendCodec.decode(CardPendCodec.encode(listOf(p))).single().notSub)

@@ -46,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -61,6 +62,8 @@ import tw.moneybook.app.Sub
 import tw.moneybook.app.TxType
 import tw.moneybook.app.bookSubs
 import tw.moneybook.app.cur
+import tw.moneybook.app.filterSuggestions
+import tw.moneybook.app.shopSuggestions
 import tw.moneybook.app.formatFx
 import tw.moneybook.app.formatMoney
 import tw.moneybook.app.fxPlain
@@ -333,6 +336,7 @@ fun SubEditScreen(vm: MoneyViewModel, id: Long?, fromTxn: Long?, onClose: () -> 
     var catId by rememberSaveable { mutableStateOf(orig?.categoryId ?: txn?.categoryId) }
     var accId by rememberSaveable { mutableStateOf(orig?.accountId ?: txn?.accountId ?: d.defaultAccount(accs)) }
     var note by rememberSaveable { mutableStateOf(orig?.note ?: txn?.note ?: "") }
+    var shop by rememberSaveable { mutableStateOf(orig?.shop ?: txn?.shop ?: "") }
     var tagsText by rememberSaveable { mutableStateOf((orig?.tags ?: txn?.tags?.filter { it != Sub.TAG } ?: emptyList()).joinToString(" ")) }
     var freq by rememberSaveable { mutableIntStateOf(orig?.freq ?: Sub.FREQ_MONTH) }
     var every by rememberSaveable { mutableIntStateOf(orig?.every ?: 1) }
@@ -365,7 +369,7 @@ fun SubEditScreen(vm: MoneyViewModel, id: Long?, fromTxn: Long?, onClose: () -> 
         categoryId = catId, accountId = accId, note = note.trim(), tags = tags,
         freq = freq, every = every, days = days, start = start,
         endMode = endMode, endCount = endCount, endDay = endDay, paused = paused,
-        doneUntil = orig?.doneUntil ?: 0L, doneDays = orig?.doneDays ?: emptyList(), icon = icon,
+        doneUntil = orig?.doneUntil ?: 0L, doneDays = orig?.doneDays ?: emptyList(), icon = icon, shop = shop.trim(),
     )
     val initial = remember { draft() }
     val dirty = draft() != initial
@@ -516,6 +520,20 @@ fun SubEditScreen(vm: MoneyViewModel, id: Long?, fromTxn: Long?, onClose: () -> 
                     }
                 }
                 nv.Message("end")
+            }
+            // 店家（草圖 ci-out/sub_shop.png ②③，使用者 12/5 選甲）：點店家格時跟記一筆一樣列出用過的店家
+            Field("店家（選填，記錄會帶上）") {
+                val focus = androidx.compose.ui.platform.LocalFocusManager.current
+                var shopFocused by remember { mutableStateOf(false) }
+                OutlinedTextField(
+                    shop, { shop = it.replace("
+", "").take(40) }, singleLine = true, shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().onFocusChanged { shopFocused = it.isFocused }.semantics { contentDescription = "店家" },
+                )
+                if (shopFocused) {
+                    val sugg = remember(d, catId) { d.shopSuggestions(catId) }
+                    SuggestRow("用過的店家", filterSuggestions(sugg, shop).take(8), shop, { s -> shop = s; focus.clearFocus() }, Modifier.padding(top = 6.dp))
+                }
             }
             Field("備註（選填，記錄會帶上）") {
                 OutlinedTextField(note, { note = it.take(300) }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())

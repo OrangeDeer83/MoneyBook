@@ -98,6 +98,9 @@ class SubsTest {
         assertEquals(149L, t1.amount)
         assertEquals(listOf(Sub.TAG), t1.tags)
         assertEquals(TxType.EXPENSE, t1.type)
+        // 店家（使用者 12/5 選 A）：沒填就留空，有填就帶上
+        assertEquals("", t1.shop)
+        assertEquals("Netflix 台灣", d.subTxn(d.subs[0].copy(shop = "Netflix 台灣"), day(2026, 11, 5), 503, 149, true).shop)
         // 外幣扣台幣帳戶：外幣消費、待請款
         val t3 = d.subTxn(d.subs[2], day(2026, 11, 5), 501, 321, true)
         assertEquals(321L, t3.amount)
@@ -120,9 +123,13 @@ class SubsTest {
         val base = Defaults.create()
         assertTrue(Codec.decode(Codec.encode(base)).subs.isEmpty())
         val s = sub(Sub.FREQ_WEEK, listOf(2, 4), day(2026, 11, 1), every = 2, endMode = Sub.END_UNTIL, endDay = day(2027, 2, 2), cur = "USD")
-            .copy(id = 900, bookId = base.currentBook.id, tags = listOf("影音"), note = "家庭方案", paused = true, doneDays = listOf(day(2026, 11, 10)))
+            .copy(id = 900, bookId = base.currentBook.id, tags = listOf("影音"), note = "家庭方案", shop = "Netflix", paused = true, doneDays = listOf(day(2026, 11, 10)))
         val back = Codec.decode(Codec.encode(base.copy(subs = listOf(s))))
         assertEquals(listOf(s), back.subs)
         assertTrue(back.nextId > 900)
+        // 舊資料沒有店家：讀進來是空的；沒填店家不寫進檔案
+        val noShop = s.copy(shop = "")
+        assertEquals("", Codec.decode(Codec.encode(base.copy(subs = listOf(noShop)))).subs.single().shop)
+        assertTrue(!SubCodec.toJson(listOf(noShop)).getJSONObject(0).has("shop"))
     }
 }

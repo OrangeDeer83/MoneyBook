@@ -39,6 +39,8 @@ data class Sub(
     val doneDays: List<Long> = emptyList(),
     /** 自己換的圖示；空白＝用分類的圖示 */
     val icon: String = "",
+    /** 店家（選填，記錄會帶上；使用者 12/5 要的，草圖 ci-out/sub_shop.png）：空白＝記出來的那筆店家留空（使用者選 A） */
+    val shop: String = "",
 ) {
     val isForeign: Boolean get() = cur.isNotEmpty()
 
@@ -171,7 +173,7 @@ fun AppData.subsDue(today: Long): List<Pair<Sub, Long>> =
     bookSubs.flatMap { s -> s.due(today).map { s to it } }.sortedWith(compareBy({ it.second }, { it.first.id }))
 
 /**
- * 這一次扣款要記成的那一筆支出（備註、標籤照訂閱，多一個「訂閱」標籤；沒有時間）。
+ * 這一次扣款要記成的那一筆支出（店家、備註、標籤照訂閱，多一個「訂閱」標籤；沒有時間）。
  * twd 是台幣金額（外幣用匯率換的）；外幣訂閱扣台幣帳戶時記成「外幣消費」，pending＝待請款。
  */
 fun AppData.subTxn(s: Sub, day: Long, id: Long, twd: Long, pending: Boolean): Txn {
@@ -179,7 +181,7 @@ fun AppData.subTxn(s: Sub, day: Long, id: Long, twd: Long, pending: Boolean): Tx
     val base = Txn(
         id = id, bookId = s.bookId, type = TxType.EXPENSE, amount = twd,
         categoryId = s.categoryId, accountId = s.accountId, toAccountId = null,
-        day = day, note = s.note, tags = (s.tags + Sub.TAG).distinct(),
+        day = day, note = s.note, tags = (s.tags + Sub.TAG).distinct(), shop = s.shop,
     )
     return when {
         !s.isForeign -> base.copy(amount = s.amount)
@@ -218,7 +220,7 @@ object SubCodec {
                     .put("freq", s.freq).put("every", s.every).put("days", JSONArray(s.days)).put("start", s.start)
                     .put("endMode", s.endMode).put("endCount", s.endCount).put("endDay", s.endDay)
                     .put("paused", s.paused).put("doneUntil", s.doneUntil).put("doneDays", JSONArray(s.doneDays))
-                    .apply { if (s.icon.isNotEmpty()) put("icon", s.icon) }
+                    .apply { if (s.icon.isNotEmpty()) put("icon", s.icon); if (s.shop.isNotEmpty()) put("shop", s.shop) }
             )
         }
     }
@@ -249,6 +251,7 @@ object SubCodec {
                     endDay = o.optLong("endDay", 0L),
                     paused = o.optBoolean("paused", false),
                     icon = o.optString("icon", ""),
+                    shop = o.optString("shop", ""),
                     doneUntil = o.optLong("doneUntil", start - 1),
                     doneDays = o.optJSONArray("doneDays")?.let { d -> (0 until d.length()).map { d.optLong(it) } } ?: emptyList(),
                 )
