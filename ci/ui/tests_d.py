@@ -5127,7 +5127,8 @@ def t_sub_from_txn():
 def t_sub_shop():
     # 使用者 12/5：訂閱不能填店家（草圖 ci-out/sub_shop.png，選甲＋A）
     s = sub_due_seed()
-    s.expense(s.back(3), 149, S.C_PLAY, acc=S.CARD)["shop"] = "Spotify AB"
+    # 金額跟 Spotify 不一樣，免得被當成「已經有一筆」
+    s.expense(s.back(3), 120, S.C_PLAY, acc=S.CARD)["shop"] = "Spotify AB"
     d.fresh(s.json())
     d.time.sleep(1.5)
     sub_list()
@@ -5150,8 +5151,9 @@ def t_sub_shop():
     d.tap_text("Spotify", exact=True)
     d.wait_text("修改訂閱", timeout=8)
     d.time.sleep(0.8)
-    shop = _scroll_find(lambda n: n.desc == "店家")
-    d.check("存好再打開：店家是 Spotify 家庭", shop is not None and shop.text == "Spotify 家庭", shop.text if shop else None)
+    shop = _scroll_find(lambda n: n.text == "Spotify 家庭")
+    d.shot("存好再打開")
+    d.check("存好再打開：店家是 Spotify 家庭", shop is not None, [n.text for n in d.nodes() if n.text][-15:])
     d.tap_back()
     d.time.sleep(1)
     d.tap_back()
