@@ -293,6 +293,7 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
                 "templates" -> TemplatesScreen(vm, onOpen = { push(Route.Edit(null, tplMode = true, tplId = it)) }) { pop() }
                 "appearance" -> AppearanceScreen(vm) { pop() }
                 "data" -> DataScreen(vm) { pop() }
+                "about" -> AboutScreen(vm) { pop() }
                 "reimb" -> ReimbScreen(vm, onEdit = { editTxn(it) }) { pop() }
                 "fxpending" -> FxPendingScreen(vm) { pop() }
                 "cardnoti" -> CardNotifyScreen(vm) { pop() }

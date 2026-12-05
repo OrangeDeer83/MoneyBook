@@ -197,6 +197,7 @@ object AppLines {
         "vec:fee" to AppIcons.LFee,
         "vec:star" to AppIcons.LStar,
         "vec:book" to AppIcons.LBook,
+        "vec:info" to AppIcons.LInfo,
     )
 
     fun isLine(s: String): Boolean = s.startsWith(PREFIX)

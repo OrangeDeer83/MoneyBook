@@ -8089,3 +8089,53 @@ def t_light_contrast():
             d.check(f"{pal}：完成鍵上的字是深色、對比 4.5 以上", r >= 4.45 and d._lum(fg) < d._lum(bg), f"{r:.2f}（字 {_hex(fg)}、底 {_hex(bg)}）")
         d.back()
         d.time.sleep(1)
+
+
+# ───────── 關於記帳本（合規檢查第 1、2、3、17、19 項）
+def _scroll_find(pred, times=8):
+    h = d._screen()[1]
+    for _ in range(times):
+        hit = next((n for n in d.nodes() if pred(n)), None)
+        if hit:
+            return hit
+        d.swipe(540, int(h * 0.7), 540, int(h * 0.35), 400)
+        d.time.sleep(0.6)
+    return None
+
+
+@case(D, "關於記帳本：我的 → 關於記帳本，看得到版本、你的資料（Google 備份、刷卡通知原文、Yahoo）、使用前請知道、開發者 OrangeDeer83、開源授權；點授權看得到英文條文", visual=True)
+def t_about_page():
+    d.fresh(f.base_seed())
+    f.me_page("關於記帳本")
+    d.wait_text("你的資料", timeout=10)
+    ns = d.shot("關於記帳本最上面")
+    ver = next((n for n in ns if n.text.startswith("版本 ")), None)
+    d.check("寫出版本", ver is not None, ver.text if ver else None)
+    texts = " ".join(n.text for n in ns)
+    for key in ("開發者收不到", "也會備份到你自己的 Google 帳戶", "原文只留在這支手機裡 7 天", "Yahoo Finance", "不會送出記帳資料"):
+        d.check(f"你的資料寫「{key}」", key in texts)
+    hit = _scroll_find(lambda n: "金額以銀行帳單為準" in n.text)
+    d.check("使用前請知道：金額以銀行帳單為準", hit is not None)
+    dev = _scroll_find(lambda n: n.text == "OrangeDeer83")
+    d.check("開發者寫 OrangeDeer83", dev is not None)
+    font = _scroll_find(lambda n: n.text == "jf open 粉圓字型")
+    ns = d.shot("開發者與開源授權")
+    for key in ("GitHub", "回報問題、許願", "jf open 粉圓字型", "Jetpack Compose、AndroidX、Kotlin", "Material 圖示"):
+        d.check(f"有「{key}」", d.has(ns, key, True))
+    d.check("GitHub 寫網址", any(n.text == "github.com/OrangeDeer83/MoneyBook" for n in ns))
+    if font:
+        d.tap(font)
+        d.wait_text("SIL Open Font License 1.1", timeout=10)
+        ns = d.shot("字型授權條文")
+        body = " ".join(n.text for n in ns)
+        d.check("字型條文寫 jf open huninn 和 SIL OPEN FONT LICENSE", "jf open huninn" in body and "SIL OPEN FONT LICENSE" in body)
+        d.tap_text("關閉")
+        d.time.sleep(0.8)
+    icons = d.first(d.nodes(), "Material 圖示")
+    if icons:
+        d.tap(icons)
+        d.time.sleep(1.2)
+        ns = d.shot("Apache 條文")
+        body = " ".join(n.text for n in ns)
+        d.check("Material 圖示的條文是 Apache License 2.0", "Apache License" in body and "Version 2.0" in body)
+        d.tap_text("關閉")
