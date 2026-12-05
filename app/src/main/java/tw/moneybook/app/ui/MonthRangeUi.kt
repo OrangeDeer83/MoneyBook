@@ -143,12 +143,12 @@ fun MonthRangeDialog(initFrom: YearMonth, initTo: YearMonth, onPick: (YearMonth,
                                     .semantics { contentDescription = "${m.year} 年 ${m.monthValue} 月"; selected = isEnd },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                if (isEnd) Box(Modifier.size(42.dp).clip(CircleShape).background(cute.fill))
+                                if (isEnd) Box(Modifier.size(42.dp).clip(CircleShape).background(cute.btn))
                                 Text(
                                     "${m.monthValue}月",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = when {
-                                        isEnd -> cute.onFill
+                                        isEnd -> cute.onBtn
                                         future -> cute.sub.copy(alpha = 0.4f)
                                         else -> cute.ink
                                     },

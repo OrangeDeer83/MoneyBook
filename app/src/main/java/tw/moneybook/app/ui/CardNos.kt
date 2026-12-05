@@ -146,10 +146,10 @@ private fun CardNoAddDialog(nos: List<CardNo>, selfId: Long, others: List<Accoun
                         val on = note == s
                         Box(
                             Modifier.clip(RoundedCornerShape(16.dp))
-                                .background(if (on) cute.fill else cute.card)
-                                .border(1.dp, if (on) cute.fill else cute.soft, RoundedCornerShape(16.dp))
+                                .background(if (on) cute.btn else cute.card)
+                                .border(1.dp, if (on) cute.btn else cute.soft, RoundedCornerShape(16.dp))
                                 .clickable { note = if (on) "" else s }.padding(horizontal = 14.dp, vertical = 7.dp),
-                        ) { Text(s, color = if (on) cute.onFill else MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelLarge) }
+                        ) { Text(s, color = if (on) cute.onBtn else MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelLarge) }
                     }
                 }
                 OutlinedTextField(

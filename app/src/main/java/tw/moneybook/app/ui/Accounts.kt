@@ -416,7 +416,7 @@ fun AccountDetailScreen(
                 .size(58.dp)
                 .shadow(8.dp, RoundedCornerShape(20.dp), clip = false)
                 .clip(RoundedCornerShape(20.dp))
-                .background(LocalCute.current.fill)
+                .background(LocalCute.current.btn)
                 .clickable(role = androidx.compose.ui.semantics.Role.Button) { onAdd(a.id) }
                 .semantics { contentDescription = "記一筆" },
             contentAlignment = Alignment.Center,
@@ -424,7 +424,7 @@ fun AccountDetailScreen(
             androidx.compose.material3.Icon(
                 androidx.compose.material.icons.Icons.Filled.Add,
                 contentDescription = null,
-                tint = LocalCute.current.onFill,
+                tint = LocalCute.current.onBtn,
                 modifier = Modifier.size(32.dp),
             )
         }

@@ -225,9 +225,9 @@ private fun CheckLine(emoji: String, name: String, on: Boolean, child: Boolean, 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(22.dp).clip(RoundedCornerShape(7.dp)).background(if (on) cute.fill else cute.soft),
+            Modifier.size(22.dp).clip(RoundedCornerShape(7.dp)).background(if (on) cute.btn else cute.soft),
             contentAlignment = Alignment.Center,
-        ) { if (on) Text("✓", color = cute.onFill) }
+        ) { if (on) Text("✓", color = cute.onBtn) }
         Spacer(Modifier.width(10.dp))
         Text(iconLabel(emoji, name), style = if (child) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge)
     }

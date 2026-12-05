@@ -278,8 +278,8 @@ fun CatTrendCard(vm: MoneyViewModel, months: List<YearMonth>, menu: CardMenu) {
             }
             Spacer(Modifier.width(8.dp))
             Text(
-                "切換分類", style = MaterialTheme.typography.labelLarge, color = LocalCute.current.onFill,
-                modifier = Modifier.clip(CircleShape).background(LocalCute.current.fill).clickable { pick = true }
+                "切換分類", style = MaterialTheme.typography.labelLarge, color = LocalCute.current.onBtn,
+                modifier = Modifier.clip(CircleShape).background(LocalCute.current.btn).clickable { pick = true }
                     .padding(horizontal = 12.dp, vertical = 6.dp),
             )
         }
@@ -338,9 +338,9 @@ private fun CatTrendPickDialog(vm: MoneyViewModel, initial: List<Long>, onDone: 
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Box(
-                                Modifier.size(22.dp).clip(RoundedCornerShape(7.dp)).background(if (on) cute.fill else cute.soft),
+                                Modifier.size(22.dp).clip(RoundedCornerShape(7.dp)).background(if (on) cute.btn else cute.soft),
                                 contentAlignment = Alignment.Center,
-                            ) { if (on) Text("✓", color = cute.onFill) }
+                            ) { if (on) Text("✓", color = cute.onBtn) }
                             Spacer(Modifier.width(10.dp))
                             Box(Modifier.size(12.dp).clip(CircleShape).background(catColor(c.color)))
                             Spacer(Modifier.width(8.dp))

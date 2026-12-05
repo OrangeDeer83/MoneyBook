@@ -758,12 +758,12 @@ fun Keypad(onKey: (String) -> Unit, doneLabel: String, doneEnabled: Boolean, onD
                     val isOk = k == "OK"
                     val isOp = k in OP_KEYS
                     val bg = when {
-                        isOk -> if (doneEnabled) cute.fill else cute.fill.copy(alpha = 0.4f)
+                        isOk -> if (doneEnabled) cute.btn else cute.btn.copy(alpha = 0.4f)
                         isOp -> cute.soft
                         else -> cute.card
                     }
                     val fg = when {
-                        isOk -> cute.onFill
+                        isOk -> cute.onBtn
                         isOp -> primary
                         else -> cute.ink
                     }

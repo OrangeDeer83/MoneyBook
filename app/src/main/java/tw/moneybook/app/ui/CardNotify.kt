@@ -112,7 +112,7 @@ private fun StepPills(cur: Int) {
             Box(
                 Modifier.weight(1f).clip(CircleShape).background(
                     when {
-                        on -> cute.fill
+                        on -> cute.btn
                         done -> cute.incFill.copy(alpha = 0.18f)
                         else -> cute.card
                     }
@@ -122,7 +122,7 @@ private fun StepPills(cur: Int) {
                 Text(
                     (if (done) "完成・" else "${i + 1}. ") + l, style = MaterialTheme.typography.labelMedium,
                     color = when {
-                        on -> cute.onFill
+                        on -> cute.onBtn
                         done -> cute.income
                         else -> cute.sub
                     },

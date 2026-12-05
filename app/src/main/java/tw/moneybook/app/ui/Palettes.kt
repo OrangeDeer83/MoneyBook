@@ -54,7 +54,7 @@ val Palettes: List<Pal> = listOf(
 fun palOf(key: String): Pal = Palettes.firstOrNull { it.key == key } ?: Palettes[0]
 
 /**
- * 淺色模式「當文字用」的顏色（合規檢查第 14 項，使用者 12/5 選乙：只調字）：
+ * 淺色模式「當文字用」的顏色（合規檢查第 14 項，使用者 12/5 選乙：只調字；按鈕上的字後來改選 B：白字、底色到 3）：
  * 同一個顏色只降亮度，降到在背景、卡片、淡色底上都有 4.5。
  * 按鈕、進度條、圖表這些填滿的地方照舊用原本的顏色（Pal.primary、inc、exp）。
  */
@@ -66,11 +66,14 @@ class LightText(
     /** 收入、支出金額 */
     val inc: Long,
     val exp: Long,
-    /** 主色填滿（按鈕、FAB）上的字：深色字 */
-    val onFill: Long,
+    /** 按鈕、FAB、選到的標籤的底色：白字到 3（原本就夠的不變），上面放白字 */
+    val btn: Long,
     /** 預算外標籤上的字：深色字 */
     val onOut: Long,
 )
+
+/** 按鈕上白字的對比（使用者 12/5 選 B：比一般文字的 4.5 低，換來按鈕顏色接近原本） */
+const val BTN_TEXT = 3.0
 
 fun Pal.lightText(): LightText {
     val bgs = listOf(bg, card, soft)
@@ -79,7 +82,7 @@ fun Pal.lightText(): LightText {
         pri = Contrast.darkenTo(primary, bgs + 0xFFFFFFFF),
         inc = Contrast.darkenTo(inc, bgs),
         exp = Contrast.darkenTo(exp, bgs),
-        onFill = Contrast.darkenTo(ink, listOf(primary)),
+        btn = Contrast.darkenTo(primary, listOf(0xFFFFFFFF), BTN_TEXT),
         onOut = Contrast.darkenTo(ink, listOf(out)),
     )
 }

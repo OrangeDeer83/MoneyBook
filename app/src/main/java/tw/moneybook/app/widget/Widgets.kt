@@ -80,7 +80,7 @@ internal fun loadData(context: Context): AppData = Store(context.filesDir).load(
 
 /**
  * 小工具用的配色：跟著 App 選的配色，深色模式跟著系統。
- * 淺色時的字用 Pal.lightText()（對比 4.5，跟 App 一樣）；primary、expFill 是填滿用（記一筆的底、進度條），維持原本顏色
+ * 淺色時的字用 Pal.lightText()（對比 4.5，跟 App 一樣）；primary、expFill 是進度條，維持原本顏色；btn 是記一筆的底（白字到 3，跟 App 的按鈕一樣）
  */
 private class WTheme(p: Pal) {
     private val lt = p.lightText()
@@ -93,7 +93,8 @@ private class WTheme(p: Pal) {
     val exp = ColorProvider(Color(lt.exp), Color(p.dExp))
     val expFill = ColorProvider(Color(p.exp), Color(p.dExp))
     val inc = ColorProvider(Color(lt.inc), Color(p.dInc))
-    val onPrimary = ColorProvider(Color(lt.onFill), Color(p.dBg))
+    val btn = ColorProvider(Color(lt.btn), Color(p.dPrimary))
+    val onPrimary = ColorProvider(Color.White, Color(p.dBg))
 }
 
 /** 點小工具開啟 App：open = add（記一筆）、reimb（報銷）、templates（常用記帳頁）、tpl:<id>（用那個常用記帳記一筆）、空白（首頁） */
@@ -133,7 +134,7 @@ class QuickAddWidget : GlanceAppWidget() {
         val t = WTheme(palOf(loadData(context).prefs.palette))
         provideContent {
             Box(
-                modifier = GlanceModifier.fillMaxSize().background(t.primary).cornerRadius(24.dp)
+                modifier = GlanceModifier.fillMaxSize().background(t.btn).cornerRadius(24.dp)
                     .clickable(openApp(context, "add")),
                 contentAlignment = Alignment.Center,
             ) {

@@ -614,11 +614,11 @@ private fun MonthDayGrid(on: Set<Int>, onChange: (Set<Int>) -> Unit) {
                     Box(Modifier.weight(if (n == Sub.MONTH_END) 2f else 1f).padding(2.dp), contentAlignment = Alignment.Center) {
                         Box(
                             Modifier.height(36.dp).then(if (n == Sub.MONTH_END) Modifier.fillMaxWidth() else Modifier.size(36.dp))
-                                .clip(CircleShape).background(if (sel) cute.fill else Color.Transparent)
+                                .clip(CircleShape).background(if (sel) cute.btn else Color.Transparent)
                                 .clickable { onChange(if (sel) on - n else on + n) },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(if (n == Sub.MONTH_END) "月底" else "$n", color = if (sel) cute.onFill else cute.ink)
+                            Text(if (n == Sub.MONTH_END) "月底" else "$n", color = if (sel) cute.onBtn else cute.ink)
                         }
                     }
                 }

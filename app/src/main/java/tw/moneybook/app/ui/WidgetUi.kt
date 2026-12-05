@@ -86,6 +86,8 @@ import tw.moneybook.app.widgetWeek
 class WColors(
     val bg: Long, val bgAlpha: Float, val ink: Long, val sub: Long, val cell: Long, val primary: Long, val inc: Long, val exp: Long, val onPrimary: Long,
     val priText: Long = primary, val expFill: Long = exp,
+    /** 按鈕（＋ 記一筆）的底色，上面放 onPrimary */
+    val btn: Long = primary,
 )
 
 fun wColors(p: Pal, l: WLayout, appDark: Boolean): WColors {
@@ -100,7 +102,7 @@ fun wColors(p: Pal, l: WLayout, appDark: Boolean): WColors {
         else -> 1f
     }
     return if (dark) WColors(p.dCard, alpha, p.dInk, p.dSub, p.dSoft, p.dPrimary, p.dInc, p.dExp, p.dBg)
-    else p.lightText().let { t -> WColors(p.card, alpha, p.ink, t.sub, p.soft, p.primary, t.inc, t.exp, t.onFill, priText = t.pri, expFill = p.exp) }
+    else p.lightText().let { t -> WColors(p.card, alpha, p.ink, t.sub, p.soft, p.primary, t.inc, t.exp, 0xFFFFFFFF, priText = t.pri, expFill = p.exp, btn = t.btn) }
 }
 
 /** 預設可以選的大小（格數）；寬、高 dp 是一般手機上大約的大小 */
@@ -478,7 +480,7 @@ private fun PreviewBlock(d: AppData, l: WLayout, c: WColors, id: String, half: B
                 TxType.TRANSFER -> "＋ 記轉帳"
                 else -> "＋ 記一筆"
             }
-            Box(modifier.clip(RoundedCornerShape(14.dp)).background(Color(c.primary)), contentAlignment = Alignment.Center) {
+            Box(modifier.clip(RoundedCornerShape(14.dp)).background(Color(c.btn)), contentAlignment = Alignment.Center) {
                 Text(label, color = Color(c.onPrimary), fontSize = (14 * f).sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
         }

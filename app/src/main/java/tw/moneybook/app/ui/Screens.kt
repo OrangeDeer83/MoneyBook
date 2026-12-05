@@ -1201,14 +1201,14 @@ fun CalendarScreen(vm: MoneyViewModel, onEdit: (Long) -> Unit) {
                     .offset { IntOffset((dragPos.x - boxPos.x).roundToInt() - 60, (dragPos.y - boxPos.y).roundToInt() - 90) }
                     .shadow(10.dp, CircleShape)
                     .clip(CircleShape)
-                    .background(LocalCute.current.fill)
+                    .background(LocalCute.current.btn)
                     .padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     "${iconLabel(c?.emoji ?: "img:ui_transfer", c?.name ?: "轉帳")} ${formatMoney(dt.paid)}" +
                         (hoverDay?.let { "  →  ${LocalDate.ofEpochDay(it).monthValue}/${LocalDate.ofEpochDay(it).dayOfMonth}" } ?: ""),
-                    color = LocalCute.current.onFill,
+                    color = LocalCute.current.onBtn,
                     style = MaterialTheme.typography.labelLarge,
                 )
             }

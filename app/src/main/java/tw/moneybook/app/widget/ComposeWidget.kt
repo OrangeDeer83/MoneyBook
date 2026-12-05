@@ -84,6 +84,7 @@ private class GColors(l: WLayout, p: tw.moneybook.app.ui.Pal) {
     val expFill = pair({ it.expFill })
     val expSoft = pair({ it.expFill }, 0.4f)
     val priText = pair({ it.priText })
+    val btn = pair({ it.btn })
 }
 
 class ComposeWidget : GlanceAppWidget() {
@@ -218,7 +219,7 @@ private fun Block(context: Context, d: AppData, l: WLayout, c: GColors, id: Stri
                 else -> "＋ 記一筆"
             }
             Box(
-                GlanceModifier.fillMaxSize().background(c.primary).cornerRadius(android.R.dimen.system_app_widget_inner_radius).clickable(open),
+                GlanceModifier.fillMaxSize().background(c.btn).cornerRadius(android.R.dimen.system_app_widget_inner_radius).clickable(open),
                 contentAlignment = Alignment.Center,
             ) { Text(label, style = TextStyle(color = c.onPrimary, fontSize = (14 * f).sp, fontWeight = FontWeight.Bold), maxLines = 1) }
         }

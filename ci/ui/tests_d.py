@@ -8018,9 +8018,9 @@ def t_backup_wording():
 
 
 # ───────── 淺色模式對比度（合規檢查第 14 項，使用者 12/5 選乙：只調字）
-CONTRAST_PALS = {   # 配色 → 原本的主色（按鈕底色不能變）
+CONTRAST_PALS = {   # 配色 → 按鈕底色（使用者 12/5 選 B：白字到 3；奶茶、海洋本來就夠不變，蜜桃稍微加深）
     "milktea": (0xB0, 0x7F, 0x57),
-    "peach": (0xF5, 0x8A, 0x5C),
+    "peach": (0xF2, 0x6B, 0x31),
     "ocean": (0x4A, 0x90, 0xD9),
 }
 
@@ -8049,7 +8049,7 @@ def _hex(c):
     return "#%02X%02X%02X" % c
 
 
-@case(D, "淺色模式對比度：奶茶、蜜桃、海洋三套配色，首頁的金額、預算百分比、主色的字到 4.5；記一筆的「完成」鍵底色維持原本主色、上面的字到 4.5", visual=True)
+@case(D, "淺色模式對比度：奶茶、蜜桃、海洋三套配色，首頁的金額、預算百分比、主色的字到 4.5；記一筆的「完成」鍵白字、底色只加深到白字有 3", visual=True)
 def t_light_contrast():
     import json
     import re
@@ -8084,9 +8084,9 @@ def t_light_contrast():
             im = Image.open(png).convert("RGB")
             bgpx = im.getpixel((n.x1 + 4, max(n.y1 - 10, 0)))
             same = all(abs(a - b) <= 6 for a, b in zip(bgpx, fill))
-            d.check(f"{pal}：完成鍵的底色還是原本的主色 {_hex(fill)}", same, _hex(bgpx))
+            d.check(f"{pal}：完成鍵的底色是 {_hex(fill)}", same, _hex(bgpx))
             r, bg, fg = text_ratio(png, n)
-            d.check(f"{pal}：完成鍵上的字是深色、對比 4.5 以上", r >= 4.45 and d._lum(fg) < d._lum(bg), f"{r:.2f}（字 {_hex(fg)}、底 {_hex(bg)}）")
+            d.check(f"{pal}：完成鍵上是白字、對比 3 以上", r >= 2.95 and d._lum(fg) > d._lum(bg), f"{r:.2f}（字 {_hex(fg)}、底 {_hex(bg)}）")
         d.back()
         d.time.sleep(1)
 

@@ -41,12 +41,17 @@ data class Cute(
     /** 預算外支出（標籤底色、統計的條）；標籤上的字用 onOut */
     val out: Color = Color(0xFF9C8FD0),
     /**
-     * 主色「填滿」用（按鈕、FAB、選到的底、進度條、圖表）：配色原本的顏色。
+     * 主色「填滿」用（進度條、圖表、勾選以外的色塊）：配色原本的顏色；按鈕這類上面有字的用 btn。
      * colorScheme.primary 在淺色模式是調深、給文字用的版本，填滿的地方要用這個才不會整個變暗。
      */
     val fill: Color = Color(0xFFB07F57),
-    /** fill 上面的字：淺色模式是深色字（白字在淺的主色上對比不夠），深色模式跟 onPrimary 一樣 */
-    val onFill: Color = Color.White,
+    /**
+     * 按鈕、FAB、完成鍵、選到的圈和標籤的底色：配色原本的主色，白字不到 3 的配色（蜜桃、薄荷…）稍微加深
+     * （使用者 12/5 看草圖 ci-out/button_text.png 選 B：深色字看不太清楚，改回白字）
+     */
+    val btn: Color = fill,
+    /** btn 上的字：淺色模式白字，深色模式跟 onPrimary 一樣 */
+    val onBtn: Color = Color.White,
     /** 收入、支出的圖形顏色（長條、圓點、折線），維持配色原本的顏色 */
     val incFill: Color = income,
     val expFill: Color = expense,
@@ -132,10 +137,10 @@ fun MoneyTheme(paletteKey: String, dark: Boolean, content: @Composable () -> Uni
     }
     val cute = if (dark) {
         Cute(Color(p.dInc), Color(p.dExp), Color(p.dCard), Color(p.dSoft), Color(p.accent2), Color(p.dSub), Color(p.dInk), true, Color(p.dOut),
-            fill = Color(p.dPrimary), onFill = Color(p.dBg))
+            fill = Color(p.dPrimary), btn = Color(p.dPrimary), onBtn = Color(p.dBg))
     } else {
         Cute(Color(t.inc), Color(t.exp), Color(p.card), Color(p.soft), Color(p.accent2), Color(t.sub), Color(p.ink), false, Color(p.out),
-            fill = Color(p.primary), onFill = Color(t.onFill), incFill = Color(p.inc), expFill = Color(p.exp), onOut = Color(t.onOut))
+            fill = Color(p.primary), btn = Color(t.btn), onBtn = Color.White, incFill = Color(p.inc), expFill = Color(p.exp), onOut = Color(t.onOut))
     }
     CompositionLocalProvider(LocalCute provides cute) {
         MaterialTheme(colorScheme = scheme, typography = AppTypography, shapes = AppShapes) {

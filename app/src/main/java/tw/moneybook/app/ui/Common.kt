@@ -194,13 +194,13 @@ fun ChipRow(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
 }
 
 /**
- * 實心按鈕（material Button）的顏色：底色維持配色原本的主色，字用 onFill（淺色模式是深色字）。
+ * 實心按鈕（material Button）的顏色：底色用 LocalCute.btn（配色原本的主色，白字不到 3 的配色稍微加深）、白字。
  * 淺色模式的 colorScheme.primary 是給文字用的深色版，Button 不指定 colors 的話底色會整個變深。
  */
 @Composable
 fun fillButtonColors(): androidx.compose.material3.ButtonColors {
     val cute = LocalCute.current
-    return androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = cute.fill, contentColor = cute.onFill)
+    return androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = cute.btn, contentColor = cute.onBtn)
 }
 
 @Composable
@@ -210,7 +210,7 @@ fun CuteChip(
     color: Color? = null, onColor: Color? = null,
 ) {
     val cute = LocalCute.current
-    val primary = color ?: cute.fill
+    val primary = color ?: cute.btn
     Box(
         modifier = modifier
             .clip(CircleShape)
@@ -219,7 +219,7 @@ fun CuteChip(
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp),
     ) {
-        val textColor = if (selected) onColor ?: cute.onFill else cute.ink
+        val textColor = if (selected) onColor ?: cute.onBtn else cute.ink
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (icon != null) {
                 CompositionLocalProvider(LocalContentColor provides textColor) { IconGlyph(icon, 15.sp) }
@@ -535,7 +535,7 @@ fun CuteDatePickerDialog(
 ) {
     val cute = LocalCute.current
     val primary = MaterialTheme.colorScheme.primary
-    val fill = cute.fill
+    val fill = cute.btn
     val today = LocalDate.now()
     var sel by remember { mutableStateOf(LocalDate.ofEpochDay(initial)) }
     var shown by remember { mutableStateOf(YearMonth.from(sel)) }
@@ -633,7 +633,7 @@ fun CuteDatePickerDialog(
                                         Text(
                                             "$n",
                                             color = when {
-                                                isSel -> cute.onFill
+                                                isSel -> cute.onBtn
                                                 isToday -> primary
                                                 else -> cute.ink
                                             },
