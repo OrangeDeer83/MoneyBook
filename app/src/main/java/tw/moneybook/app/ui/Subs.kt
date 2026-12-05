@@ -20,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
@@ -300,6 +301,7 @@ private fun intsText(l: Collection<Int>): String = l.distinct().sorted().joinToS
 /**
  * 新增（id = null）或修改訂閱；fromTxn 不是 null 時，用那一筆記錄的內容當新的訂閱（修改記錄的 ••• →「設成固定扣款」）。
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun SubEditScreen(vm: MoneyViewModel, id: Long?, fromTxn: Long?, onClose: () -> Unit) {
     val d = vm.data
@@ -531,7 +533,13 @@ fun SubEditScreen(vm: MoneyViewModel, id: Long?, fromTxn: Long?, onClose: () -> 
                 )
                 if (shopFocused) {
                     val sugg = remember(d, catId) { d.shopSuggestions(catId) }
-                    SuggestRow("用過的店家", filterSuggestions(sugg, shop).take(8), shop, { s -> shop = s; focus.clearFocus() }, Modifier.padding(top = 6.dp))
+                    // 店家格在畫面下面時，鍵盤跳出來會把用過的店家擠到畫面外：等鍵盤出來再捲到看得見
+                    val req = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+                    androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.delay(350); req.bringIntoView() }
+                    SuggestRow(
+                        "用過的店家", filterSuggestions(sugg, shop).take(8), shop, { s -> shop = s; focus.clearFocus() },
+                        Modifier.padding(top = 6.dp).bringIntoViewRequester(req),
+                    )
                 }
             }
             Field("備註（選填，記錄會帶上）") {

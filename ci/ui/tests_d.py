@@ -5135,7 +5135,9 @@ def t_sub_shop():
     d.tap_text("Spotify", exact=True)
     d.wait_text("修改訂閱", timeout=8)
     d.time.sleep(0.8)
-    shop = _scroll_find(lambda n: n.desc == "店家")
+    # 捲到標籤那格，店家格就不會貼在畫面最下面
+    _scroll_find(lambda n: n.text.startswith("標籤（選填"))
+    shop = d.first(d.nodes(), "店家", True) or _scroll_find(lambda n: n.desc == "店家")
     d.check("修改訂閱有「店家」格（在備註上面）", shop is not None)
     if shop is None:
         return
