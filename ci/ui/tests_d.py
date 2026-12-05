@@ -8163,6 +8163,7 @@ def t_wipe_all():
     texts = " ".join(n.text for n in ns)
     d.check("寫出會刪掉幾本帳本、幾筆記錄", "本帳本" in texts and "筆記錄" in texts and "個帳戶" in texts, texts[:200])
     d.check("寫不能復原、備份檔不會被刪", "不能復原" in texts and "備份檔不會被刪" in texts)
+    d.check("寫 Google 帳戶裡的系統備份要自己到雲端硬碟刪", "Google 帳戶裡的系統備份" in texts and "雲端硬碟" in texts)
     d.check("有「先建立備份」按鈕", d.has(ns, "先建立備份", True))
     d.tap_text("取消")
     d.gone("要清除所有資料嗎？")

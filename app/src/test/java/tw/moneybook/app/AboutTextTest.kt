@@ -27,8 +27,8 @@ class AboutTextTest {
     @Test
     fun dataSaysWhatLeavesThePhone() {
         val all = AboutText.DATA.joinToString("\n")
-        // 跟同意視窗、備份規則一致：Google 備份、刷卡通知原文不備份、只送代號給 Yahoo、IP
-        listOf("Google 帳戶", "原文不會", "7 天", "Yahoo Finance", "IP 位址", "不會送出記帳資料").forEach {
+        // 跟同意視窗、備份規則一致：Google 備份、刷卡通知原文不備份、只送代號給 Yahoo、IP；Google 備份要自己到雲端硬碟刪
+        listOf("Google 帳戶", "原文不會", "7 天", "Yahoo Finance", "IP 位址",  "不會送出記帳資料", "雲端硬碟").forEach {
             assertTrue("你的資料要寫「$it」", all.contains(it))
         }
     }

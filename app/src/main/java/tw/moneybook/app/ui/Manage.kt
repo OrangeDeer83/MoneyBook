@@ -1540,7 +1540,7 @@ fun DataScreen(vm: MoneyViewModel, onBack: () -> Unit) {
                         "外觀、吉祥物、預算這些設定",
                     ).forEach { Text("・$it", style = MaterialTheme.typography.bodyMedium) }
                     Spacer(Modifier.height(10.dp))
-                    Text("不能復原。手機上的備份檔不會被刪。", style = MaterialTheme.typography.bodyMedium)
+                    Text("不能復原。手機上的備份檔不會被刪；Google 帳戶裡的系統備份也不會，要到 Google 雲端硬碟的「備份」自己刪。", style = MaterialTheme.typography.bodyMedium)
                     if (notiOn) {
                         Spacer(Modifier.height(10.dp))
                         Text("通知存取權要到系統設定自己關，清除後會幫你打開那一頁。", style = MaterialTheme.typography.bodyMedium)
