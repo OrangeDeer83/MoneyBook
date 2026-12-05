@@ -8118,7 +8118,8 @@ def t_about_page():
     d.check("使用前請知道：金額以銀行帳單為準", hit is not None)
     dev = _scroll_find(lambda n: n.text == "OrangeDeer83")
     d.check("開發者寫 OrangeDeer83", dev is not None)
-    font = _scroll_find(lambda n: n.text == "jf open 粉圓字型")
+    _scroll_find(lambda n: n.text == "Material 圖示")
+    font = d.first(d.nodes(), "jf open 粉圓字型")
     ns = d.shot("開發者與開源授權")
     for key in ("GitHub", "回報問題、許願", "jf open 粉圓字型", "Jetpack Compose、AndroidX、Kotlin", "Material 圖示"):
         d.check(f"有「{key}」", d.has(ns, key, True))
@@ -8172,6 +8173,8 @@ def t_wipe_all():
     d.shot("第二次確認")
     d.tap_text("取消")
     d.gone("真的要清除？")
+    d.back()
+    d.time.sleep(1)
     f.tab("明細")
     d.time.sleep(1)
     d.check("兩次都取消：記錄還在", d.has(d.nodes(), "-$120", True))
