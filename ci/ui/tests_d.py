@@ -7936,7 +7936,11 @@ def t_widget_rows():
     d.tap_text("2×2", exact=True)
     d.time.sleep(0.8)
     ns = d.shot("2×2 只畫前 2 排")
-    d.check("2×2：放不下常用記帳以後的", any(n.text.startswith("放不下：常用記帳") for n in ns), [n.text for n in ns if n.text.startswith("放不下")])
+    # 預覽變高後「放不下：…」那行可能捲到上面：看區塊的「放不下」標籤（第 3～6 排：常用記帳、報銷｜記一筆、收入、每天還能花＝5 塊）
+    tags = [n for n in ns if n.text == "放不下"]
+    bar = [n for n in ns if n.text == "預算進度條"]
+    d.check("2×2：放不下常用記帳以後的（5 塊標放不下，進度條以上沒有）",
+            len(tags) == 5 and bar and all(t.cy > bar[0].cy + 60 for t in tags), [(t.text, t.cy) for t in tags] + [(n.text, n.cy) for n in bar])
 
 
 def widget_cfg(wid):
