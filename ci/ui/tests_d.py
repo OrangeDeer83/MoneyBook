@@ -8186,8 +8186,11 @@ def t_wipe_all():
     d.tap_text("清除")
     d.wait_text("真的要清除？", timeout=10)
     d.tap_text("清除")
-    d.wait(lambda n: n.text == "已清除所有資料" or n.text == "帳本管理", 10, "清除後")
-    ns = d.shot("清除後")
+    # 回到我的（停在原本捲到的位置，捲回最上面看筆數）
+    d.wait(lambda n: n.text == "外觀與吉祥物", 10, "回到我的")
+    d.time.sleep(1)
+    d.scroll_up(4)
+    ns = d.shot("清除後回到我的")
     d.check("回到我的", d.has(ns, "帳本管理", True))
     d.check("我的寫已經一起記了 0 筆", any(n.text.startswith("已經一起記了 0 筆") for n in ns), [n.text for n in ns if "已經一起記了" in n.text])
     f.tab("明細")
