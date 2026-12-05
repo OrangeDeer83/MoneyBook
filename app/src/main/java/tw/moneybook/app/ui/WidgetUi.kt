@@ -79,7 +79,14 @@ import tw.moneybook.app.widgetWeek
 // ───────── 小工具的顏色（App 的預覽、桌面上的小工具共用） ─────────
 
 /** 小工具的顏色（ARGB）：照 App 的配色，tone 0 跟著 App 的深淺、1 淺色、2 深色；bg 是背景透明度 */
-class WColors(val bg: Long, val bgAlpha: Float, val ink: Long, val sub: Long, val cell: Long, val primary: Long, val inc: Long, val exp: Long, val onPrimary: Long)
+/**
+ * 小工具的顏色。primary 是填滿用（按鈕、長條），priText 是主色當字；inc、exp 是字，expFill 是超出預算的長條。
+ * 淺色時字用 Pal.lightText()（對比 4.5，跟 App 一樣）
+ */
+class WColors(
+    val bg: Long, val bgAlpha: Float, val ink: Long, val sub: Long, val cell: Long, val primary: Long, val inc: Long, val exp: Long, val onPrimary: Long,
+    val priText: Long = primary, val expFill: Long = exp,
+)
 
 fun wColors(p: Pal, l: WLayout, appDark: Boolean): WColors {
     val dark = when (l.tone) {
@@ -93,7 +100,7 @@ fun wColors(p: Pal, l: WLayout, appDark: Boolean): WColors {
         else -> 1f
     }
     return if (dark) WColors(p.dCard, alpha, p.dInk, p.dSub, p.dSoft, p.dPrimary, p.dInc, p.dExp, p.dBg)
-    else WColors(p.card, alpha, p.ink, p.sub, p.soft, p.primary, p.inc, p.exp, 0xFFFFFFFF)
+    else p.lightText().let { t -> WColors(p.card, alpha, p.ink, t.sub, p.soft, p.primary, t.inc, t.exp, t.onFill, priText = t.pri, expFill = p.exp) }
 }
 
 /** 預設可以選的大小（格數）；寬、高 dp 是一般手機上大約的大小 */
@@ -454,7 +461,7 @@ private fun PreviewBlock(d: AppData, l: WLayout, c: WColors, id: String, half: B
                 Spacer(Modifier.height(5.dp))
                 Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(Color(c.sub).copy(alpha = 0.18f))) {
                     if (b != null) {
-                        val main = Color(if (b.over) c.exp else c.primary)
+                        val main = Color(if (b.over) c.expFill else c.primary)
                         Row(Modifier.fillMaxSize()) {
                             val spent = (b.used - b.reserved).coerceAtLeast(0f)
                             if (spent > 0f) Box(Modifier.weight(spent).fillMaxHeight().background(main))
@@ -494,7 +501,7 @@ private fun PreviewBlock(d: AppData, l: WLayout, c: WColors, id: String, half: B
                                 horizontalArrangement = if (t == null || !icon) Arrangement.Center else Arrangement.Start,
                             ) {
                                 if (t == null) {
-                                    Text("＋", color = Color(c.primary), fontSize = (18 * f).sp, fontWeight = FontWeight.Bold)
+                                    Text("＋", color = Color(c.priText), fontSize = (18 * f).sp, fontWeight = FontWeight.Bold)
                                 } else {
                                     val cat = t.categoryId?.let { d.catMap[it] }
                                     if (icon) {

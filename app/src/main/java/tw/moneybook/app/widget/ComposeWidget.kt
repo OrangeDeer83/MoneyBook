@@ -81,7 +81,9 @@ private class GColors(l: WLayout, p: tw.moneybook.app.ui.Pal) {
     val onPrimary = pair({ it.onPrimary })
     val inc = pair({ it.inc })
     val exp = pair({ it.exp })
-    val expSoft = pair({ it.exp }, 0.4f)
+    val expFill = pair({ it.expFill })
+    val expSoft = pair({ it.expFill }, 0.4f)
+    val priText = pair({ it.priText })
 }
 
 class ComposeWidget : GlanceAppWidget() {
@@ -203,7 +205,7 @@ private fun Block(context: Context, d: AppData, l: WLayout, c: GColors, id: Stri
                     if (b != null) {
                         val spent = (b.used - b.reserved).coerceAtLeast(0f)
                         val res = b.reserved.coerceAtMost(b.used)
-                        if (spent > 0f) Box(GlanceModifier.width((barW * spent).dp).fillMaxHeight().background(if (b.over) c.exp else c.primary)) {}
+                        if (spent > 0f) Box(GlanceModifier.width((barW * spent).dp).fillMaxHeight().background(if (b.over) c.expFill else c.primary)) {}
                         if (res > 0f) Box(GlanceModifier.width((barW * res).dp).fillMaxHeight().background(if (b.over) c.expSoft else c.primarySoft)) {}
                     }
                 }
@@ -299,7 +301,7 @@ private fun TplBlockCell(context: Context, d: AppData, c: GColors, tid: Long?, f
     val t = tid?.let { x -> d.templates.firstOrNull { it.id == x } }
     if (t == null) {
         Box(base.clickable(openApp(context, "add")), contentAlignment = Alignment.Center) {
-            Text("＋", style = TextStyle(color = c.primary, fontSize = (18 * f).sp, fontWeight = FontWeight.Bold))
+            Text("＋", style = TextStyle(color = c.priText, fontSize = (18 * f).sp, fontWeight = FontWeight.Bold))
         }
         return
     }

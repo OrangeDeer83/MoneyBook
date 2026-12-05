@@ -65,6 +65,7 @@ import tw.moneybook.app.inMonth
 import tw.moneybook.app.pendingReimb
 import tw.moneybook.app.ui.Mood
 import tw.moneybook.app.ui.Pal
+import tw.moneybook.app.ui.lightText
 import tw.moneybook.app.ui.mascotRes
 import tw.moneybook.app.ui.moodOf
 import tw.moneybook.app.ui.palOf
@@ -77,16 +78,22 @@ import java.time.temporal.ChronoUnit
 /** 小工具直接讀手機上的存檔（跟 App 同一份，沒有網路） */
 internal fun loadData(context: Context): AppData = Store(context.filesDir).load().also { Money.sync(it); tw.moneybook.app.ui.UserPics.sync(it.pics) }
 
-/** 小工具用的配色：跟著 App 選的配色，深色模式跟著系統 */
+/**
+ * 小工具用的配色：跟著 App 選的配色，深色模式跟著系統。
+ * 淺色時的字用 Pal.lightText()（對比 4.5，跟 App 一樣）；primary、expFill 是填滿用（記一筆的底、進度條），維持原本顏色
+ */
 private class WTheme(p: Pal) {
+    private val lt = p.lightText()
     val bg = ColorProvider(Color(p.card), Color(p.dCard))
     val ink = ColorProvider(Color(p.ink), Color(p.dInk))
-    val sub = ColorProvider(Color(p.sub), Color(p.dSub))
+    val sub = ColorProvider(Color(lt.sub), Color(p.dSub))
     val primary = ColorProvider(Color(p.primary), Color(p.dPrimary))
+    val priText = ColorProvider(Color(lt.pri), Color(p.dPrimary))
     val soft = ColorProvider(Color(p.soft), Color(p.dSoft))
-    val exp = ColorProvider(Color(p.exp), Color(p.dExp))
-    val inc = ColorProvider(Color(p.inc), Color(p.dInc))
-    val onPrimary = ColorProvider(Color.White, Color(p.dBg))
+    val exp = ColorProvider(Color(lt.exp), Color(p.dExp))
+    val expFill = ColorProvider(Color(p.exp), Color(p.dExp))
+    val inc = ColorProvider(Color(lt.inc), Color(p.dInc))
+    val onPrimary = ColorProvider(Color(lt.onFill), Color(p.dBg))
 }
 
 /** 點小工具開啟 App：open = add（記一筆）、reimb（報銷）、templates（常用記帳頁）、tpl:<id>（用那個常用記帳記一筆）、空白（首頁） */
@@ -182,7 +189,7 @@ class MonthWidget : GlanceAppWidget() {
                         LinearProgressIndicator(
                             progress = (info.spent.toFloat() / info.budget.toFloat()).coerceIn(0f, 1f),
                             modifier = GlanceModifier.fillMaxWidth().height(8.dp),
-                            color = if (over) t.exp else t.primary,
+                            color = if (over) t.expFill else t.primary,
                             backgroundColor = t.soft,
                         )
                     } else {
@@ -227,7 +234,7 @@ class BudgetWidget : GlanceAppWidget() {
                     LinearProgressIndicator(
                         progress = (info.spent.toFloat() / info.budget.toFloat()).coerceIn(0f, 1f),
                         modifier = GlanceModifier.fillMaxWidth().height(8.dp),
-                        color = if (over) t.exp else t.primary,
+                        color = if (over) t.expFill else t.primary,
                         backgroundColor = t.soft,
                     )
                     Spacer(GlanceModifier.height(6.dp))
@@ -350,7 +357,7 @@ private fun TplPlus(context: Context, t: WTheme) {
         GlanceModifier.fillMaxSize().background(t.soft).cornerRadius(android.R.dimen.system_app_widget_inner_radius).clickable(openApp(context, "add")),
         contentAlignment = Alignment.Center,
     ) {
-        Text("＋", style = TextStyle(color = t.primary, fontSize = TPL_PLUS_SP.sp, fontWeight = FontWeight.Bold))
+        Text("＋", style = TextStyle(color = t.priText, fontSize = TPL_PLUS_SP.sp, fontWeight = FontWeight.Bold))
     }
 }
 
