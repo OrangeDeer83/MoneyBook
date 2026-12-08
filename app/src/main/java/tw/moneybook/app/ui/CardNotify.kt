@@ -155,21 +155,28 @@ fun CardNotifyScreen(vm: MoneyViewModel, onBack: () -> Unit) {
     // 教範本（點收到的一則通知、或範本清單的一個範本）
     var teach by remember { mutableStateOf<TplTeach?>(null) }
     var appPage by rememberSaveable { mutableStateOf<String?>(null) }
+    // 點進一則通知（教範本）、一個 App 時，清單畫面會先拿掉：捲到哪裡、選哪個分頁存在這裡，
+    // 返回時接著用（使用者 12/8：點進一則通知按返回會跳到畫面最上方）
+    val saved = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     teach?.let { t ->
         TplTeachScreen(vm, t) { teach = null }
         return
     }
     // 點了「讀哪些 App」的一個 App：記到哪張卡＋它的範本
     d.notiApps.firstOrNull { it.pkg == appPage }?.let { a ->
-        SubPage(a.label, { appPage = null }) { NotiAppPage(vm, a, { appPage = null; step = 2 }, { teach = it }) }
+        saved.SaveableStateProvider("app:${a.pkg}") {
+            SubPage(a.label, { appPage = null }) { NotiAppPage(vm, a, { appPage = null; step = 2 }, { teach = it }) }
+        }
         return
     }
     SubPage("刷卡通知", onBack) {
-        when {
-            !enabled -> PermissionStep(tick)
-            step == 1 || d.notiApps.isEmpty() -> AppPickStep(vm) { step = 2 }
-            step == 2 -> CardMapStep(vm) { step = 3 }
-            else -> NotiOverview(vm, { step = 1 }, { appPage = it }, { teach = it })
+        saved.SaveableStateProvider("main") {
+            when {
+                !enabled -> PermissionStep(tick)
+                step == 1 || d.notiApps.isEmpty() -> AppPickStep(vm) { step = 2 }
+                step == 2 -> CardMapStep(vm) { step = 3 }
+                else -> NotiOverview(vm, { step = 1 }, { appPage = it }, { teach = it })
+            }
         }
     }
 }
