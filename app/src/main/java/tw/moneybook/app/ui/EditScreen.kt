@@ -208,6 +208,8 @@ fun EditScreen(
                 pend != null && pend.cur.isNotEmpty() ->
                     if (pendFxs) d.rateOf(pend.cur)?.let { tw.moneybook.app.fxToTwd(pend.amount, tw.moneybook.app.Currencies.of(pend.cur).decimals, it).toString() } ?: ""
                     else fxExpr(pend.amount, tw.moneybook.app.Currencies.of(pend.cur).decimals)
+                // 試刷填了實際金額（加油站之後不會再通知）：帶那個金額
+                pend != null && presetAmount != null && presetAmount > 0 -> presetAmount.toString()
                 pend != null -> pend.amount.toString()
                 else -> orig?.amount?.toString() ?: po?.amount?.takeIf { it > 0 }?.toString() ?: tpl?.amount?.takeIf { it > 0 }?.toString() ?: presetAmount?.takeIf { it > 0 }?.toString() ?: ""
             }
@@ -699,7 +701,9 @@ fun EditScreen(
                 if (shopOpen && shopFocused) {
                     // 選了分類：先列這個分類用過的店家，再列同大分類的，最後其他
                     val sugg = remember(d, catId) { d.shopSuggestions(catId) }
-                    SuggestRow("用過的店家", filterSuggestions(sugg, shop).take(8), shop, { s -> shop = s; focus.clearFocus() }, Modifier.layoutId("sugg"))
+                    // 店家是照銀行寫的帶進來的（還沒改過）：不拿它篩選，不然用過的店家全被篩掉（使用者 12/8：刷卡記的不會建議店家）
+                    val typed = if (bankShop.isNotEmpty() && shop.trim() == bankShop.trim()) "" else shop
+                    SuggestRow("用過的店家", filterSuggestions(sugg, typed).filter { it != shop.trim() }.take(8), shop, { s -> shop = s; focus.clearFocus() }, Modifier.layoutId("sugg"))
                 }
                 noteField(Modifier.layoutId("note"))
             }

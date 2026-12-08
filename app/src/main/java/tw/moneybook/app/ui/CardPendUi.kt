@@ -82,7 +82,8 @@ private fun pendWhen(p: CardPend, today: Long): String =
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun CardPendCard(vm: MoneyViewModel, all: List<CardPend>, onEdit: (Long) -> Unit) {
+/** onEdit：「改一下」打開記一筆（第二個是試刷填的實際金額，沒有就是 null） */
+fun CardPendCard(vm: MoneyViewModel, all: List<CardPend>, onEdit: (Long, Long?) -> Unit) {
     val d = vm.data
     val cute = LocalCute.current
     val today = LocalDate.now().toEpochDay()
@@ -241,7 +242,7 @@ fun CardPendCard(vm: MoneyViewModel, all: List<CardPend>, onEdit: (Long) -> Unit
                         }
                         refund || p.kind == PendKind.PREAUTH -> {
                             PendMainButton(if (refund) "記" else "記成預估", (if (refund) "記 " else "記成預估 ") + name) { record(p, card.id, catId) }
-                            SoftButton("改一下", { if (refund) vm.ensureRefundCat(); onEdit(p.id) }, compact = true)
+                            SoftButton("改一下", { if (refund) vm.ensureRefundCat(); onEdit(p.id, null) }, compact = true)
                             SoftButton("不用記", { vm.notSpendPend(p.id) }, compact = true)
                         }
                         sm != null -> {
@@ -256,7 +257,7 @@ fun CardPendCard(vm: MoneyViewModel, all: List<CardPend>, onEdit: (Long) -> Unit
                         }
                         else -> {
                             PendMainButton("記", "記 $name") { record(p, card.id, catId) }
-                            SoftButton("改一下", { onEdit(p.id) }, compact = true)
+                            SoftButton("改一下", { onEdit(p.id, null) }, compact = true)
                             SoftButton("不是消費", { vm.notSpendPend(p.id) }, compact = true)
                             // 剛好 $1：可能是試刷（草圖 ci-out/noti_test_charge2.png）
                             if (p.maybeTest) SoftButton("是試刷", { testAsk = p }, compact = true)
@@ -349,11 +350,11 @@ fun CardPendCard(vm: MoneyViewModel, all: List<CardPend>, onEdit: (Long) -> Unit
                     Button(colors = fillButtonColors(),
                         onClick = {
                             if (amt == null) tries.count++
-                            else { testAsk = null; if (cardId != null) record(p, cardId, d.pendCat(p, cardId), amt = amt) }
+                            // 使用者 12/8 選乙（草圖 ci-out/test_charge_shop.png）：打開記一筆，店家（列用過的）、分類都能改，按完成才算記好
+                            else { testAsk = null; onEdit(p.id, amt) }
                         },
-                        // 畫面測試用描述找到這顆（後面待確認卡片上也有「記」）
-                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "記實際金額" },
-                    ) { Text(if (amt != null) "記 ${formatMoney(amt)}" else "記") }
+                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "下一步：確認店家、分類" },
+                    ) { Text("下一步：確認店家、分類 ›") }
                     SoftButton(
                         "先記 ${pendAmountText(p)}，之後再填",
                         { testAsk = null; if (cardId != null) record(p, cardId, d.pendCat(p, cardId), est = true) }, Modifier.fillMaxWidth(),

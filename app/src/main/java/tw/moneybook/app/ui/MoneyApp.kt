@@ -260,7 +260,10 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
                     when {
                         it == "accounts" -> tab = 1
                         // 刷卡待確認的「改一下」：打開記一筆，內容帶好
-                        it.startsWith("pend:") -> push(Route.Edit(null, pendId = it.removePrefix("pend:").toLongOrNull()))
+                        // 試刷填了實際金額：pend:<id>:<金額>，記一筆的金額帶那個
+                        it.startsWith("pend:") -> it.removePrefix("pend:").split(":").let { p ->
+                            push(Route.Edit(null, presetAmount = p.getOrNull(1)?.toLongOrNull(), pendId = p[0].toLongOrNull()))
+                        }
                         // 首頁「買好了嗎」：買了 → 記一筆帶好那筆預購；延後 → 預購清單選日期
                         it.startsWith("po-buy:") -> push(Route.Edit(null, preorder = "buy:" + it.removePrefix("po-buy:")))
                         it.startsWith("po-later:") -> { vm.preorderLater = it.removePrefix("po-later:").toLongOrNull(); push(Route.Page("preorders")) }
@@ -423,7 +426,7 @@ private fun MainTabs(
                     onReimb = { open("reimb") },
                     onFxPending = { open("fxpending") },
                     onDrill = { open("drill") },
-                    onEditPend = { open("pend:$it") },
+                    onEditPend = { id, amt -> open(if (amt != null) "pend:$id:$amt" else "pend:$id") },
                     onPreorder = { open(it) },
                 )
                 1 -> AccountsScreen(vm, onOpen = { vm.accMonths.remove(it); open("account:$it") }, onAsset = { open("asset") }, onInvest = { open("invest") })

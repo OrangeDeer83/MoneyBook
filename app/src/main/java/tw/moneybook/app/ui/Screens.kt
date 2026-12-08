@@ -631,8 +631,8 @@ fun HomeScreen(
     onDebt: () -> Unit = {},
     /** 預算排行「看明細」：打開統計下鑽頁（vm.drill 已經設好） */
     onDrill: () -> Unit = {},
-    /** 刷卡待確認按「改一下」 */
-    onEditPend: (Long) -> Unit = {},
+    /** 刷卡待確認按「改一下」；試刷填了實際金額按「下一步」時第二個是那個金額 */
+    onEditPend: (Long, Long?) -> Unit = { _, _ -> },
     /** 「買好了嗎」卡片：po-buy:<id> 買了、po-later:<id> 延後 */
     onPreorder: (String) -> Unit = {},
 ) {
