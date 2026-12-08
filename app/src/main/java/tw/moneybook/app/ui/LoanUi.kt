@@ -48,6 +48,7 @@ import tw.moneybook.app.loanTotal
 import tw.moneybook.app.parseLoanRate
 import tw.moneybook.app.periodText
 import tw.moneybook.app.interestCatId
+import tw.moneybook.app.isForeign
 
 /*
  * 貸款每月還款的畫面（使用者 12/8，草圖 ci-out/loan_inst.png ②④；資料和計算見 Loan.kt）
