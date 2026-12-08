@@ -69,6 +69,9 @@ import tw.moneybook.app.formatFx
 import tw.moneybook.app.formatMoney
 import tw.moneybook.app.fxPlain
 import tw.moneybook.app.isForeign
+import tw.moneybook.app.isLoan
+import tw.moneybook.app.loanSplit
+import tw.moneybook.app.periodText
 import tw.moneybook.app.next
 import tw.moneybook.app.parseFx
 import tw.moneybook.app.ruleText
@@ -758,12 +761,17 @@ fun SubDueCard(vm: MoneyViewModel, due: List<Pair<Sub, Long>>) {
                 }
                 return@forEach
             }
+            // 貸款還款：寫第幾期，下面再寫本金＋利息（見 Loan.kt）
+            val sp = if (s.isLoan) remember(d, s, day) { d.loanSplit(s, day) } else null
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 CatBubble(s.icon.ifEmpty { c?.emoji ?: "img:cat_box" }, c?.color ?: 8, 34.dp)
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(s.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(listOfNotNull(shortDay(day, today), a?.name).joinToString("・"), style = MaterialTheme.typography.labelSmall, color = if (day < today) cute.expense else cute.sub, maxLines = 1)
+                    Text(listOfNotNull(shortDay(day, today), a?.name, sp?.periodText()).joinToString("・"), style = MaterialTheme.typography.labelSmall, color = if (day < today) cute.expense else cute.sub, maxLines = 1)
+                    if (sp != null && sp.interest > 0L) {
+                        Text("本金 ${tw.moneybook.app.formatMoney(sp.principal)}＋利息 ${tw.moneybook.app.formatMoney(sp.interest)}", style = MaterialTheme.typography.labelSmall, color = cute.sub, maxLines = 1)
+                    }
                 }
                 Text(subAmountText(s), color = cute.expense, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 6.dp))
                 SoftButton("略過", { vm.skipSub(s.id, day) }, compact = true)

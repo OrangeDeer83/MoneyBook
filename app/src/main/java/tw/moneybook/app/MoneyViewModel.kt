@@ -1367,6 +1367,30 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
+     * 存貸款每月還款（見 Loan.kt；s.id = 0 新增）：從 s.start（下一期）開始提醒，以前的都算處理過；
+     * 利息分類沒選時用「利息」支出分類，沒有就新增一個
+     */
+    fun saveLoan(s: Sub) {
+        var d = data
+        var cat = s.categoryId?.takeIf { d.catMap[it] != null } ?: d.interestCatId()
+        if (cat == null) {
+            val c = Category(d.nextId, INTEREST_CAT, "img:cat_interest", 8, TxType.EXPENSE, null, d.categories.count { it.kind == TxType.EXPENSE && it.parentId == null })
+            d = d.copy(categories = d.categories + c, nextId = d.nextId + 1)
+            cat = c.id
+        }
+        val today = LocalDate.now().toEpochDay()
+        val du = maxOf(s.start, today) - 1
+        val isNew = s.id == 0L || d.subs.none { it.id == s.id }
+        d = if (isNew) {
+            d.copy(subs = d.subs + s.copy(id = d.nextId, bookId = d.currentBook.id, categoryId = cat, doneUntil = du, doneDays = emptyList()), nextId = d.nextId + 1)
+        } else {
+            d.copy(subs = d.subs.map { if (it.id == s.id) s.copy(bookId = it.bookId, categoryId = cat, doneUntil = du, doneDays = emptyList()) else it })
+        }
+        commit(d)
+        toast(if (isNew) "已設定每月還款" else "每月還款已儲存")
+    }
+
+    /**
      * 記下訂閱 id 在 day 的這次扣款（twd：台幣金額；外幣扣台幣帳戶時 pending＝待請款）。
      * 可以復原：刪掉那一筆、這一次回到還沒處理。外幣沒有給 twd 時用目前匯率，沒有匯率就不記、回傳 false。
      */
@@ -1376,10 +1400,14 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
         // 外幣這一次的金額可以和設定的不同（確認視窗裡改了）；訂閱本身不動
         val s = if (fxMinor != null && orig.isForeign) orig.copy(amount = fxMinor) else orig
         val amt = twd ?: d.subTwd(s) ?: run { toast("還沒有 ${s.cur} 的匯率，請先設定匯率"); return false }
-        val t = d.subTxn(s, day, d.nextId, amt, pending)
-        commit(d.copy(txns = sortTxns(d.txns + t), subs = d.subs.map { if (it.id == id) it.markDone(day) else it }, nextId = d.nextId + 1))
+        // 貸款還款記成兩筆（還本金的轉帳＋利息），見 Loan.kt
+        val ts = d.subTxns(s, day, d.nextId, amt, pending)
+        commit(d.copy(txns = sortTxns(d.txns + ts), subs = d.subs.map { if (it.id == id) it.markDone(day) else it }, nextId = d.nextId + ts.size))
         val shown = if (s.isForeign) formatFx(s.amount, s.cur) else formatMoney(s.amount)
-        _messages.tryEmit(UiMsg("已記 ${s.name} $shown", "復原") { undoSub(id, orig, t.id) })
+        val msg = if (s.isLoan) d.loanSplit(s, day).let { sp ->
+            "已記 ${s.name} ${sp.periodText()}：還本金 ${formatMoney(sp.principal)}" + if (sp.interest > 0L) "＋利息 ${formatMoney(sp.interest)}" else ""
+        } else "已記 ${s.name} $shown"
+        _messages.tryEmit(UiMsg(msg, "復原") { undoSub(id, orig, ts.map { it.id }.toSet()) })
         return true
     }
 
@@ -1768,7 +1796,7 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
         val d = data
         val s = d.subs.firstOrNull { it.id == id } ?: return
         commit(d.copy(subs = d.subs.map { if (it.id == id) it.markDone(day) else it }))
-        _messages.tryEmit(UiMsg("已略過 ${s.name}（${LocalDate.ofEpochDay(day).monthValue}/${LocalDate.ofEpochDay(day).dayOfMonth}）", "復原") { undoSub(id, s, null) })
+        _messages.tryEmit(UiMsg("已略過 ${s.name}（${LocalDate.ofEpochDay(day).monthValue}/${LocalDate.ofEpochDay(day).dayOfMonth}）", "復原") { undoSub(id, s, emptySet()) })
     }
 
     /**
@@ -1799,15 +1827,17 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
         var d = data
         val before = d.subs.associateBy { it.id }
         val added = ArrayList<Long>()
+        var count = 0
         var left = 0
         for ((id, day) in items) {
             val s = d.subs.firstOrNull { it.id == id } ?: continue
             if (d.subHad(s, day) != null) continue
             val amt = d.subTwd(s)
             if (amt == null) { left++; continue }
-            val t = d.subTxn(s, day, d.nextId, amt, true)
-            added.add(t.id)
-            d = d.copy(txns = d.txns + t, subs = d.subs.map { if (it.id == id) it.markDone(day) else it }, nextId = d.nextId + 1)
+            val ts = d.subTxns(s, day, d.nextId, amt, true)
+            added.addAll(ts.map { it.id })
+            d = d.copy(txns = d.txns + ts, subs = d.subs.map { if (it.id == id) it.markDone(day) else it }, nextId = d.nextId + ts.size)
+            count++
         }
         if (added.isEmpty()) {
             if (left > 0) toast("還沒有匯率，請先設定匯率")
@@ -1815,17 +1845,17 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
         }
         commit(d.copy(txns = sortTxns(d.txns)))
         val ids = added.toSet()
-        _messages.tryEmit(UiMsg("已記 ${added.size} 筆固定扣款" + if (left > 0) "（$left 筆沒有匯率，還留著）" else "", "復原") {
+        _messages.tryEmit(UiMsg("已記 $count 筆固定扣款" + if (left > 0) "（$left 筆沒有匯率，還留著）" else "", "復原") {
             val now = data
             commit(now.copy(txns = now.txns.filter { it.id !in ids }, subs = now.subs.map { x -> before[x.id]?.let { b -> x.copy(doneUntil = b.doneUntil, doneDays = b.doneDays) } ?: x }))
         })
     }
 
     /** 復原記下／略過：那一次回到還沒處理（訂閱其他設定照現在的），記下的那一筆刪掉 */
-    private fun undoSub(id: Long, old: Sub, txnId: Long?) {
+    private fun undoSub(id: Long, old: Sub, txnIds: Set<Long>) {
         val now = data
         commit(now.copy(
-            txns = if (txnId != null) now.txns.filter { it.id != txnId } else now.txns,
+            txns = if (txnIds.isNotEmpty()) now.txns.filter { it.id !in txnIds } else now.txns,
             subs = now.subs.map { if (it.id == id) it.copy(doneUntil = old.doneUntil, doneDays = old.doneDays) else it },
         ))
     }

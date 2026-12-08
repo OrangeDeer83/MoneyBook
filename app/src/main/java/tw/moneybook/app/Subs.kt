@@ -41,6 +41,15 @@ data class Sub(
     val icon: String = "",
     /** 店家（選填，記錄會帶上；使用者 12/5 要的，草圖 ci-out/sub_shop.png）：空白＝記出來的那筆店家留空（使用者選 A） */
     val shop: String = "",
+    /**
+     * 貸款每月還款（使用者 12/8，草圖 ci-out/loan_inst.png ②～④，見 Loan.kt）：還到哪個貸款帳戶；null＝一般訂閱。
+     * 是貸款時 accountId＝從哪個帳戶扣、amount＝每期還多少、endCount＝設定時還剩幾期、categoryId＝利息的分類
+     */
+    val loanAcc: Long? = null,
+    /** 貸款：開始（start）以前已經繳了幾期，第幾期＝loanPaid＋從 start 數的第幾次 */
+    val loanPaid: Int = 0,
+    /** 貸款：年利率 × 1000（3.5% → 3500）；0＝不分利息，整筆都當還本金 */
+    val loanRate: Int = 0,
 ) {
     val isForeign: Boolean get() = cur.isNotEmpty()
 
@@ -157,6 +166,11 @@ val AppData.bookSubs: List<Sub> get() = subs.filter { it.bookId == currentBook.i
  */
 fun AppData.subHad(s: Sub, day: Long): Txn? {
     val acc = s.accountId?.let { accMap[it] } ?: return null
+    // 貸款：前後 3 天內已經有一筆從這個帳戶轉到貸款帳戶的（金額不管：可能整筆、也可能只轉本金）
+    if (s.loanAcc != null) return txns.filter { t ->
+        t.bookId == s.bookId && t.type == TxType.TRANSFER && t.accountId == acc.id && t.toAccountId == s.loanAcc && !t.adjust &&
+            kotlin.math.abs(t.day - day) <= SUB_MATCH_DAYS && Sub.TAG !in t.tags
+    }.minByOrNull { kotlin.math.abs(it.day - day) }
     return txns.filter { t ->
         t.bookId == s.bookId && t.accountId == acc.id && t.type == TxType.EXPENSE && !t.adjust &&
             kotlin.math.abs(t.day - day) <= SUB_MATCH_DAYS && Sub.TAG !in t.tags &&
@@ -221,6 +235,7 @@ object SubCodec {
                     .put("endMode", s.endMode).put("endCount", s.endCount).put("endDay", s.endDay)
                     .put("paused", s.paused).put("doneUntil", s.doneUntil).put("doneDays", JSONArray(s.doneDays))
                     .apply { if (s.icon.isNotEmpty()) put("icon", s.icon); if (s.shop.isNotEmpty()) put("shop", s.shop) }
+                    .apply { if (s.loanAcc != null) put("loanAcc", s.loanAcc).put("loanPaid", s.loanPaid).put("loanRate", s.loanRate) }
             )
         }
     }
@@ -252,6 +267,9 @@ object SubCodec {
                     paused = o.optBoolean("paused", false),
                     icon = o.optString("icon", ""),
                     shop = o.optString("shop", ""),
+                    loanAcc = if (o.has("loanAcc") && !o.isNull("loanAcc")) o.optLong("loanAcc") else null,
+                    loanPaid = o.optInt("loanPaid", 0).coerceAtLeast(0),
+                    loanRate = o.optInt("loanRate", 0).coerceAtLeast(0),
                     doneUntil = o.optLong("doneUntil", start - 1),
                     doneDays = o.optJSONArray("doneDays")?.let { d -> (0 until d.length()).map { d.optLong(it) } } ?: emptyList(),
                 )

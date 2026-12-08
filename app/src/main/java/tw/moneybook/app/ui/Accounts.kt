@@ -150,6 +150,8 @@ fun AccountDetailScreen(
     onFxPending: () -> Unit = {},
     /** 投資帳戶點一檔持股：帳戶 id、代號 */
     onHolding: (Long, String) -> Unit = { _, _ -> },
+    /** 貸款帳戶：打開每月還款設定 */
+    onLoanPlan: (Long) -> Unit = {},
     onBack: () -> Unit,
 ) {
     val d = vm.data
@@ -205,7 +207,7 @@ fun AccountDetailScreen(
     // 前面固定的項目：帳戶卡、（信用卡帳單／投資）、月份列、報銷入帳
     // 報銷收款和一般記錄合在一起照日期時間排（收款只顯示，不能點）
     val dayGroups = ledgerEntries(monthList.filter { it.accountId == a.id || it.toAccountId == a.id }, reimbIn, settleIn).groupBy { it.day }
-    val listBase = 2 + (if (a.type == AccountType.CARD) 1 else 0) + (if (a.type == AccountType.INVEST) 1 else 0)
+    val listBase = 2 + (if (a.type == AccountType.CARD) 1 else 0) + (if (a.type == AccountType.INVEST) 1 else 0) + (if (a.type == AccountType.LOAN) 1 else 0)
     val accHl = CenterOnSaved(vm, listState, listBase + 1, month, switchTo = { t ->
         // 記在別的月份：切到那個月（信用卡指定了入帳月份就是入帳的那個月）
         val m = t.accountMonthFor(a)
@@ -339,6 +341,10 @@ fun AccountDetailScreen(
             }
             if (a.type == AccountType.INVEST) {
                 item { InvestSection(vm, a) { onHolding(a.id, it) } }
+            }
+            // 貸款：每月還款（使用者 12/8，草圖 ci-out/loan_inst.png ④）
+            if (a.type == AccountType.LOAN) {
+                item { LoanPlanCard(vm, a) { onLoanPlan(a.id) } }
             }
             item {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

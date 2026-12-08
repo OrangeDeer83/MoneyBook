@@ -307,7 +307,11 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
                     onBuy = { push(Route.Edit(null, preorder = "buy:$it")) },
                     onOpenTxn = { editTxn(it) },
                 ) { pop() }
-                "subs" -> SubsScreen(vm, onOpen = { push(Route.Page(if (it == null) "sub:new" else "sub:$it")) }) { pop() }
+                "subs" -> SubsScreen(vm, onOpen = { id ->
+                    // 貸款每月還款用自己的設定頁（見 LoanUi.kt）
+                    val loanAcc = id?.let { i -> vm.data.subs.firstOrNull { it.id == i }?.loanAcc }
+                    push(Route.Page(if (loanAcc != null) "loan:$loanAcc" else if (id == null) "sub:new" else "sub:$id"))
+                }) { pop() }
                 "search" -> SearchScreen(vm, onEdit = { editTxn(it) }) { pop() }
                 "drill" -> DrillScreen(vm, onEdit = { editTxn(it) }) { pop() }
                 "asset" -> AssetScreen(vm, onLayout = { push(Route.Page("layout:$it")) }) { pop() }
@@ -325,6 +329,8 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
                         val rest = top.name.removePrefix("sub:")
                         SubEditScreen(vm, rest.toLongOrNull(), rest.removePrefix("from:").takeIf { rest.startsWith("from:") }?.toLongOrNull()) { pop() }
                     }
+                    // 貸款每月還款：loan:<貸款帳戶 id>
+                    if (top.name.startsWith("loan:")) top.name.removePrefix("loan:").toLongOrNull()?.let { LoanPlanScreen(vm, it) { pop() } }
                     val accId = top.name.removePrefix("account:").toLongOrNull()
                     if (cardPage == null && top.name.startsWith("account:") && accId != null) {
                         AccountDetailScreen(
@@ -335,6 +341,7 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
                             onFxTrade = { acc, buy -> push(if (buy) Route.Edit(null, presetTo = acc) else Route.Edit(null, presetFrom = acc)) },
                             onFxPending = { push(Route.Page("fxpending")) },
                             onHolding = { acc, sym -> push(Route.Page("holding:$acc:$sym")) },
+                            onLoanPlan = { acc -> push(Route.Page("loan:$acc")) },
                         ) { pop() }
                     }
                     // 一檔持股：holding:<帳戶 id>:<代號>

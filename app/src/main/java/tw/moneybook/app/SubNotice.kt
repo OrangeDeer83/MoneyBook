@@ -105,8 +105,8 @@ fun AppData.withSubRecorded(id: Long, day: Long): AppData? {
     val s = subs.firstOrNull { it.id == id } ?: return null
     if (s.isDone(day)) return null
     val amt = subTwd(s) ?: return null
-    val t = subTxn(s, day, nextId, amt, true)
-    return copy(txns = sortTxns(txns + t), subs = subs.map { if (it.id == id) it.markDone(day) else it }, nextId = nextId + 1)
+    val ts = subTxns(s, day, nextId, amt, true)
+    return copy(txns = sortTxns(txns + ts), subs = subs.map { if (it.id == id) it.markDone(day) else it }, nextId = nextId + ts.size)
 }
 
 /** 在通知上按「略過這次」；已經處理過或找不到回傳 null */

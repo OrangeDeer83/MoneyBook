@@ -8026,6 +8026,63 @@ def t_inst_paid():
             [n.text for n in ns if n.text.startswith("-$") or "分期" in n.text])
 
 
+@case(D, "貸款每月還款：信貸帳戶頁設定（$10,000、24 期已繳 3 期、今天扣、年利率 3.6%），首頁提醒第 4/24 期本金 $9,400＋利息 $600，按記記成轉帳＋利息", visual=True)
+def t_loan_plan():
+    # 使用者 12/8：信貸要能設定每月還款（草圖 ci-out/loan_inst.png ②～④）；信貸欠 200,000 × 3.6% ÷ 12 ＝ 利息 600
+    s = empty_seed(loan=True)
+    d.fresh(s.json())
+    open_account("信貸")
+    d.wait_text("設定每月還款", timeout=10)
+    ns = d.shot("信貸帳戶頁")
+    d.check("貸款帳戶頁有「每月還款」卡片和「設定每月還款」按鈕", d.has(ns, "每月還款", True) and d.has(ns, "設定每月還款", True))
+    d.tap_text("設定每月還款", exact=True)
+    d.wait_text("下一期哪天扣（之後每個月同一天）", timeout=10)
+    ns = d.nodes()
+    d.check("扣款帳戶預設測試銀行", d.has(ns, "測試銀行"), [n.text for n in ns if n.text][:20])
+    d.tap_text("儲存", exact=True)
+    d.time.sleep(0.6)
+    ns = d.shot("沒填就儲存")
+    d.check("沒填金額就儲存：提示「請輸入每期還多少」", d.has(ns, "請輸入每期還多少", True))
+    d.fill(d.wait(lambda n: d.is_amount(n), 8, "每期還多少"), "10000")
+    d.time.sleep(0.5)
+    d.tap_text("總共幾期", exact=True); d.time.sleep(0.4); d.type_text("24")
+    d.tap_text("已經繳了幾期", exact=True); d.time.sleep(0.4); d.type_text("3")
+    d.back()
+    d.time.sleep(0.5)
+    d.tap_text("選擇日期", exact=True)
+    d.wait_text("下一期哪天扣", timeout=8)
+    d.tap_text("確定", exact=True)
+    d.time.sleep(0.5)
+    d.fill(d.wait(lambda n: n.desc == "年利率", 8, "年利率"), "3.6")
+    d.back()
+    d.time.sleep(0.8)
+    ns = d.shot("試算")
+    d.check("試算：下一期今天（第 4/24 期）本金 $9,400＋利息 $600、還剩 21 期",
+            d.has(ns, "下一期 今天（第 4/24 期）：本金 $9,400＋利息 $600", True) and d.has(ns, "還剩 21 期，預計"), [n.text for n in ns if "期" in n.text])
+    d.tap_text("儲存", exact=True)
+    wait_toast("已設定每月還款", "提示「已設定每月還款」")
+    d.wait_text("改設定 ›", timeout=10)
+    ns = d.shot("設定好了")
+    d.check("帳戶頁寫「已繳 3 期，還剩 21 期」", d.has(ns, "已繳 3 期，還剩 21 期", True), [n.text for n in ns if "期" in n.text])
+    to_main()
+    f.tab("明細")
+    d.time.sleep(1.5)
+    home_open("扣款")
+    ns = d.shot("首頁提醒")
+    d.check("首頁提醒：信貸還款、今天・測試銀行・第 4/24 期、本金 $9,400＋利息 $600",
+            d.has(ns, "信貸還款", True) and d.has(ns, "今天・測試銀行・第 4/24 期", True) and d.has(ns, "本金 $9,400＋利息 $600", True),
+            [n.text for n in ns if n.text][:20])
+    d.tap(d.wait(lambda n: n.desc == "記 信貸還款", 8, "記"))
+    wait_toast("已記 信貸還款 第 4/24 期：還本金 $9,400＋利息 $600", "提示「已記 信貸還款 第 4/24 期：還本金 $9,400＋利息 $600」")
+    exp, inc = home_values()
+    d.check("只有利息算支出：本月支出 $600", exp == "$600", (exp, inc))
+    open_account("信貸")
+    d.time.sleep(1)
+    ns = d.shot("信貸還了一期")
+    d.check("信貸欠款變成 -$190,600（還了本金 9,400）、還剩 20 期", d.has(ns, "-$190,600", True) and d.has(ns, "已繳 4 期，還剩 20 期", True),
+            [n.text for n in ns if "$" in n.text or "期" in n.text][:12])
+
+
 def widget_cfg(wid):
     """等同把自組小工具放到桌面（或長按 → 設定）：系統打開選排版的畫面"""
     d.sh(f"am start -n {d.PKG}/tw.moneybook.app.widget.WidgetConfigActivity --ei appWidgetId {wid}")

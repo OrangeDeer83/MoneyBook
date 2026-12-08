@@ -378,7 +378,8 @@ fun AppData.pendSub(p: CardPend, cardId: Long?): SubMatch? {
     if (cardId == null || p.notSub || p.kind != PendKind.SPEND) return null
     val out = ArrayList<SubMatch>()
     for (s in subs) {
-        if (s.paused || s.accountId != cardId) continue
+        // 貸款還款是從銀行帳戶轉帳，不會是刷卡
+        if (s.paused || s.accountId != cardId || s.isLoan) continue
         val exact = when {
             !s.isForeign && p.cur.isEmpty() -> s.amount == p.amount
             s.isForeign && p.cur == s.cur -> s.amount == p.amount
