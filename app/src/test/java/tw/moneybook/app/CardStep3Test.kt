@@ -117,5 +117,20 @@ class CardStep3Test {
         assertEquals(LocalDate.of(2027, 10, 20).toEpochDay(), list[11].day)
         assertEquals((70L..81L).toList(), list.map { it.id })
         assertNotNull(list[0].noti)
+        // 寫的每期金額要跟記出來的一樣
+        assertEquals("第 1 期 \$1,001、之後每期 \$1,000", instSplitText(12001, 12))
+    }
+
+    @Test
+    fun installmentTextMatchesWhatIsRecorded() {
+        // 使用者 12/8：$1,050 分 24 期寫「每期約 $43」，第 1 期卻記了 $61（尾數併入首期，跟銀行一樣）
+        assertEquals("第 1 期 \$61、之後每期 \$43", instSplitText(1050, 24))
+        val p = pendFrom(noti(2, "末四碼1234在燦坤消費NT\$1,050，分24期", 11, 20))!!
+        val list = data().pendInstTxns(p, 70, book, 9001, other)
+        assertEquals(61L, list[0].amount)
+        assertTrue(list.drop(1).all { it.amount == 43L })
+        // 除得盡：每期一樣
+        assertEquals("每期 \$1,000", instSplitText(12000, 12))
+        assertEquals("\$500", instSplitText(500, 1))
     }
 }

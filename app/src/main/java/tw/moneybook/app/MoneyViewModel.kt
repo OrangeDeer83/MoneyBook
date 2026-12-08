@@ -458,7 +458,7 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
         commitWithOffsets(d.copy(txns = sortTxns(d.txns + list), nextId = next), list.first().id, if (n == 1) dr.offsetWho else emptyList())
         savedTxnId = list.first().id
         if (d.prefs.celebrate) celebrateTick++
-        if (n > 1) toast("已建立 $n 期分期，每期約 ${formatMoney(dr.amount / n)}")
+        if (n > 1) toast("已建立 $n 期分期，${instSplitText(dr.amount, n)}")
     }
 
     /** 存檔：再把這一筆裡 who 的報銷和欠款互相抵銷（見 withSameTxnOffset）；提示寫實際抵了多少，「復原」只拿掉這幾次抵銷、這筆還在 */
@@ -1502,7 +1502,7 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
         commit(d.copy(txns = sortTxns(d.txns + list), nextId = d.nextId + list.size))
         setPend(id) { it.copy(state = PendState.DONE, txnId = list.first().id, cardId = cardId) }
         val msg = when {
-            p.isInst -> "已記 ${p.merchant.ifEmpty { "刷卡" }} 分 ${list.size} 期，每期約 ${formatMoney(p.amount / list.size)}"
+            p.isInst -> "已記 ${p.merchant.ifEmpty { "刷卡" }} 分 ${list.size} 期，${instSplitText(p.amount, list.size)}"
             amount != null && amount > 0 && p.cur.isEmpty() -> "已記 ${data.pendName(p)} ${formatMoney(amount)}"
             p.kind == PendKind.PREAUTH || est -> "已記成預估 ${pendTitle(p)}，請款時再改"
             else -> "已記 ${pendTitle(p)}"

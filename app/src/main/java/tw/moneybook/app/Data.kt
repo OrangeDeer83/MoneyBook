@@ -701,6 +701,17 @@ fun formatMoney(v: Long): String =
     (if (v < 0) "-" else "") + Money.twd + moneyFmt.format(kotlin.math.abs(v))
 
 /**
+ * 分期每期多少（跟記出來的一樣：除不盡的尾數併入第 1 期，跟銀行一樣）：
+ * 「第 1 期 $61、之後每期 $43」；除得盡就「每期 $1,000」。使用者 12/8：寫「每期約 $43」但第 1 期記了 $61
+ */
+fun instSplitText(total: Long, n: Int): String {
+    if (n <= 1) return formatMoney(total)
+    val base = total / n
+    val first = total - base * (n - 1)
+    return if (first == base) "每期 ${formatMoney(base)}" else "第 1 期 ${formatMoney(first)}、之後每期 ${formatMoney(base)}"
+}
+
+/**
  * 台幣金額前面的符號：平常是「$」；資料裡有外幣帳戶或外幣計價的持股時改成「NT$」，
  * 才跟 US$、¥ 之類的外幣金額分得清楚（每次資料變動時由 MoneyViewModel 更新）。
  */

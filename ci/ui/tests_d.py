@@ -6896,10 +6896,10 @@ def t_card_inst():
     home_open("刷卡", timeout=6)
     d.time.sleep(1.5)
     ns = d.shot("待確認的分期")
-    d.check("待確認：標「分 12 期」、寫「每期約 $1,000」，分類照同名分類帶「3C」",
-            d.has(ns, "分 12 期", True) and d.has(ns, "分 12 期，每期約 $1,000", True) and any(n.text.endswith("・3C") for n in ns), pend_texts(ns))
+    d.check("待確認：標「分 12 期」、寫「每期 $1,000」，分類照同名分類帶「3C」",
+            d.has(ns, "分 12 期", True) and d.has(ns, "分 12 期，每期 $1,000", True) and any(n.text.endswith("・3C") for n in ns), pend_texts(ns))
     d.tap(d.wait(lambda n: n.desc == "記 燦坤", 8, "記 燦坤"))
-    wait_toast("已記 燦坤 分 12 期，每期約 $1,000", "提示「已記 燦坤 分 12 期，每期約 $1,000」")
+    wait_toast("已記 燦坤 分 12 期，每期 $1,000", "提示「已記 燦坤 分 12 期，每期 $1,000」")
     d.time.sleep(4)
     ns = d.shot("記成分期")
     d.check("明細有燦坤 -$1,000、標「分期 1/12」；本月支出 $1,000",
@@ -7941,6 +7941,32 @@ def t_widget_rows():
     bar = [n for n in ns if n.text == "預算進度條"]
     d.check("2×2：放不下常用記帳以後的（5 塊標放不下，進度條以上沒有）",
             len(tags) == 5 and bar and all(t.cy > bar[0].cy + 60 for t in tags), [(t.text, t.cy) for t in tags] + [(n.text, n.cy) for n in bar])
+
+
+@case(D, "分期：$1,050 分 24 期，視窗寫「第 1 期 $61、之後每期 $43」（尾數併入第 1 期），存好的提示一樣，第 1 期記 $61", visual=True)
+def t_inst_split_text():
+    # 使用者 12/8：寫「每期約 $43」，記出來第 1 期卻是 $61
+    d.fresh(f.base_seed())
+    f.open_add()
+    d.tap_text("午餐", exact=True)
+    f.keypad("1050")
+    f.chip_scroll("分期", "標籤")
+    d.wait_text("分期付款", timeout=8)
+    d.tap_text("24 期", exact=True)
+    d.time.sleep(0.6)
+    ns = d.shot("分 24 期")
+    d.check("視窗寫「第 1 期 $61、之後每期 $43」、沒有「每期約」",
+            d.has(ns, "第 1 期 $61、之後每期 $43", True) and not any("每期約" in n.text for n in ns), [n.text for n in ns if "期" in n.text])
+    d.tap_text("好", exact=True)
+    d.time.sleep(0.5)
+    ns = d.nodes()
+    c = [n for n in ns if n.text == "完成"]
+    d.tap(max(c, key=lambda n: n.cy))
+    wait_toast("已建立 24 期分期，第 1 期 $61、之後每期 $43", "提示「已建立 24 期分期，第 1 期 $61、之後每期 $43」")
+    d.wait(lambda n: n.text in ("明細", "帳戶", "統計", "我的") and n.cy > 2000, 15, "回到主畫面")
+    d.time.sleep(4)
+    ns = d.shot("記好了")
+    d.check("今天那筆是 -$61（第 1 期）", d.has(ns, "-$61", True), [n.text for n in ns if n.text.startswith("-$")])
 
 
 def widget_cfg(wid):

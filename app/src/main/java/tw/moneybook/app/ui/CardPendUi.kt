@@ -209,7 +209,7 @@ fun CardPendCard(vm: MoneyViewModel, all: List<CardPend>, onEdit: (Long) -> Unit
                             (tw.moneybook.app.billMonthFromCode(bm)?.takeIf { bm != pre.billMonth }?.let { "請款落在 ${it.monthValue} 月帳單 → 入帳月份改 ${it.monthValue} 月" } ?: "")
                     }
                     p.kind == PendKind.PREAUTH -> "預先授權：實際金額請款時才知道" to "先記成預估，請款時再改"
-                    p.isInst -> "分 ${p.inst} 期，每期約 ${formatMoney(p.amount / p.inst)}" to "按「記」會記成 ${p.inst} 期，第 1 期入這期帳單"
+                    p.isInst -> "分 ${p.inst} 期，${tw.moneybook.app.instSplitText(p.amount, p.inst)}" to "按「記」會記成 ${p.inst} 期，第 1 期入這期帳單"
                     p.maybeTest && had == null -> "剛好 \$1：可能是試刷（加油站常這樣）" to "按「是試刷」填實際金額，或先記成預估"
                     had != null -> "${shortDay(had.day, today)} ${card.name} 已經有一筆 ${formatMoney(had.recorded)}" to
                         "（" + listOfNotNull(had.categoryId?.let { d.catMap[it]?.name }, had.shopNote().takeIf { it.isNotBlank() }).distinct().joinToString("，") + "）"

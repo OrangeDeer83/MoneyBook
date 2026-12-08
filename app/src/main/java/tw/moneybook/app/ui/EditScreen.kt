@@ -1468,7 +1468,12 @@ fun EditScreen(
                             modifier = Modifier.fillMaxWidth(),
                         )
                         val n = text.toIntOrNull() ?: 1
-                        if (n > 1 && amount > 0) Text("每期約 ${formatMoney(amount / n)}", color = MaterialTheme.colorScheme.primary)
+                        if (n > 1 && amount > 0) {
+                            Text(tw.moneybook.app.instSplitText(amount, n), color = MaterialTheme.colorScheme.primary)
+                            // 手續費、優惠只算在第 1 期（見 MoneyViewModel.save）
+                            val extra = listOfNotNull("加手續費".takeIf { fee > 0 }, "扣優惠".takeIf { effDiscount > 0 })
+                            if (extra.isNotEmpty()) Text("第 1 期另外${extra.joinToString("、")}", style = MaterialTheme.typography.bodySmall, color = cute.sub)
+                        }
                     }
                 },
                 confirmButton = { TextButton(onClick = { inst = (text.toIntOrNull() ?: 1).coerceIn(1, 60); dialog = "" }) { Text("好") } },
