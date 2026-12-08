@@ -712,6 +712,25 @@ fun instSplitText(total: Long, n: Int): String {
 }
 
 /**
+ * 分期每一期的金額（零頭放第 1 期）。paid＝已經繳了幾期（使用者 12/8：已經繳了幾期的分期要能加進來，
+ * 草圖 ci-out/loan_inst.png ①）：只回傳還沒繳的第 paid+1～n 期
+ */
+fun instAmounts(total: Long, n: Int, paid: Int = 0): List<Long> {
+    if (n <= 1) return listOf(total)
+    val base = total / n
+    val first = total - base * (n - 1)
+    return (paid.coerceIn(0, n - 1) until n).map { if (it == 0) first else base }
+}
+
+/** 已經繳了 paid 期：「第 6～12 期，每期 $1,000」；只剩一期「第 12 期 $1,000」 */
+fun instPaidText(total: Long, n: Int, paid: Int): String {
+    if (paid <= 0) return instSplitText(total, n)
+    val p = paid.coerceIn(1, n - 1)
+    val per = formatMoney(total / n)
+    return if (p == n - 1) "第 $n 期 $per" else "第 ${p + 1}～$n 期，每期 $per"
+}
+
+/**
  * 台幣金額前面的符號：平常是「$」；資料裡有外幣帳戶或外幣計價的持股時改成「NT$」，
  * 才跟 US$、¥ 之類的外幣金額分得清楚（每次資料變動時由 MoneyViewModel 更新）。
  */

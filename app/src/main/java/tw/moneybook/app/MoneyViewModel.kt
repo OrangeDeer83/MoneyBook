@@ -40,6 +40,8 @@ data class TxnDraft(
     val note: String,
     val tags: List<String>,
     val installments: Int,
+    /** 分期已經繳了幾期：只記第 instPaid+1 期以後，第一筆落在 day（下一期要繳的那天） */
+    val instPaid: Int = 0,
     val fee: Long = 0L,
     val discount: Long = 0L,
     /** 報銷明細（每個對象一項），空的代表不報銷 */
@@ -426,20 +428,23 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
             )
         } else {
             val group = next
-            val base = dr.amount / n
-            val rest = dr.amount - base * n
+            // 已經繳了 paid 期：只記第 paid+1 期以後，第 paid+1 期落在選的日期（下一期要繳的那天）
+            val paid = dr.instPaid.coerceIn(0, n - 1)
+            val amounts = instAmounts(dr.amount, n, paid)
             val start = LocalDate.ofEpochDay(dr.day)
-            for (i in 0 until n) {
+            for (i in paid until n) {
+                val k = (i - paid).toLong()
                 list.add(
                     Txn(
                         id = next++, bookId = bookId, type = dr.type,
-                        amount = base + if (i == 0) rest else 0L,
+                        amount = amounts[i - paid],
                         categoryId = dr.categoryId, accountId = dr.accountId, toAccountId = null,
-                        day = start.plusMonths(i.toLong()).toEpochDay(),
+                        day = start.plusMonths(k).toEpochDay(),
                         note = dr.note, tags = dr.tags, time = dr.time,
                         instGroup = group, instIndex = i + 1, instTotal = n,
                         // 分期：每一期的入帳月份依序往後一個月
-                        billMonth = billMonthFromCode(dr.billMonth)?.let { m -> billCode(m.plusMonths(i.toLong())) } ?: 0,
+                        billMonth = billMonthFromCode(dr.billMonth)?.let { m -> billCode(m.plusMonths(k)) } ?: 0,
+                        // 手續費、優惠算第 1 期：已經繳過第 1 期就不記
                         fee = if (i == 0) dr.fee else 0L,
                         discount = if (i == 0) dr.discount else 0L,
                         budgetOut = if (dr.type == TxType.EXPENSE) dr.budgetOut else 0,
@@ -458,7 +463,10 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
         commitWithOffsets(d.copy(txns = sortTxns(d.txns + list), nextId = next), list.first().id, if (n == 1) dr.offsetWho else emptyList())
         savedTxnId = list.first().id
         if (d.prefs.celebrate) celebrateTick++
-        if (n > 1) toast("已建立 $n 期分期，${instSplitText(dr.amount, n)}")
+        if (n > 1) toast(
+            if (dr.instPaid > 0) "已建立 ${list.size} 期分期（已繳 ${n - list.size} 期），${instPaidText(dr.amount, n, n - list.size)}"
+            else "已建立 $n 期分期，${instSplitText(dr.amount, n)}"
+        )
     }
 
     /** 存檔：再把這一筆裡 who 的報銷和欠款互相抵銷（見 withSameTxnOffset）；提示寫實際抵了多少，「復原」只拿掉這幾次抵銷、這筆還在 */

@@ -277,6 +277,8 @@ fun EditScreen(
     var tagsText by rememberSaveable { mutableStateOf((orig?.tags ?: po?.tags ?: tpl?.tags ?: pend?.let { listOf(CARD_NOTI_TAG) })?.joinToString("\n") ?: "") }
     // 刷卡通知寫「分 N 期」的：帶好期數
     var inst by rememberSaveable { mutableIntStateOf(if (pend != null && pend.isInst) pend.inst else 1) }
+    // 分期已經繳了幾期（使用者 12/8，草圖 ci-out/loan_inst.png ①）
+    var instPaid by rememberSaveable { mutableIntStateOf(0) }
     var fee by rememberSaveable { mutableLongStateOf(orig?.fee ?: 0L) }
     var discount by rememberSaveable { mutableLongStateOf(orig?.discount ?: 0L) }
     // 報銷：reimbFull = 一個人、全額（金額跟著實付走）；否則用 reimbJson 存多個對象
@@ -483,6 +485,7 @@ fun EditScreen(
         toAccountId = if (type == TxType.TRANSFER) toAccId else null,
         day = day, note = note.trim(), tags = tags, time = if (tplMode) -1 else timeMin,
         installments = if (orig == null && type == TxType.EXPENSE && !debtOn) inst else 1,
+        instPaid = if (inst > 1) instPaid else 0,
         fee = fee,
         discount = effDiscount,
         reimbItems = reimbItems,
@@ -941,7 +944,7 @@ fun EditScreen(
                 )
             }
             if (orig == null && type == TxType.EXPENSE && !tplMode && plan.mode != FxMode.SPEND && !debtOn) {
-                CuteChip(if (inst > 1) "分 $inst 期" else "分期", inst > 1, { dialog = "inst" }, icon = "vec:repeat")
+                CuteChip(if (inst > 1 && instPaid > 0) "分 $inst 期・已繳 $instPaid" else if (inst > 1) "分 $inst 期" else "分期", inst > 1, { dialog = "inst" }, icon = "vec:repeat")
             }
             if (orig == null && !tplMode && plan.mode == FxMode.NONE && !debtOn) CuteChip("存為常用", false, { dialog = "tpl" }, icon = "vec:star")
             if (orig != null && orig.instTotal > 1) CuteChip("分期 ${orig.instIndex}/${orig.instTotal}", false, {})
@@ -1455,12 +1458,14 @@ fun EditScreen(
         }
         "inst" -> {
             var text by remember { mutableStateOf(if (inst > 1) inst.toString() else "") }
+            var paidText by remember { mutableStateOf(if (inst > 1 && instPaid > 0) instPaid.toString() else "") }
+            var paidErr by remember { mutableStateOf(false) }
             AlertDialog(
                 onDismissRequest = { dialog = "" },
                 title = { Text("分期付款") },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("金額會平均分成每月一筆，從選擇的日期開始。", style = MaterialTheme.typography.bodySmall, color = cute.sub)
+                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("金額填原本的分期總額，會平均分成每月一筆，從選擇的日期開始。", style = MaterialTheme.typography.bodySmall, color = cute.sub)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf(3, 6, 12, 24).forEach { n -> CuteChip("$n 期", text == n.toString(), { text = n.toString() }) }
                         }
@@ -1472,7 +1477,31 @@ fun EditScreen(
                             modifier = Modifier.fillMaxWidth(),
                         )
                         val n = text.toIntOrNull() ?: 1
-                        if (n > 1 && amount > 0) {
+                        val paid = paidText.toIntOrNull() ?: 0
+                        // 已經繳了幾期：只記剩下的（使用者 12/8，草圖 ci-out/loan_inst.png ①）
+                        OutlinedTextField(
+                            paidText, { paidText = it.filter { c -> c.isDigit() }.take(2); paidErr = false },
+                            label = { Text("已經繳了幾期（沒有就空白）") },
+                            singleLine = true,
+                            isError = paidErr,
+                            supportingText = if (paidErr) ({ Text("已經繳的期數要比期數少") }) else null,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        if (n > 1 && amount > 0 && paid in 1 until n) {
+                            val left = n - paid
+                            Column(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(cute.soft).padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(if (left == 1) "只記第 $n 期，共 1 筆" else "只記第 ${paid + 1}～$n 期，共 $left 筆", color = MaterialTheme.colorScheme.primary)
+                                Text("每期 ${tw.moneybook.app.formatMoney(amount / n)}，還要繳 ${tw.moneybook.app.formatMoney(amount / n * left)}", style = MaterialTheme.typography.bodyMedium)
+                                Text("第 ${paid + 1} 期從選的日期開始，之後每月一筆", style = MaterialTheme.typography.bodySmall, color = cute.sub)
+                            }
+                            // 零頭、手續費、優惠都算第 1 期：已經繳掉了
+                            val gone = listOfNotNull("零頭".takeIf { amount % n != 0L }, "手續費".takeIf { fee > 0 }, "優惠".takeIf { effDiscount > 0 })
+                            if (gone.isNotEmpty()) Text("${gone.joinToString("、")}算在第 1 期，已經繳掉了，這次不記", style = MaterialTheme.typography.bodySmall, color = cute.sub)
+                        } else if (n > 1 && amount > 0) {
                             Text(tw.moneybook.app.instSplitText(amount, n), color = MaterialTheme.colorScheme.primary)
                             // 手續費、優惠只算在第 1 期（見 MoneyViewModel.save）
                             val extra = listOfNotNull("加手續費".takeIf { fee > 0 }, "扣優惠".takeIf { effDiscount > 0 })
@@ -1480,8 +1509,15 @@ fun EditScreen(
                         }
                     }
                 },
-                confirmButton = { TextButton(onClick = { inst = (text.toIntOrNull() ?: 1).coerceIn(1, 60); dialog = "" }) { Text("好") } },
-                dismissButton = { TextButton(onClick = { inst = 1; dialog = "" }) { Text("不分期") } },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val n = (text.toIntOrNull() ?: 1).coerceIn(1, 60)
+                        val paid = paidText.toIntOrNull() ?: 0
+                        if (n > 1 && paid >= n) { paidErr = true; return@TextButton }
+                        inst = n; instPaid = if (n > 1) paid else 0; dialog = ""
+                    }) { Text("好") }
+                },
+                dismissButton = { TextButton(onClick = { inst = 1; instPaid = 0; dialog = "" }) { Text("不分期") } },
             )
         }
         "tpl" -> {

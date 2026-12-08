@@ -7988,6 +7988,44 @@ def t_inst_split_text():
     d.check("今天那筆是 -$61（第 1 期）", d.has(ns, "-$61", True), [n.text for n in ns if n.text.startswith("-$")])
 
 
+@case(D, "分期已經繳了 5 期：$14,808 分 12 期，只記第 6～12 期（7 筆、每期 $1,234），已繳期數不能大於等於期數", visual=True)
+def t_inst_paid():
+    # 使用者 12/8：已經繳了幾期的分期要能加進來（草圖 ci-out/loan_inst.png ①）
+    d.fresh(f.base_seed())
+    f.open_add()
+    d.tap_text("午餐", exact=True)
+    f.keypad("14808")
+    f.chip_scroll("分期", "標籤")
+    d.wait_text("分期付款", timeout=8)
+    d.tap_text("12 期", exact=True)
+    d.tap_text("已經繳了幾期")
+    d.time.sleep(0.5)
+    d.type_text("12")
+    d.tap_text("好", exact=True)
+    d.time.sleep(0.6)
+    ns = d.shot("已繳 12 期")
+    d.check("已繳 12 期（等於期數）按好：寫「已經繳的期數要比期數少」、視窗還在",
+            d.has(ns, "已經繳的期數要比期數少") and d.has(ns, "分期付款", True), [n.text for n in ns if "期" in n.text])
+    d.sh("input keyevent 67"); d.sh("input keyevent 67")
+    d.type_text("5")
+    d.time.sleep(0.6)
+    ns = d.shot("已繳 5 期")
+    d.check("寫「只記第 6～12 期，共 7 筆」「每期 $1,234，還要繳 $8,638」",
+            d.has(ns, "只記第 6～12 期，共 7 筆", True) and d.has(ns, "每期 $1,234，還要繳 $8,638", True), [n.text for n in ns if "期" in n.text])
+    d.tap_text("好", exact=True)
+    d.time.sleep(0.6)
+    ns = d.nodes()
+    d.check("按鈕寫「分 12 期・已繳 5」", d.has(ns, "分 12 期・已繳 5"), [n.text for n in ns if "期" in n.text])
+    c = [n for n in ns if n.text == "完成"]
+    d.tap(max(c, key=lambda n: n.cy))
+    wait_toast("已建立 7 期分期（已繳 5 期），第 6～12 期，每期 $1,234", "提示「已建立 7 期分期（已繳 5 期），第 6～12 期，每期 $1,234」")
+    d.wait(lambda n: n.text in ("明細", "帳戶", "統計", "我的") and n.cy > 2000, 15, "回到主畫面")
+    d.time.sleep(4)
+    ns = d.shot("記好了")
+    d.check("今天那筆是 -$1,234、寫「分期 6/12」", d.has(ns, "-$1,234", True) and d.has(ns, "分期 6/12"),
+            [n.text for n in ns if n.text.startswith("-$") or "分期" in n.text])
+
+
 def widget_cfg(wid):
     """等同把自組小工具放到桌面（或長按 → 設定）：系統打開選排版的畫面"""
     d.sh(f"am start -n {d.PKG}/tw.moneybook.app.widget.WidgetConfigActivity --ei appWidgetId {wid}")
