@@ -8120,7 +8120,12 @@ def t_noti_back_keeps_scroll():
     ns = d.shot("教完返回")
     d.check(f"返回後停在原本的地方：還看得到「{t.text[-14:]}」、沒有跳回最上面",
             d.has(ns, t.text, True) and not d.has(ns, "正在收集刷卡通知", True), [n.text for n in ns if n.text][:20])
-    # 分頁：切到「其他」點那則點數通知再返回，還是「其他」
+    # 分頁：切到「其他」點那則點數通知再返回，還是「其他」（分頁在上面，先捲回去）
+    for _ in range(3):
+        if any(n.text.startswith("其他 ") for n in d.nodes()):
+            break
+        d.scroll_up(1)
+        d.time.sleep(0.5)
     noti_tab("其他")
     d.time.sleep(1)
     d.tap(d.wait(lambda n: n.text == "您已獲得 2 點", 8, "點數通知"))
