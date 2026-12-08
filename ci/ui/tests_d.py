@@ -8083,6 +8083,53 @@ def t_loan_plan():
             [n.text for n in ns if "$" in n.text or "期" in n.text][:12])
 
 
+@case(D, "刷卡通知頁：點收到的一則通知（教它讀）再返回，清單停在原本捲到的地方、分頁也還是原本選的", visual=True)
+def t_noti_back_keeps_scroll():
+    # 使用者 12/8：在刷卡通知的頁面點進一則通知，按返回會跳到畫面最上方
+    import time as _t
+    s = S.Seed(f.today())
+    d.fresh(card_noti_seed(s))
+    now = int(_t.time() * 1000)
+    day = today_slash()
+    items = [dict(id=now - i * 60_000, pkg=SHELL_PKG, label="X 銀行", title="X 銀行",
+                  text=f"末四碼1234於{day} 10:{i:02d}在測試店{i:02d}消費NT${100 + i}", time=now - i * 60_000) for i in range(1, 13)]
+    items.append(dict(id=now - 30 * 60_000, pkg=SHELL_PKG, label="X 銀行", title="X 銀行", text="您已獲得 2 點", time=now - 30 * 60_000))
+    put_old_notis(items)
+    d.sh(f"run-as {d.PKG} touch files/card_backfill_done")   # 不要補進待確認
+    card_noti_on()
+    d.stop_app()
+    d.launch()
+    d.wait_main()
+    f.me_page("刷卡通知")
+    d.wait_text("正在收集刷卡通知", timeout=10)
+    d.scroll_down(2)
+    d.time.sleep(1)
+    ns = d.nodes()
+    h = max(n.y2 for n in ns) if ns else 2400
+    vis = [n for n in ns if "消費NT$" in n.text and n.cy < h * 0.8]
+    d.check("往下捲以後看得到收到的通知", len(vis) > 0 and not d.has(ns, "正在收集刷卡通知", True), [n.text for n in ns if n.text][:20])
+    if not vis:
+        return
+    t = max(vis, key=lambda n: n.cy)
+    d.tap(t)
+    d.wait_text("教它讀這種通知", timeout=10)
+    d.tap_back()
+    d.time.sleep(1.5)
+    ns = d.shot("教完返回")
+    d.check(f"返回後停在原本的地方：還看得到「{t.text[-14:]}」、沒有跳回最上面",
+            d.has(ns, t.text, True) and not d.has(ns, "正在收集刷卡通知", True), [n.text for n in ns if n.text][:20])
+    # 分頁：切到「其他」點那則點數通知再返回，還是「其他」
+    noti_tab("其他")
+    d.time.sleep(1)
+    d.tap(d.wait(lambda n: n.text == "您已獲得 2 點", 8, "點數通知"))
+    d.wait_text("教它讀這種通知", timeout=10)
+    d.tap_back()
+    d.time.sleep(1.5)
+    ns = d.shot("其他分頁返回")
+    d.check("返回後還在「其他」分頁：看得到點數通知、沒有刷卡紀錄",
+            d.has(ns, "您已獲得 2 點", True) and not any("消費NT$" in n.text for n in ns), [n.text for n in ns if n.text][:20])
+
+
 def widget_cfg(wid):
     """等同把自組小工具放到桌面（或長按 → 設定）：系統打開選排版的畫面"""
     d.sh(f"am start -n {d.PKG}/tw.moneybook.app.widget.WidgetConfigActivity --ei appWidgetId {wid}")
