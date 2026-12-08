@@ -7998,7 +7998,9 @@ def t_inst_paid():
     f.chip_scroll("分期", "標籤")
     d.wait_text("分期付款", timeout=8)
     d.tap_text("12 期", exact=True)
-    d.tap_text("已經繳了幾期")
+    d.time.sleep(0.5)
+    # 對話框裡輸入框的標籤不一定在畫面結構裡：「已經繳了幾期」是最下面那個輸入框
+    d.tap(max([n for n in d.nodes() if n.cls.endswith("EditText")], key=lambda n: n.cy))
     d.time.sleep(0.5)
     d.type_text("12")
     d.tap_text("好", exact=True)
