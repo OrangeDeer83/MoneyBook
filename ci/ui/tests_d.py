@@ -8063,6 +8063,8 @@ def t_loan_plan():
     ns = d.shot("試算")
     d.check("試算：下一期今天（第 4/24 期）本金 $9,400＋利息 $600、還剩 21 期",
             d.has(ns, "下一期 今天（第 4/24 期）：本金 $9,400＋利息 $600", True) and d.has(ns, "還剩 21 期，預計"), [n.text for n in ns if "期" in n.text])
+    d.scroll_down(2)   # 12/9 起多了算好的金額說明、每期明細，儲存在更下面
+    d.time.sleep(0.5)
     d.tap_text("儲存", exact=True)
     wait_toast("已設定每月還款", "提示「已設定每月還款」")
     d.wait_text("改設定 ›", timeout=10)
@@ -8127,6 +8129,10 @@ def t_loan_method():
     d.check("展開後列出每一期：第 14 期本金 8,073、利息 576、合計 8,649",
             d.has(ns, "期數", True) and d.has(ns, "8,073", True) and d.has(ns, "576", True) and d.has(ns, "191,951", True),
             [n.text for n in ns if n.text][:40])
+    d.tap(d.wait(lambda n: n.desc == "每期明細", 8, "每期明細"))
+    d.time.sleep(0.8)
+    ns = d.nodes()
+    d.check("再按一次「每期明細」收起來", not d.has(ns, "期數", True))
     d.scroll_up(3)
     d.time.sleep(0.5)
     d.tap_text("本金平均攤還", exact=True)
