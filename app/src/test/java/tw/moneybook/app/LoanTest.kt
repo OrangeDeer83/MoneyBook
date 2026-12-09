@@ -60,10 +60,11 @@ class LoanTest {
         assertEquals(1001L, it.id)
         assertEquals("信貸 第 13/60 期 利息", it.note)
         // 記好以後：欠款少了本金，下一期照新的欠款算利息
-        val d2 = d.copy(txns = ts, subs = listOf(s.markDone(start)))
+        val done = s.markDone(start) // App 按「記」時同時標成已記（還沒標的期數會當作預計要還，見 unrecordedEarlierPeriodsCount）
+        val d2 = d.copy(txns = ts, subs = listOf(done))
         val next = day(2027, 1, 10)
         assertEquals(-(406_863L - 7909L), d2.balances()[88L])
-        assertEquals(LoanSplit(7932L, 1164L, 14, 60, 398_954L), d2.loanSplit(s, next))
+        assertEquals(LoanSplit(7932L, 1164L, 14, 60, 398_954L), d2.loanSplit(done, next))
         // 已經記了：可能已經記過那筆是自己記的才算，訂閱記的有 #訂閱 不算
         assertNull(d2.subHad(s, next))
     }
