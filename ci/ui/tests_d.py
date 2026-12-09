@@ -8047,6 +8047,8 @@ def t_loan_plan():
     d.check("沒填金額就儲存：提示「請輸入每期還多少」", d.has(ns, "請輸入每期還多少", True))
     d.fill(d.wait(lambda n: d.is_amount(n), 8, "每期還多少"), "10000")
     d.time.sleep(0.5)
+    d.scroll_up(2)   # 每期還多少在年利率下面（12/9 起），填完捲回上面
+    d.time.sleep(0.4)
     d.tap_text("總共幾期", exact=True); d.time.sleep(0.4); d.type_text("24")
     d.tap_text("已經繳了幾期", exact=True); d.time.sleep(0.4); d.type_text("3")
     d.back()
@@ -8083,6 +8085,80 @@ def t_loan_plan():
     ns = d.shot("信貸還了一期")
     d.check("信貸欠款變成 -$190,600（還了本金 9,400）、還剩 20 期", d.has(ns, "-$190,600", True) and d.has(ns, "已繳 4 期，還剩 20 期", True),
             [n.text for n in ns if "$" in n.text or "期" in n.text][:12])
+
+
+@case(D, "貸款還款方式：本息平均攤還 App 算好每期金額、每期明細按了才展開；本金平均攤還每期本金一樣", visual=True)
+def t_loan_method():
+    # 使用者 12/9：本金和利息每期都一樣，要能選本息／本金平均攤還（草圖 ci-out/loan_method.png、loan_expand.png）
+    # 信貸欠 200,000、3.6%、總共 36 期已繳 12 期：本息每期 8,649（第 13 期本金 8,049＋利息 600、第 14 期 8,073＋576、總利息 7,585）
+    # 本金平均攤還：每期本金 8,333（第 13 期利息 600、第 14 期 575、總利息 7,500）
+    s = empty_seed(loan=True)
+    d.fresh(s.json())
+    open_account("信貸")
+    d.wait_text("設定每月還款", timeout=10)
+    d.tap_text("設定每月還款", exact=True)
+    d.wait_text("還款方式", timeout=10)
+    ns = d.shot("設定頁")
+    d.check("有「還款方式」，預設本息平均攤還", d.has(ns, "本息平均攤還", True) and d.has(ns, "本金平均攤還", True) and d.has(ns, "每期金額一樣，前面利息多、後面本金多（信貸大多是這種）", True))
+    d.tap_text("總共幾期", exact=True); d.time.sleep(0.4); d.type_text("36")
+    d.tap_text("已經繳了幾期", exact=True); d.time.sleep(0.4); d.type_text("12")
+    d.back()
+    d.time.sleep(0.5)
+    d.tap_text("選擇日期", exact=True)
+    d.wait_text("下一期哪天扣", timeout=8)
+    d.tap_text("確定", exact=True)
+    d.time.sleep(0.5)
+    d.fill(d.wait(lambda n: n.desc == "年利率", 8, "年利率"), "3.6")
+    d.back()
+    d.time.sleep(0.8)
+    d.scroll_down(1)
+    d.time.sleep(0.6)
+    ns = d.shot("自動算每期金額")
+    d.check("每期還多少自動填 $8,649，下面寫怎麼算的",
+            d.has(ns, "照還欠的 $200,000、年利率、還剩 24 期算是 $8,649，跟帳單不一樣可以改", True) and d.has(ns, "8,649"),
+            [n.text for n in ns if n.text][:30])
+    d.check("試算：第 13/36 期本金 $8,049＋利息 $600、之後總共還要付利息 $7,585",
+            d.has(ns, "下一期 今天（第 13/36 期）：本金 $8,049＋利息 $600", True) and d.has(ns, "之後總共還要付利息 $7,585", True),
+            [n.text for n in ns if "期" in n.text or "利息" in n.text])
+    d.check("每期明細一開始收起來", not d.has(ns, "期數", True))
+    d.tap(d.wait(lambda n: n.desc == "每期明細", 8, "每期明細"))
+    d.time.sleep(0.8)
+    ns = d.shot("展開每期明細")
+    d.check("展開後列出每一期：第 14 期本金 8,073、利息 576、合計 8,649",
+            d.has(ns, "期數", True) and d.has(ns, "8,073", True) and d.has(ns, "576", True) and d.has(ns, "191,951", True),
+            [n.text for n in ns if n.text][:40])
+    d.scroll_up(3)
+    d.time.sleep(0.5)
+    d.tap_text("本金平均攤還", exact=True)
+    d.time.sleep(0.8)
+    ns = d.shot("本金平均攤還")
+    d.check("本金平均攤還：說明換成每期本金一樣、沒有「每期還多少」",
+            d.has(ns, "每期本金一樣，利息越來越少，每期要繳的也越來越少", True) and not d.has(ns, "每期還多少（本金＋利息）", True))
+    d.scroll_down(2)
+    d.time.sleep(0.6)
+    ns = d.nodes()
+    d.check("本金平均攤還試算：本金 $8,333＋利息 $600、總利息 $7,500",
+            d.has(ns, "下一期 今天（第 13/36 期）：本金 $8,333＋利息 $600", True) and d.has(ns, "之後總共還要付利息 $7,500", True),
+            [n.text for n in ns if "期" in n.text or "利息" in n.text])
+    d.tap_text("儲存", exact=True)
+    wait_toast("已設定每月還款", "提示「已設定每月還款」")
+    d.wait_text("改設定 ›", timeout=10)
+    ns = d.shot("帳戶頁")
+    d.check("帳戶頁寫還款方式「（本金平均攤還）」、每期明細收起來",
+            any("扣（本金平均攤還）" in n.text for n in ns) and d.has(ns, "每期明細", True) and not d.has(ns, "期數", True),
+            [n.text for n in ns if n.text][:20])
+    d.tap(d.wait(lambda n: n.desc == "每期明細", 8, "每期明細"))
+    d.time.sleep(0.8)
+    ns = d.shot("帳戶頁展開明細")
+    d.check("帳戶頁展開明細：第 14 期本金 8,333、利息 575",
+            d.has(ns, "期數", True) and d.has(ns, "8,333", True) and d.has(ns, "575", True), [n.text for n in ns if n.text][:40])
+    to_main()
+    f.tab("明細")
+    d.time.sleep(1.5)
+    home_open("扣款")
+    ns = d.shot("首頁提醒")
+    d.check("首頁提醒：這一期 $8,933（本金 $8,333＋利息 $600）",
+            d.has(ns, "$8,933", True) and d.has(ns, "本金 $8,333＋利息 $600", True), [n.text for n in ns if n.text][:20])
 
 
 @case(D, "刷卡通知頁：點收到的一則通知（教它讀）再返回，清單停在原本捲到的地方、分頁也還是原本選的", visual=True)
