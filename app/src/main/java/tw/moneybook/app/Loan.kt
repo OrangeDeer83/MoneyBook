@@ -46,8 +46,11 @@ fun loanPmt(owe: Long, rate: Int, n: Int): Long {
     return Math.round(owe * r / (1.0 - Math.pow(1.0 + r, -n.toDouble())))
 }
 
-/** 欠 owe、第 index 期（總共 total 期）怎麼拆 */
-private fun Sub.splitAt(owe: Long, index: Int): LoanSplit {
+/**
+ * 欠 owe、第 index 期（總共 total 期）怎麼拆；prin：本金平均攤還每期固定的本金（null＝照這期還欠的 ÷ 還剩幾期）。
+ * 本金平均攤還每期都重新除會因為四捨五入 8,333、8,334 跳來跳去，所以一次算好的每期本金都一樣，零頭留到最後一期（跟銀行一樣）
+ */
+private fun Sub.splitAt(owe: Long, index: Int, prin: Long? = null): LoanSplit {
     val total = loanTotal
     if (owe <= 0L) {
         // 還沒填目前欠多少：本息平均攤還整筆都當本金；本金平均攤還算不出來
@@ -57,7 +60,7 @@ private fun Sub.splitAt(owe: Long, index: Int): LoanSplit {
     val interest = if (loanMethod == LOAN_EQ_PRIN) rawInterest else rawInterest.coerceAtMost(amount)
     val principal = when {
         index >= total -> owe // 最後一期：把剩下的還完
-        loanMethod == LOAN_EQ_PRIN -> Math.round(owe.toDouble() / (total - index + 1)).coerceAtMost(owe)
+        loanMethod == LOAN_EQ_PRIN -> (prin ?: Math.round(owe.toDouble() / (total - index + 1))).coerceAtMost(owe)
         else -> (amount - interest).coerceAtMost(owe)
     }
     return LoanSplit(principal, interest, index, total, owe)
@@ -76,11 +79,13 @@ private fun AppData.loanWalk(s: Sub, days: List<Long>): List<LoanRow> {
     var pending = 0L
     var base = 0L
     var settled = false // 已經算到最後一筆記錄以後：欠款不會再變
+    var prin: Long? = null // 本金平均攤還：第一期（還沒記的最早那期）算好的每期本金，之後每期都用這個
     val out = ArrayList<LoanRow>(days.size)
     for (dd in days) {
         if (!settled) { base = loanOweAcc(acc, dd); settled = dd - 1 >= lastTouch }
         val owe = (base - pending).coerceAtLeast(0L)
-        val sp = s.splitAt(owe, s.loanIndex(dd))
+        val sp = s.splitAt(owe, s.loanIndex(dd), prin)
+        if (prin == null && s.loanMethod == LOAN_EQ_PRIN && owe > 0L && sp.index < sp.total) prin = sp.principal
         out.add(LoanRow(dd, sp))
         pending += sp.principal
     }

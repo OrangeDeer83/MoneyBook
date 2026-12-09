@@ -111,7 +111,8 @@ class LoanTest {
         val rows2 = d2.loanSchedule(s2)
         assertEquals(LoanSplit(8333L, 600L, 13, 36, 200_000L), rows2[0].split)
         assertEquals(LoanSplit(8333L, 575L, 14, 36, 191_667L), rows2[1].split)
-        assertEquals(LoanSplit(8333L, 25L, 36, 36, 8333L), rows2[23].split)
+        assertEquals(LoanSplit(8341L, 25L, 36, 36, 8341L), rows2[23].split) // 零頭留到最後一期
+        assertTrue(rows2.dropLast(1).all { it.split.principal == 8333L }) // 每期本金都一樣，不會 8,333、8,334 跳來跳去
         assertEquals(7500L, rows2.sumOf { it.split.interest })
         assertEquals(8933L, rows2[0].split.pay)
         // 記了第 13 期以後，明細從第 14 期開始，照記完的欠款算
