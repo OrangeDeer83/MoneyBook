@@ -68,6 +68,18 @@ class LoanTest {
         assertNull(d2.subHad(s, next))
     }
 
+    /** 使用者 12/9：好幾期都還沒記時每期拆得一樣；後面那期要照「前面那期記完以後」的欠款算 */
+    @Test
+    fun unrecordedEarlierPeriodsCount() {
+        val (d, s) = data()
+        val next = day(2027, 1, 10)
+        // 12/10 還沒記：1/10 這一期跟記完 12/10 以後一樣（欠款少 7,909，利息 1,164、本金 7,932）
+        assertEquals(LoanSplit(7932L, 1164L, 14, 60, 398_954L), d.loanSplit(s, next))
+        // 12/10 略過（沒還）：1/10 照原本的欠款算
+        val skipped = s.markDone(start)
+        assertEquals(LoanSplit(7909L, 1187L, 14, 60, 406_863L), d.copy(subs = listOf(skipped)).loanSplit(skipped, next))
+    }
+
     @Test
     fun lastPeriodNoRateAndNoBalance() {
         // 最後一期：還欠的比本金少，只還還欠的
