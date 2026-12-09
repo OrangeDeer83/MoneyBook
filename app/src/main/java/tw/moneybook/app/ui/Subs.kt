@@ -768,10 +768,8 @@ fun SubDueCard(vm: MoneyViewModel, due: List<Pair<Sub, Long>>) {
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(s.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(listOfNotNull(shortDay(day, today), a?.name, sp?.periodText()).joinToString("・"), style = MaterialTheme.typography.labelSmall, color = if (day < today) cute.expense else cute.sub, maxLines = 1)
-                    if (sp != null && sp.interest > 0L) {
-                        Text("本金 ${tw.moneybook.app.formatMoney(sp.principal)}＋利息 ${tw.moneybook.app.formatMoney(sp.interest)}", style = MaterialTheme.typography.labelSmall, color = cute.sub, maxLines = 1)
-                    }
+                    // 貸款的小字（期數、本金＋利息）放到下面一整行（使用者 12/9 選甲，草圖 ci-out/loan_due_card.png）
+                    if (sp == null) Text(listOfNotNull(shortDay(day, today), a?.name).joinToString("・"), style = MaterialTheme.typography.labelSmall, color = if (day < today) cute.expense else cute.sub, maxLines = 1)
                 }
                 // 貸款：這一期實際要繳的（本金平均攤還每期不一樣）
                 Text(sp?.let { tw.moneybook.app.formatMoney(it.principal + it.interest) } ?: subAmountText(s), color = cute.expense, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 6.dp))
@@ -784,6 +782,12 @@ fun SubDueCard(vm: MoneyViewModel, due: List<Pair<Sub, Long>>) {
                     },
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp), modifier = Modifier.height(32.dp).semantics { contentDescription = "記 ${s.name}" },
                 ) { Text("記", style = MaterialTheme.typography.labelLarge) }
+            }
+            if (sp != null) Column(Modifier.fillMaxWidth().padding(start = 44.dp, top = 2.dp)) {
+                Text(listOfNotNull(shortDay(day, today), a?.name, sp.periodText()).joinToString("・"), style = MaterialTheme.typography.labelSmall, color = if (day < today) cute.expense else cute.sub)
+                if (sp.interest > 0L) {
+                    Text("本金 ${tw.moneybook.app.formatMoney(sp.principal)}＋利息 ${tw.moneybook.app.formatMoney(sp.interest)}", style = MaterialTheme.typography.labelSmall, color = cute.sub)
+                }
             }
         }
         if (due.size > 5) Text("還有 ${due.size - 5} 筆，記完上面的就會出現", style = MaterialTheme.typography.labelSmall, color = cute.sub, modifier = Modifier.padding(top = 6.dp))
