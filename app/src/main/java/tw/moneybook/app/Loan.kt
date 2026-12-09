@@ -25,21 +25,84 @@ fun loanInterest(owe: Long, rate: Int): Long =
 /** 這一期：本金、利息、第幾期、總共幾期、還款前還欠多少（正數） */
 data class LoanSplit(val principal: Long, val interest: Long, val index: Int, val total: Int, val owe: Long)
 
-/** 還款前（前一天結束時）貸款帳戶還欠多少，正數；帳戶不見了或沒有欠款是 0 */
-fun AppData.loanOwe(s: Sub, day: Long): Long =
-    s.loanAcc?.takeIf { accMap[it] != null }?.let { (-balanceAt(it, day - 1, 1440)).coerceAtLeast(0L) } ?: 0L
+/** 還款前（前一天結束時）貸款帳戶照記錄還欠多少，正數；帳戶不見了或沒有欠款是 0（還沒記的期數不算，見 [loanSplit]） */
+fun AppData.loanOwe(s: Sub, day: Long): Long = s.loanAcc?.let { loanOweAcc(it, day) } ?: 0L
+
+/** 貸款帳戶 day 那天還款前（前一天結束時）還欠多少，正數 */
+fun AppData.loanOweAcc(accId: Long, day: Long): Long =
+    if (accMap[accId] == null) 0L else (-balanceAt(accId, day - 1, 1440)).coerceAtLeast(0L)
+
+/** 還款方式（使用者 12/9，草圖 ci-out/loan_method.png）：本息平均攤還（每期金額一樣）、本金平均攤還（每期本金一樣） */
+const val LOAN_EQ_PAY = 0
+const val LOAN_EQ_PRIN = 1
+
+fun loanMethodText(m: Int): String = if (m == LOAN_EQ_PRIN) "本金平均攤還" else "本息平均攤還"
+
+/** 本息平均攤還每期要還多少：還欠 owe、年利率 rate（× 1000）、還剩 n 期；沒有利率就平均分（無條件進位） */
+fun loanPmt(owe: Long, rate: Int, n: Int): Long {
+    if (owe <= 0L || n <= 0) return 0L
+    if (rate <= 0) return (owe + n - 1) / n
+    val r = rate / 100_000.0 / 12.0
+    return Math.round(owe * r / (1.0 - Math.pow(1.0 + r, -n.toDouble())))
+}
+
+/** 欠 owe、第 index 期（總共 total 期）怎麼拆 */
+private fun Sub.splitAt(owe: Long, index: Int): LoanSplit {
+    val total = loanTotal
+    if (owe <= 0L) {
+        // 還沒填目前欠多少：本息平均攤還整筆都當本金；本金平均攤還算不出來
+        return LoanSplit(if (loanMethod == LOAN_EQ_PRIN) 0L else amount, 0L, index, total, 0L)
+    }
+    val rawInterest = loanInterest(owe, loanRate)
+    val interest = if (loanMethod == LOAN_EQ_PRIN) rawInterest else rawInterest.coerceAtMost(amount)
+    val principal = when {
+        index >= total -> owe // 最後一期：把剩下的還完
+        loanMethod == LOAN_EQ_PRIN -> Math.round(owe.toDouble() / (total - index + 1)).coerceAtMost(owe)
+        else -> (amount - interest).coerceAtMost(owe)
+    }
+    return LoanSplit(principal, interest, index, total, owe)
+}
+
+/** 一期：哪天、怎麼拆 */
+data class LoanRow(val day: Long, val split: LoanSplit)
 
 /**
- * day 這一期怎麼拆：利息照還款前還欠的本金算（欠款用「更新餘額」改過也跟著變），本金＝每期金額－利息；
- * 還欠的比本金少（最後一期）就只還還欠的。欠款是 0（還沒填目前欠多少）時整筆都當本金。
+ * 依序算 days（由早到晚，要是還沒記的期數）每期怎麼拆：欠款照記錄（[loanOweAcc]），再扣掉前面還沒記的期數預計要還的本金
+ * （使用者 12/9：好幾期還沒記時每期拆得一樣）。貸款帳戶最後一筆記錄以後欠款不會變，就不用每期重算餘額。
+ */
+private fun AppData.loanWalk(s: Sub, days: List<Long>): List<LoanRow> {
+    val acc = s.loanAcc ?: return days.map { LoanRow(it, s.splitAt(0L, s.loanIndex(it))) }
+    val lastTouch = txns.filter { it.accountId == acc || it.toAccountId == acc }.maxOfOrNull { it.day } ?: Long.MIN_VALUE
+    var pending = 0L
+    var base = 0L
+    var settled = false // 已經算到最後一筆記錄以後：欠款不會再變
+    val out = ArrayList<LoanRow>(days.size)
+    for (dd in days) {
+        if (!settled) { base = loanOweAcc(acc, dd); settled = dd - 1 >= lastTouch }
+        val owe = (base - pending).coerceAtLeast(0L)
+        val sp = s.splitAt(owe, s.loanIndex(dd))
+        out.add(LoanRow(dd, sp))
+        pending += sp.principal
+    }
+    return out
+}
+
+/**
+ * day 這一期怎麼拆：利息照還款前還欠的本金算（欠款用「更新餘額」改過也跟著變；前面還沒記的期數當作照預計還了），
+ * 本息平均攤還的本金＝每期金額－利息，本金平均攤還的本金＝還欠的 ÷ 還剩幾期；最後一期把剩下的還完。
+ * 欠款是 0（還沒填目前欠多少）時本息平均攤還整筆都當本金。
  */
 fun AppData.loanSplit(s: Sub, day: Long): LoanSplit {
-    val owe = loanOwe(s, day)
-    val interest = loanInterest(owe, s.loanRate).coerceAtMost(s.amount)
-    var principal = s.amount - interest
-    if (owe in 1 until principal) principal = owe
-    return LoanSplit(principal, interest, s.loanIndex(day), s.loanTotal, owe)
+    val before = s.dates(day - 1).filter { !s.isDone(it) }
+    return loanWalk(s, before + day).last().split
 }
+
+/** 還沒記的每一期（由早到晚，到最後一期）：設定頁和帳戶頁的「每期明細」 */
+fun AppData.loanSchedule(s: Sub): List<LoanRow> =
+    loanWalk(s, s.dates(s.start + 31L * (s.endCount + 1)).filter { !s.isDone(it) })
+
+/** 這一期一共要繳多少（本金＋利息） */
+val LoanSplit.pay: Long get() = principal + interest
 
 /** 「第 13/60 期」 */
 fun LoanSplit.periodText(): String = "第 $index/$total 期"

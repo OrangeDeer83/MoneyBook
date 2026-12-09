@@ -50,6 +50,8 @@ data class Sub(
     val loanPaid: Int = 0,
     /** 貸款：年利率 × 1000（3.5% → 3500）；0＝不分利息，整筆都當還本金 */
     val loanRate: Int = 0,
+    /** 貸款：還款方式 LOAN_EQ_PAY 本息平均攤還（預設）／LOAN_EQ_PRIN 本金平均攤還（使用者 12/9，見 Loan.kt） */
+    val loanMethod: Int = 0,
 ) {
     val isForeign: Boolean get() = cur.isNotEmpty()
 
@@ -235,7 +237,7 @@ object SubCodec {
                     .put("endMode", s.endMode).put("endCount", s.endCount).put("endDay", s.endDay)
                     .put("paused", s.paused).put("doneUntil", s.doneUntil).put("doneDays", JSONArray(s.doneDays))
                     .apply { if (s.icon.isNotEmpty()) put("icon", s.icon); if (s.shop.isNotEmpty()) put("shop", s.shop) }
-                    .apply { if (s.loanAcc != null) put("loanAcc", s.loanAcc).put("loanPaid", s.loanPaid).put("loanRate", s.loanRate) }
+                    .apply { if (s.loanAcc != null) put("loanAcc", s.loanAcc).put("loanPaid", s.loanPaid).put("loanRate", s.loanRate).put("loanMethod", s.loanMethod) }
             )
         }
     }
@@ -270,6 +272,7 @@ object SubCodec {
                     loanAcc = if (o.has("loanAcc") && !o.isNull("loanAcc")) o.optLong("loanAcc") else null,
                     loanPaid = o.optInt("loanPaid", 0).coerceAtLeast(0),
                     loanRate = o.optInt("loanRate", 0).coerceAtLeast(0),
+                    loanMethod = if (o.optInt("loanMethod", 0) == LOAN_EQ_PRIN) LOAN_EQ_PRIN else LOAN_EQ_PAY,
                     doneUntil = o.optLong("doneUntil", start - 1),
                     doneDays = o.optJSONArray("doneDays")?.let { d -> (0 until d.length()).map { d.optLong(it) } } ?: emptyList(),
                 )

@@ -80,6 +80,52 @@ class LoanTest {
         assertEquals(LoanSplit(7909L, 1187L, 14, 60, 406_863L), d.copy(subs = listOf(skipped)).loanSplit(skipped, next))
     }
 
+    /** 還欠 20 萬、3.6%、總共 36 期已繳 12 期（還剩 24 期）；method 本息／本金平均攤還 */
+    private fun data2(method: Int): Pair<AppData, Sub> {
+        val (d, s0) = data(owe = 200_000L, rate = 3600)
+        val s = s0.copy(amount = if (method == LOAN_EQ_PRIN) 0L else 8649L, endCount = 24, loanMethod = method)
+        return d.copy(subs = listOf(s)) to s
+    }
+
+    /** 使用者 12/9：選還款方式、App 算每期金額、每期明細 */
+    @Test
+    fun methodsAndSchedule() {
+        assertEquals(8649L, loanPmt(200_000L, 3600, 24))
+        assertEquals(8334L, loanPmt(200_000L, 0, 24))
+        assertEquals(0L, loanPmt(0L, 3600, 24))
+        // 本息平均攤還：每期 8,649，利息越來越少、本金越來越多，最後一期把剩下的還完
+        val (d, s) = data2(LOAN_EQ_PAY)
+        val rows = d.loanSchedule(s)
+        assertEquals(24, rows.size)
+        assertEquals(LoanSplit(8049L, 600L, 13, 36, 200_000L), rows[0].split)
+        assertEquals(LoanSplit(8073L, 576L, 14, 36, 191_951L), rows[1].split)
+        assertEquals(LoanSplit(8632L, 26L, 36, 36, 8632L), rows[23].split)
+        assertEquals(7585L, rows.sumOf { it.split.interest })
+        assertEquals(start, rows[0].day)
+        assertEquals(day(2027, 1, 10), rows[1].day)
+        // 首頁提醒的那一期跟明細一樣
+        assertEquals(rows[1].split, d.loanSplit(s, day(2027, 1, 10)))
+        // 本金平均攤還：每期本金一樣，利息越來越少，每期要繳的越來越少
+        val (d2, s2) = data2(LOAN_EQ_PRIN)
+        val rows2 = d2.loanSchedule(s2)
+        assertEquals(LoanSplit(8333L, 600L, 13, 36, 200_000L), rows2[0].split)
+        assertEquals(LoanSplit(8333L, 575L, 14, 36, 191_667L), rows2[1].split)
+        assertEquals(LoanSplit(8333L, 25L, 36, 36, 8333L), rows2[23].split)
+        assertEquals(7500L, rows2.sumOf { it.split.interest })
+        assertEquals(8933L, rows2[0].split.pay)
+        // 記了第 13 期以後，明細從第 14 期開始，照記完的欠款算
+        val ts = d2.subTxns(s2, start, 1000L, 0L, true)
+        assertEquals(listOf(8333L, 600L), ts.map { it.amount })
+        val done = s2.markDone(start)
+        val rows3 = d2.copy(txns = ts, subs = listOf(done)).loanSchedule(done)
+        assertEquals(23, rows3.size)
+        assertEquals(rows2[1].split, rows3[0].split)
+        // 本金平均攤還還沒填欠款：算不出來，本金和利息都是 0
+        val (d0, s0) = data(owe = 0L)
+        val p0 = s0.copy(loanMethod = LOAN_EQ_PRIN)
+        assertEquals(LoanSplit(0L, 0L, 13, 60, 0L), d0.loanSplit(p0, start))
+    }
+
     @Test
     fun lastPeriodNoRateAndNoBalance() {
         // 最後一期：還欠的比本金少，只還還欠的
@@ -125,5 +171,10 @@ class LoanTest {
         val plain = s.copy(loanAcc = null, loanPaid = 0, loanRate = 0)
         assertTrue(!SubCodec.toJson(listOf(plain)).getJSONObject(0).has("loanAcc"))
         assertTrue(!Codec.decode(Codec.encode(d.copy(subs = listOf(plain)))).subs.single().isLoan)
+        // 還款方式：存得回來；舊的貸款設定沒有這個欄位＝本息平均攤還
+        val prin = s.copy(loanMethod = LOAN_EQ_PRIN)
+        assertEquals(listOf(prin), Codec.decode(Codec.encode(d.copy(subs = listOf(prin)))).subs)
+        val old = SubCodec.toJson(listOf(prin)).apply { getJSONObject(0).remove("loanMethod") }
+        assertEquals(LOAN_EQ_PAY, SubCodec.fromJson(old, s.bookId).single().loanMethod)
     }
 }
