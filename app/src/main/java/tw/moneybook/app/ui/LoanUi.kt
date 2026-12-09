@@ -1,6 +1,7 @@
 package tw.moneybook.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,6 +16,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -22,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import tw.moneybook.app.Account
@@ -49,6 +54,14 @@ import tw.moneybook.app.parseLoanRate
 import tw.moneybook.app.periodText
 import tw.moneybook.app.interestCatId
 import tw.moneybook.app.isForeign
+import tw.moneybook.app.LOAN_EQ_PAY
+import tw.moneybook.app.LOAN_EQ_PRIN
+import tw.moneybook.app.LoanRow
+import tw.moneybook.app.loanMethodText
+import tw.moneybook.app.loanOweAcc
+import tw.moneybook.app.loanPmt
+import tw.moneybook.app.loanSchedule
+import tw.moneybook.app.pay
 
 /*
  * 貸款每月還款的畫面（使用者 12/8，草圖 ci-out/loan_inst.png ②④；資料和計算見 Loan.kt）
@@ -84,7 +97,8 @@ fun LoanPlanCard(vm: MoneyViewModel, a: Account, onOpen: () -> Unit) {
         }
         Spacer(Modifier.height(6.dp))
         val dom = s.days.firstOrNull() ?: LocalDate.ofEpochDay(s.start).dayOfMonth
-        Text("每月 ${if (dom >= Sub.MONTH_END) "月底" else "$dom 號"}從${pay?.name ?: "（帳戶不見了）"}扣 ${formatMoney(s.amount)}", style = MaterialTheme.typography.bodyMedium)
+        val per = if (s.loanMethod == LOAN_EQ_PRIN) "" else " ${formatMoney(s.amount)}"
+        Text("每月 ${if (dom >= Sub.MONTH_END) "月底" else "$dom 號"}從${pay?.name ?: "（帳戶不見了）"}扣$per（${loanMethodText(s.loanMethod)}）", style = MaterialTheme.typography.bodyMedium)
         if (info.next == null) {
             Text("${s.loanTotal} 期都繳完了", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
         } else {
@@ -96,6 +110,8 @@ fun LoanPlanCard(vm: MoneyViewModel, a: Account, onOpen: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall, color = cute.sub, modifier = Modifier.padding(top = 2.dp),
                 )
             }
+            val rows = remember(d, s) { d.loanSchedule(s) }
+            LoanScheduleBox(rows, "acc")
         }
     }
 }
@@ -116,7 +132,10 @@ fun LoanPlanScreen(vm: MoneyViewModel, accId: Long, onClose: () -> Unit) {
     // 扣款帳戶：不能是貸款、投資帳戶（信用卡也不太會，但不擋）
     val accs = d.visibleAccounts.filter { it.type != AccountType.LOAN && it.type != AccountType.INVEST && !it.isForeign || it.id == orig?.accountId }
     var payAcc by rememberSaveable { mutableStateOf(orig?.accountId ?: accs.firstOrNull { it.type == AccountType.BANK }?.id ?: d.defaultAccount(accs)) }
+    var method by rememberSaveable { mutableStateOf(orig?.loanMethod ?: LOAN_EQ_PAY) }
     var amountText by rememberSaveable { mutableStateOf(orig?.amount?.toString() ?: "") }
+    // 每期還多少：新設定時 App 照還欠的、利率、還剩幾期算好填進去；自己改過就不再蓋掉（使用者 12/9）
+    var amtAuto by rememberSaveable { mutableStateOf(orig == null) }
     var totalText by rememberSaveable { mutableStateOf(orig?.loanTotal?.toString() ?: "") }
     var paidText by rememberSaveable { mutableStateOf(info?.paid?.toString() ?: "") }
     var next by rememberSaveable { mutableStateOf(info?.next ?: orig?.start) }
@@ -129,11 +148,15 @@ fun LoanPlanScreen(vm: MoneyViewModel, accId: Long, onClose: () -> Unit) {
     val total = totalText.toIntOrNull() ?: 0
     val paid = paidText.toIntOrNull() ?: 0
     val rate = parseLoanRate(rateText)
+    val owe0 = d.loanOweAcc(loan.id, next ?: today)
+    val pmt = if (total > paid) loanPmt(owe0, rate ?: 0, total - paid) else 0L
+    LaunchedEffect(pmt, amtAuto, method) { if (amtAuto && method == LOAN_EQ_PAY && pmt > 0L) amountText = pmt.toString() }
 
     val tries = rememberNeedTries()
     val need = firstNeed(
         if (pay == null) Need("acc", "請選擇從哪個帳戶扣") else null,
-        if (amount <= 0L) Need("amount", "請輸入每期還多少") else null,
+        if (method == LOAN_EQ_PRIN && owe0 <= 0L) Need("method", "本金平均攤還要先到帳戶頁按「更新餘額」填目前還欠多少") else null,
+        if (method == LOAN_EQ_PAY && amount <= 0L) Need("amount", "請輸入每期還多少") else null,
         if (total <= 0) Need("total", "請輸入總共幾期") else null,
         if (paid >= total && total > 0) Need("paid", "已經繳的期數要比總期數少") else null,
         if (next == null) Need("next", "請選下一期哪天扣") else null,
@@ -144,13 +167,15 @@ fun LoanPlanScreen(vm: MoneyViewModel, accId: Long, onClose: () -> Unit) {
     fun draft(): Sub? {
         val n = next ?: return null
         val dom = LocalDate.ofEpochDay(n).dayOfMonth
-        return Sub(
-            id = orig?.id ?: 0L, bookId = orig?.bookId ?: d.currentBook.id, name = "${loan.name}還款", amount = amount,
+        val s = Sub(
+            id = orig?.id ?: 0L, bookId = orig?.bookId ?: d.currentBook.id, name = "${loan.name}還款", amount = if (method == LOAN_EQ_PRIN) 0L else amount,
             categoryId = catId, accountId = payAcc, freq = Sub.FREQ_MONTH, every = 1, days = listOf(dom), start = n,
             endMode = Sub.END_COUNT, endCount = (total - paid).coerceAtLeast(1), doneUntil = n - 1,
-            icon = loan.emoji, loanAcc = loan.id, loanPaid = paid.coerceAtLeast(0), loanRate = rate ?: 0,
+            icon = loan.emoji, loanAcc = loan.id, loanPaid = paid.coerceAtLeast(0), loanRate = rate ?: 0, loanMethod = method,
             paused = false,
         )
+        // 本金平均攤還每期金額會變：存下一期的金額（清單、每月固定支出用的大概金額）
+        return if (method == LOAN_EQ_PRIN) s.copy(amount = d.loanSplit(s, n).pay) else s
     }
 
     SubPage(
@@ -165,9 +190,15 @@ fun LoanPlanScreen(vm: MoneyViewModel, accId: Long, onClose: () -> Unit) {
                 PickerButton(pay?.let { accLabel(it) } ?: "選擇帳戶", { dialog = "acc" }, Modifier.needFrame(nv, "acc", RoundedCornerShape(14.dp)).needInView(nv, "acc"))
                 nv.Message("acc")
             }
-            LField("每期還多少（本金＋利息）") {
-                AmountField(amountText, { amountText = it }, "0", "每期還多少", Modifier.fillMaxWidth().needInView(nv, "amount"), error = nv.on("amount"), maxDigits = 9)
-                nv.Message("amount")
+            LField("還款方式") {
+                ChipRow(Modifier.needFrame(nv, "method", RoundedCornerShape(14.dp)).needInView(nv, "method")) {
+                    for (m in listOf(LOAN_EQ_PAY, LOAN_EQ_PRIN)) CuteChip(loanMethodText(m), method == m, { method = m })
+                }
+                Text(
+                    if (method == LOAN_EQ_PRIN) "每期本金一樣，利息越來越少，每期要繳的也越來越少" else "每期金額一樣，前面利息多、後面本金多（信貸大多是這種）",
+                    style = MaterialTheme.typography.bodySmall, color = cute.sub, modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+                )
+                nv.Message("method")
             }
             LField("總共幾期／已經繳了幾期") {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -202,6 +233,20 @@ fun LoanPlanScreen(vm: MoneyViewModel, accId: Long, onClose: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall, color = cute.sub, modifier = Modifier.padding(start = 4.dp, top = 2.dp),
                 )
             }
+            if (method == LOAN_EQ_PAY) LField("每期還多少（本金＋利息）") {
+                AmountField(amountText, { amountText = it; amtAuto = false }, "0", "每期還多少", Modifier.fillMaxWidth().needInView(nv, "amount"), error = nv.on("amount"), maxDigits = 9)
+                nv.Message("amount")
+                if (pmt > 0L && owe0 > 0L) {
+                    Text(
+                        "照還欠的 ${formatMoney(owe0)}、年利率、還剩 ${total - paid} 期算是 ${formatMoney(pmt)}，跟帳單不一樣可以改",
+                        style = MaterialTheme.typography.bodySmall, color = cute.sub, modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+                    )
+                    if (amount != pmt) Text(
+                        "改回 ${formatMoney(pmt)}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = 4.dp, top = 4.dp).clip(RoundedCornerShape(8.dp)).clickable { amountText = pmt.toString(); amtAuto = true }.padding(4.dp),
+                    )
+                }
+            }
             LField("利息記在哪個分類") {
                 val c = catId?.let { d.catMap[it] }
                 PickerButton(c?.let { cc -> d.topOf(cc).let { p -> if (p.id != cc.id) "${p.name} › ${cc.name}" else cc.name } } ?: "利息（存的時候自動新增）", { dialog = "cat" })
@@ -221,14 +266,17 @@ fun LoanPlanScreen(vm: MoneyViewModel, accId: Long, onClose: () -> Unit) {
                     )
                     val last = LocalDate.ofEpochDay(dr.start).plusMonths((total - paid - 1).toLong()).toEpochDay()
                     Text("還剩 ${total - paid} 期，預計 ${ymText(last)}還完", style = MaterialTheme.typography.bodySmall, color = cute.sub)
+                    val rows = remember(d, dr) { d.loanSchedule(dr) }
                     if (sp.owe <= 0L) {
                         Text(
                             "${loan.name}現在的欠款是 \$0：先到帳戶頁按「更新餘額」填目前還欠多少（先按 −），利息才算得出來，不然整筆都當還本金。",
                             style = MaterialTheme.typography.bodySmall, color = cute.expense,
                         )
                     } else if (sp.interest > 0L) {
+                        Text("之後總共還要付利息 ${formatMoney(rows.sumOf { it.split.interest })}", style = MaterialTheme.typography.bodySmall, color = cute.sub)
                         Text("照${loan.name}現在還欠的 ${formatMoney(sp.owe)} 算；之後每期照那時候還欠的重算。", style = MaterialTheme.typography.bodySmall, color = cute.sub)
                     }
+                    if (sp.owe > 0L) LoanScheduleBox(rows, "plan")
                 }
             }
             Text("到了還款日首頁會提醒，也會列在「我的 → 訂閱／固定扣款」。", style = MaterialTheme.typography.bodySmall, color = cute.sub)
@@ -262,4 +310,47 @@ private fun LField(label: String, content: @Composable () -> Unit) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = LocalCute.current.sub, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp))
         content()
     }
+}
+
+/**
+ * 「每期明細」：平常收起來，按了才在原地展開，列出還沒記的每一期（使用者 12/9 選展開式，草圖 ci-out/loan_expand.png）。
+ * key 分開記住設定頁和帳戶頁各自有沒有展開。
+ */
+@Composable
+private fun LoanScheduleBox(rows: List<LoanRow>, key: String) {
+    if (rows.isEmpty()) return
+    val cute = LocalCute.current
+    var open by rememberSaveable(key) { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(10.dp)).clickable { open = !open }
+            .semantics { contentDescription = "每期明細" }.padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("每期明細", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+        Icon(if (open) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+    }
+    if (!open) return
+    val w = listOf(0.7f, 1f, 0.9f, 1f, 1.3f)
+    @Composable
+    fun line(cells: List<String>, head: Boolean, mark: Boolean) {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp))
+                .background(if (mark) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else androidx.compose.ui.graphics.Color.Transparent)
+                .padding(horizontal = 4.dp, vertical = 3.dp),
+        ) {
+            cells.forEachIndexed { i, c ->
+                Text(
+                    c, style = MaterialTheme.typography.labelMedium, color = if (head) cute.sub else MaterialTheme.colorScheme.onSurface,
+                    textAlign = if (i == 0) TextAlign.Start else TextAlign.End, maxLines = 1, modifier = Modifier.weight(w[i]),
+                )
+            }
+        }
+    }
+    fun n(v: Long) = "%,d".format(v)
+    line(listOf("期數", "本金", "利息", "合計", "還欠"), head = true, mark = false)
+    rows.forEachIndexed { i, r ->
+        val sp = r.split
+        line(listOf("${sp.index}", n(sp.principal), n(sp.interest), n(sp.pay), n((sp.owe - sp.principal).coerceAtLeast(0L))), head = false, mark = i == 0)
+    }
+    Text("（反白的是下一期；之後每期照那時候還欠的重算，實際以記下來的為準）", style = MaterialTheme.typography.labelSmall, color = cute.sub, modifier = Modifier.padding(top = 4.dp))
 }

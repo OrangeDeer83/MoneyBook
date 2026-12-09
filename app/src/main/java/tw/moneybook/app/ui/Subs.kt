@@ -773,7 +773,8 @@ fun SubDueCard(vm: MoneyViewModel, due: List<Pair<Sub, Long>>) {
                         Text("本金 ${tw.moneybook.app.formatMoney(sp.principal)}＋利息 ${tw.moneybook.app.formatMoney(sp.interest)}", style = MaterialTheme.typography.labelSmall, color = cute.sub, maxLines = 1)
                     }
                 }
-                Text(subAmountText(s), color = cute.expense, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 6.dp))
+                // 貸款：這一期實際要繳的（本金平均攤還每期不一樣）
+                Text(sp?.let { tw.moneybook.app.formatMoney(it.principal + it.interest) } ?: subAmountText(s), color = cute.expense, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 6.dp))
                 SoftButton("略過", { vm.skipSub(s.id, day) }, compact = true)
                 Spacer(Modifier.width(4.dp))
                 Button(colors = fillButtonColors(),
