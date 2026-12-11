@@ -329,6 +329,7 @@ private fun LField(label: String, content: @Composable () -> Unit) {
 /**
  * 「每期明細」：平常收起來，按了才在原地展開，列出還沒記的每一期（使用者 12/9 選展開式，草圖 ci-out/loan_expand.png）。
  * key 分開記住設定頁和帳戶頁各自有沒有展開。
+ * 日期在前、期數在後，日期寫「1/17」，年份換了插一行「2027 年」（使用者 12/12 選，草圖 ci-out/loan_sched_date.png 丁）。
  */
 @Composable
 private fun LoanScheduleBox(rows: List<LoanRow>, key: String) {
@@ -344,7 +345,7 @@ private fun LoanScheduleBox(rows: List<LoanRow>, key: String) {
         Icon(if (open) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
     }
     if (!open) return
-    val w = listOf(0.7f, 1f, 0.9f, 1f, 1.3f)
+    val w = listOf(0.8f, 0.5f, 1f, 0.9f, 1f, 1.3f)
     @Composable
     fun line(cells: List<String>, head: Boolean, mark: Boolean) {
         Row(
@@ -361,10 +362,19 @@ private fun LoanScheduleBox(rows: List<LoanRow>, key: String) {
         }
     }
     fun n(v: Long) = "%,d".format(v)
-    line(listOf("期數", "本金", "利息", "合計", "還欠"), head = true, mark = false)
+    line(listOf("日期", "期數", "本金", "利息", "合計", "還欠"), head = true, mark = false)
+    var year = -1
     rows.forEachIndexed { i, r ->
         val sp = r.split
-        line(listOf("${sp.index}", n(sp.principal), n(sp.interest), n(sp.pay), n((sp.owe - sp.principal).coerceAtLeast(0L))), head = false, mark = i == 0)
+        val dt = LocalDate.ofEpochDay(r.day)
+        if (dt.year != year) {
+            year = dt.year
+            Text("$year 年", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
+        }
+        line(
+            listOf("${dt.monthValue}/${dt.dayOfMonth}", "${sp.index}", n(sp.principal), n(sp.interest), n(sp.pay), n((sp.owe - sp.principal).coerceAtLeast(0L))),
+            head = false, mark = i == 0,
+        )
     }
     Text("（反白的是下一期；之後每期照那時候還欠的重算，實際以記下來的為準）", style = MaterialTheme.typography.labelSmall, color = cute.sub, modifier = Modifier.padding(top = 4.dp))
 }

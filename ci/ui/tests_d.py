@@ -8414,6 +8414,51 @@ def t_loan_days():
     d.check("首頁提醒的本金＋利息跟試算一樣（照天數）", d.has(ns, want_txt, True), (want_txt, [n.text for n in ns if n.text][:20]))
 
 
+@case(D, "貸款每期明細有日期：日期在前、期數在後，日期寫月/日，年份換了插一行「2027 年」", visual=True)
+def t_loan_sched_date():
+    # 使用者 12/12：每期明細的期數加日期，選分兩欄、日期在前（草圖 ci-out/loan_sched_date.png 丁）
+    # 信貸欠 200,000、3.6%、36 期已繳 12 期、今天扣：還剩 24 期，一定會跨年
+    import re
+    s = empty_seed(loan=True)
+    d.fresh(s.json())
+    open_account("信貸")
+    d.wait_text("設定每月還款", timeout=10)
+    d.tap_text("設定每月還款", exact=True)
+    d.wait_text("還款方式", timeout=10)
+    d.tap_text("總共幾期", exact=True); d.time.sleep(0.4); d.type_text("36")
+    d.tap_text("已經繳了幾期", exact=True); d.time.sleep(0.4); d.type_text("12")
+    d.back()
+    d.time.sleep(0.5)
+    d.tap_text("選擇日期", exact=True)
+    d.wait_text("下一期哪天扣", timeout=8)
+    d.tap_text("確定", exact=True)
+    d.time.sleep(0.5)
+    ns = d.nodes()
+    md = next((m.group(1) for m in (re.fullmatch(r"今天・(\d+/\d+)", n.text) for n in ns) if m), None)
+    d.fill(d.wait(lambda n: n.desc == "年利率", 8, "年利率"), "3.6")
+    d.back()
+    d.time.sleep(0.8)
+    scroll_to("儲存")
+    d.tap_text("儲存", exact=True)
+    wait_toast("已設定每月還款", "提示「已設定每月還款」")
+    d.wait_text("改設定 ›", timeout=10)
+    d.tap(d.wait(lambda n: n.desc == "每期明細", 8, "每期明細"))
+    d.time.sleep(0.8)
+    ns = d.shot("帳戶頁展開明細")
+    texts = [n.text for n in ns if n.text]
+    years = [t for t in texts if re.fullmatch(r"20\d\d 年", t)]
+    ok_head = "日期" in texts and "期數" in texts and texts.index("日期") < texts.index("期數")
+    d.check("表頭是「日期、期數、本金、利息、合計、還欠」，日期在前", ok_head, texts[:20])
+    d.check("第一列前面有年份行", len(years) >= 1, texts[:20])
+    d.check("第一列日期是今天（月/日）、期數 13", md is not None and md in texts and "13" in texts and texts.index(md) < texts.index("13"), (md, texts[:24]))
+    scroll_to("（反白的是下一期；之後每期照那時候還欠的重算，實際以記下來的為準）", tries=10)
+    ns = d.shot("捲到最後")
+    texts2 = [n.text for n in ns if n.text]
+    years2 = sorted(set(years + [t for t in texts2 if re.fullmatch(r"20\d\d 年", t)]))
+    d.check("24 期會跨年：至少出現兩個年份行", len(years2) >= 2, years2)
+    d.check("最後一期是 36", "36" in texts2, texts2[-20:])
+
+
 @case(D, "上網抓價與匯率的同意視窗：三個入口都寫出會自動連網的時機（每天打開 App、打開投資帳戶、快速加入持股、記外幣消費）、只送代號、Yahoo 看得到 IP", visual=True)
 def t_net_consent_text():
     d.fresh(invest_seed().json())
