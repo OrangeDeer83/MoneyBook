@@ -39,6 +39,23 @@ class InstGroupTest {
         assertEquals(0L, instTotalAmount(emptyList()))
     }
 
+    /** 使用者 12/12：已繳 5 期、第 6 期另外改過金額，推回已繳的期數不能拿第 6 期當每期金額（以前會算成 $10,398） */
+    @Test
+    fun perAmountIgnoresEditedPeriod() {
+        val g = group(10_000L, 12, 5, day(2026, 12, 11))
+        assertEquals(833L, g[0].amount)
+        val edited = listOf(g[0].copy(amount = 900L)) + g.drop(1)
+        // 出現最多次的金額才是每期金額
+        assertEquals(833L, instPerAmount(edited))
+        // 900 + 833 × 6 + 已繳 5 期 × 833（第 1 期的 4 元零頭推不回來）
+        assertEquals(10_063L, instTotalAmount(edited))
+        // 改的是最後一期也一樣
+        val last = g.dropLast(1) + g.last().copy(amount = 700L)
+        assertEquals(833L, instPerAmount(last))
+        // 一樣多次時用前面那期
+        assertEquals(500L, instPerAmount(listOf(g[5].copy(amount = 500L), g[6].copy(amount = 600L))))
+    }
+
     @Test
     fun remainingPeriods() {
         // 第 6 期 12/11、第 7 期 1/11、第 8 期 2/11、第 9 期 3/11…；今天 2/20：還沒到的第一期是第 9 期
