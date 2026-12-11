@@ -98,6 +98,8 @@ import androidx.compose.ui.unit.sp
 import tw.moneybook.app.categoryOutOfBudget
 import tw.moneybook.app.preorderName
 import tw.moneybook.app.AppData
+import tw.moneybook.app.instText
+import tw.moneybook.app.instGroupTxns
 import tw.moneybook.app.Calc
 import tw.moneybook.app.FxMode
 import tw.moneybook.app.cur
@@ -167,6 +169,10 @@ fun EditScreen(
     preorder: String? = null,
     /** 一開始的類型（自組小工具的「＋ 記收入／記轉帳」）；null＝照原本的規則 */
     presetType: TxType? = null,
+    /** 分期整組重新編輯：點進來的那一期 id（使用者 12/12，草圖 ci-out/inst_manage.png ②）；存的時候整組換掉 */
+    regroup: Long? = null,
+    /** 修改頁選了「整組重新編輯」：換成整組重新編輯的畫面（傳那一期的 id） */
+    onRegroup: (Long) -> Unit = {},
     onClose: () -> Unit,
 ) {
     val d = vm.data
@@ -177,6 +183,10 @@ fun EditScreen(
     val cute = LocalCute.current
     val context = LocalContext.current
     val orig = remember(editId) { editId?.let { id -> d.txns.firstOrNull { it.id == id } } }
+    // 分期整組重新編輯：照點進來那一期帶入當初的內容（分類、帳戶、備註、店家），總額、期數、已繳幾期、日期照整組推回來
+    val rgSrc = remember(regroup) { regroup?.let { id -> d.txns.firstOrNull { it.id == id } } }
+    val rgList = remember(regroup) { rgSrc?.instGroup?.let { d.instGroupTxns(it) } ?: emptyList() }
+    val rgFirst = rgList.firstOrNull()
     // 常用記帳的金額是台幣整數，不能選外幣帳戶
     val accs = d.visibleAccounts.filter { !tplMode || !it.isForeign }
     val tpl = remember(tplId) { tplId?.let { id -> d.templates.firstOrNull { it.id == id } } }
@@ -193,7 +203,7 @@ fun EditScreen(
 
     var type by rememberSaveable {
         mutableStateOf(
-            orig?.type ?: tpl?.type ?: if (pend?.kind == tw.moneybook.app.PendKind.REFUND) TxType.INCOME
+            orig?.type ?: rgSrc?.type ?: tpl?.type ?: if (pend?.kind == tw.moneybook.app.PendKind.REFUND) TxType.INCOME
             else if (presetTo != null || presetFrom != null) TxType.TRANSFER else presetType ?: TxType.EXPENSE
         )
     }
@@ -205,6 +215,7 @@ fun EditScreen(
             when {
                 orig != null && origPlan != null && origPlan.mode == FxMode.BUY -> orig.amount.toString()
                 orig != null && origPlan != null && origPlan.mode != FxMode.NONE -> fxExpr(orig.fxAmount, origDec)
+                rgSrc != null -> tw.moneybook.app.instTotalAmount(rgList).toString()
                 pend != null && pend.cur.isNotEmpty() ->
                     if (pendFxs) d.rateOf(pend.cur)?.let { tw.moneybook.app.fxToTwd(pend.amount, tw.moneybook.app.Currencies.of(pend.cur).decimals, it).toString() } ?: ""
                     else fxExpr(pend.amount, tw.moneybook.app.Currencies.of(pend.cur).decimals)
@@ -217,7 +228,7 @@ fun EditScreen(
     }
     var catId by rememberSaveable {
         mutableStateOf(
-            orig?.categoryId ?: po?.categoryId?.takeIf { d.catMap[it] != null } ?: tpl?.categoryId ?: when {
+            orig?.categoryId ?: rgSrc?.categoryId ?: po?.categoryId?.takeIf { d.catMap[it] != null } ?: tpl?.categoryId ?: when {
                 // 退款：「退款」分類（按「改一下」時已經建好）
                 pend?.kind == tw.moneybook.app.PendKind.REFUND ->
                     (d.categories.firstOrNull { it.kind == TxType.INCOME && it.name == tw.moneybook.app.REFUND_CAT } ?: d.categories.firstOrNull { it.kind == TxType.INCOME && it.noIncome })?.id
@@ -229,6 +240,7 @@ fun EditScreen(
     var accId by rememberSaveable {
         mutableStateOf(
             orig?.accountId
+                ?: rgSrc?.accountId
                 ?: po?.accountId?.takeIf { id -> accs.any { it.id == id } }
                 ?: tpl?.accountId
                 ?: pendCard
@@ -248,7 +260,7 @@ fun EditScreen(
     // 預購：修改照那筆的日期、買了是今天；新增預購預設一週後
     var day by rememberSaveable {
         mutableLongStateOf(
-            orig?.day ?: pend?.day ?: po?.let { if (poBuy) todayEp else it.day } ?: presetDay ?: (if (poMode == "new") todayEp + 7 else null) ?: todayEp
+            orig?.day ?: rgFirst?.day ?: pend?.day ?: po?.let { if (poBuy) todayEp else it.day } ?: presetDay ?: (if (poMode == "new") todayEp + 7 else null) ?: todayEp
         )
     }
     // 時間：新增預設現在；編輯舊記錄沒有時間就是「未設定」（-1）
@@ -256,6 +268,7 @@ fun EditScreen(
         mutableIntStateOf(
             when {
                 orig != null -> orig.time
+                rgSrc != null -> rgSrc.time
                 pend != null -> pend.minute
                 tplMode -> -1
                 else -> java.time.LocalTime.now().let { it.hour * 60 + it.minute }
@@ -264,23 +277,24 @@ fun EditScreen(
     }
     // 刷卡通知帶入：店家照你的叫法（沒有就銀行寫的），同一家店、金額一樣的照上次帶備註
     val pendShop = remember { pend?.let { d.pendShop(it, it.kind == tw.moneybook.app.PendKind.SPEND && !it.isInst) } }
-    var note by rememberSaveable { mutableStateOf(orig?.note ?: po?.note ?: tpl?.note ?: pendShop?.note ?: "") }
-    var shop by rememberSaveable { mutableStateOf(orig?.shop ?: po?.shop ?: tpl?.shop ?: pendShop?.shop ?: "") }
+    var note by rememberSaveable { mutableStateOf(orig?.note ?: rgSrc?.note ?: po?.note ?: tpl?.note ?: pendShop?.note ?: "") }
+    var shop by rememberSaveable { mutableStateOf(orig?.shop ?: rgSrc?.shop ?: po?.shop ?: tpl?.shop ?: pendShop?.shop ?: "") }
     // 銀行寫的：看得到、不能改，按「商店對錯了」拿掉（存檔前可以復原）
-    var bankShop by rememberSaveable { mutableStateOf(orig?.bankShop ?: pendShop?.bankShop ?: "") }
+    var bankShop by rememberSaveable { mutableStateOf(orig?.bankShop ?: rgSrc?.bankShop ?: pendShop?.bankShop ?: "") }
     // 這筆是哪則刷卡通知來的（待確認「改一下」、或刷卡通知記的那一筆）：右上角信用卡圖示點開看
     val notiSrc = pend?.mainSrc ?: orig?.noti
     // 打開時銀行寫的商店：按了「商店對錯了」存檔前都能「復原」成這個
-    val bank0 = orig?.bankShop ?: pendShop?.bankShop ?: ""
+    val bank0 = orig?.bankShop ?: rgSrc?.bankShop ?: pendShop?.bankShop ?: ""
     val bankRemoved = bankShop.isEmpty() && bank0.isNotEmpty()
     var shopFocused by remember { mutableStateOf(false) }
-    var tagsText by rememberSaveable { mutableStateOf((orig?.tags ?: po?.tags ?: tpl?.tags ?: pend?.let { listOf(CARD_NOTI_TAG) })?.joinToString("\n") ?: "") }
+    var tagsText by rememberSaveable { mutableStateOf((orig?.tags ?: rgSrc?.tags ?: po?.tags ?: tpl?.tags ?: pend?.let { listOf(CARD_NOTI_TAG) })?.joinToString("\n") ?: "") }
     // 刷卡通知寫「分 N 期」的：帶好期數
-    var inst by rememberSaveable { mutableIntStateOf(if (pend != null && pend.isInst) pend.inst else 1) }
+    var inst by rememberSaveable { mutableIntStateOf(if (rgSrc != null) rgSrc.instTotal else if (pend != null && pend.isInst) pend.inst else 1) }
     // 分期已經繳了幾期（使用者 12/8，草圖 ci-out/loan_inst.png ①）
-    var instPaid by rememberSaveable { mutableIntStateOf(0) }
-    var fee by rememberSaveable { mutableLongStateOf(orig?.fee ?: 0L) }
-    var discount by rememberSaveable { mutableLongStateOf(orig?.discount ?: 0L) }
+    var instPaid by rememberSaveable { mutableIntStateOf(rgFirst?.let { (it.instIndex - 1).coerceAtLeast(0) } ?: 0) }
+    // 整組重新編輯：手續費、優惠在第 1 期（已經繳過第 1 期就沒有）
+    var fee by rememberSaveable { mutableLongStateOf(orig?.fee ?: rgList.firstOrNull { it.instIndex == 1 }?.fee ?: 0L) }
+    var discount by rememberSaveable { mutableLongStateOf(orig?.discount ?: rgList.firstOrNull { it.instIndex == 1 }?.discount ?: 0L) }
     // 報銷：reimbFull = 一個人、全額（金額跟著實付走）；否則用 reimbJson 存多個對象
     val origItems = remember { orig?.items ?: emptyList() }
     var reimbOn by rememberSaveable { mutableStateOf(origItems.isNotEmpty()) }
@@ -401,7 +415,7 @@ fun EditScreen(
     }
     // 信用卡的入帳月份：記在（轉帳是「從」）設了結帳日的信用卡才有
     val cardAcc = accId?.let { d.accMap[it] }?.takeIf { !debtAll && it.type == tw.moneybook.app.AccountType.CARD && it.statementDay in 1..31 && !tplMode }
-    var billMonth by rememberSaveable { mutableIntStateOf(orig?.billMonth ?: 0) }
+    var billMonth by rememberSaveable { mutableIntStateOf(orig?.billMonth ?: rgFirst?.billMonth ?: 0) }
     val billAuto: java.time.YearMonth? = cardAcc?.let { tw.moneybook.app.autoBillMonth(it.statementDay, LocalDate.ofEpochDay(day)) }
     val billManual = tw.moneybook.app.billMonthFromCode(billMonth)
     val billEff: java.time.YearMonth? = billAuto?.let { billManual ?: it }
@@ -410,7 +424,7 @@ fun EditScreen(
     val cat = catId?.let { d.catMap[it] }
     val parent = cat?.let { d.topOf(it) }
     // 預算外：0＝跟著分類、1＝這筆預算外、2＝這筆算預算（見 Budget.kt）；和分類預設一樣時存 0
-    var budgetOut by rememberSaveable { mutableIntStateOf(orig?.budgetOut ?: 0) }
+    var budgetOut by rememberSaveable { mutableIntStateOf(orig?.budgetOut ?: rgSrc?.budgetOut ?: 0) }
     // 退款：記在「不算收入」分類的收入可以選退的是哪一筆支出（選填，見 Refund.kt）
     var refundOf by rememberSaveable { mutableLongStateOf(orig?.refundOf ?: pend?.let { d.pendRefundOf(it, pendCard)?.id } ?: 0L) }
     // 預估金額（預先授權記的，還沒請款）：只有支出
@@ -420,7 +434,7 @@ fun EditScreen(
     val catOut = d.categoryOutOfBudget(catId)
     // 預購（草圖 ci-out/preorder_plan.png ①）：支出、日期選以後才有「預購」；開著就存成預購（不動帳戶、從那個月的預算先扣）
     var pre by rememberSaveable { mutableStateOf(poMode == "new" || poMode == "edit") }
-    val preChip = type == TxType.EXPENSE && !tplMode && orig == null && pend == null && !poBuy && (day > todayEp || poMode == "edit" || poMode == "new")
+    val preChip = type == TxType.EXPENSE && !tplMode && orig == null && regroup == null && pend == null && !poBuy && (day > todayEp || poMode == "edit" || poMode == "new")
     val preEff = pre && preChip
     val outEff = when (budgetOut) { 1 -> true; 2 -> false; else -> catOut }
     // 外幣消費：一般（非外幣、非投資）帳戶的支出才有，分期不支援
@@ -566,6 +580,10 @@ fun EditScreen(
             saved = true
             vm.saveTemplate(tplId, tplName.trim(), draft(), tplIcon)
             vm.toast("常用記帳已儲存")
+        } else if (regroup != null) {
+            // 分期整組重新編輯：整組換成照這裡重新拆的（可以復原）
+            saved = true
+            vm.regroupInst(regroup, draft())
         } else {
             // 刷卡通知記的那一筆改成別張信用卡：先問以後這種通知要不要也記到這張
             val ask = if (relearn == null && orig != null) d.relearnAsk(orig, draft().accountId) else null
@@ -627,7 +645,9 @@ fun EditScreen(
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { tryClose() }) { Icon(Icons.Filled.Close, contentDescription = "關閉") }
             Spacer(Modifier.weight(1f))
-            PillSegment(
+            // 整組重新編輯：只能是分期的支出，不能換類型
+            if (regroup != null) Text("整組重新編輯", style = MaterialTheme.typography.titleMedium)
+            else PillSegment(
                 listOf("支出", "收入", "轉帳"),
                 when (type) { TxType.EXPENSE -> 0; TxType.INCOME -> 1; TxType.TRANSFER -> 2 },
                 { i -> setType(listOf(TxType.EXPENSE, TxType.INCOME, TxType.TRANSFER)[i]) },
@@ -664,6 +684,24 @@ fun EditScreen(
             }
         }
 
+        // 整組重新編輯：說明整組會換掉、金額是分期總額（草圖 ci-out/inst_manage.png ②）
+        if (rgFirst != null) {
+            val a = rgList.minOf { it.instIndex }
+            val b = rgList.maxOf { maxOf(it.instIndex, it.instTo) }
+            val per = tw.moneybook.app.instPerAmount(rgList)
+            Column(
+                Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(14.dp)).background(cute.soft)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text("整組 ${rgList.size} 筆（第 $a～$b 期）會照這裡重新拆，存了可以復原", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    if (a > 1 && per != null) "金額是分期總額（照每期 ${tw.moneybook.app.formatMoney(per)} 推回來的，跟帳單不一樣可以改）；日期是第 $a 期那天"
+                    else "金額是分期總額；日期是第 $a 期那天",
+                    style = MaterialTheme.typography.bodySmall, color = cute.sub,
+                )
+            }
+        }
         // 備註：放在上面，鍵盤開關時不會跟著移動
         val noteField: @Composable (Modifier) -> Unit = { m ->
             OutlinedTextField(
@@ -946,8 +984,9 @@ fun EditScreen(
             if (orig == null && type == TxType.EXPENSE && !tplMode && plan.mode != FxMode.SPEND && !debtOn) {
                 CuteChip(if (inst > 1 && instPaid > 0) "分 $inst 期・已繳 $instPaid" else if (inst > 1) "分 $inst 期" else "分期", inst > 1, { dialog = "inst" }, icon = "vec:repeat")
             }
-            if (orig == null && !tplMode && plan.mode == FxMode.NONE && !debtOn) CuteChip("存為常用", false, { dialog = "tpl" }, icon = "vec:star")
-            if (orig != null && orig.instTotal > 1) CuteChip("分期 ${orig.instIndex}/${orig.instTotal}", false, {})
+            if (orig == null && regroup == null && !tplMode && plan.mode == FxMode.NONE && !debtOn) CuteChip("存為常用", false, { dialog = "tpl" }, icon = "vec:star")
+            // 點了：整組重新編輯／剩下的期數（使用者 12/12，草圖 ci-out/inst_manage.png ①）
+            if (orig != null && orig.instTotal > 1) CuteChip(orig.instText() + " ›", false, { focus.clearFocus(); dialog = "instgroup" })
         }
         if (offsets.isNotEmpty()) {
             Text(
@@ -1460,6 +1499,7 @@ fun EditScreen(
             var text by remember { mutableStateOf(if (inst > 1) inst.toString() else "") }
             var paidText by remember { mutableStateOf(if (inst > 1 && instPaid > 0) instPaid.toString() else "") }
             var paidErr by remember { mutableStateOf(false) }
+            var nErr by remember { mutableStateOf(false) }
             AlertDialog(
                 onDismissRequest = { dialog = "" },
                 title = { Text("分期付款") },
@@ -1470,9 +1510,11 @@ fun EditScreen(
                             listOf(3, 6, 12, 24).forEach { n -> CuteChip("$n 期", text == n.toString(), { text = n.toString() }) }
                         }
                         OutlinedTextField(
-                            text, { text = it.filter { c -> c.isDigit() }.take(2) },
+                            text, { text = it.filter { c -> c.isDigit() }.take(2); nErr = false },
                             label = { Text("期數") },
                             singleLine = true,
+                            isError = nErr,
+                            supportingText = if (nErr) ({ Text("整組重新編輯要分 2 期以上；不想分期請刪掉整組再記一筆") }) else null,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -1513,11 +1555,16 @@ fun EditScreen(
                     TextButton(onClick = {
                         val n = (text.toIntOrNull() ?: 1).coerceIn(1, 60)
                         val paid = paidText.toIntOrNull() ?: 0
+                        if (regroup != null && n < 2) { nErr = true; return@TextButton }
                         if (n > 1 && paid >= n) { paidErr = true; return@TextButton }
                         inst = n; instPaid = if (n > 1) paid else 0; dialog = ""
                     }) { Text("好") }
                 },
-                dismissButton = { TextButton(onClick = { inst = 1; instPaid = 0; dialog = "" }) { Text("不分期") } },
+                // 整組重新編輯不能改成不分期（要不分期請刪掉整組再記一筆）
+                dismissButton = {
+                    if (regroup != null) TextButton(onClick = { dialog = "" }) { Text("取消") }
+                    else TextButton(onClick = { inst = 1; instPaid = 0; dialog = "" }) { Text("不分期") }
+                },
             )
         }
         "tpl" -> {
@@ -1587,6 +1634,11 @@ fun EditScreen(
                 confirmButton = { TextButton(onClick = { dialog = "" }) { Text("關閉") } },
             )
         }
+        // 分期整組處理（使用者 12/12，草圖 ci-out/inst_manage.png ①③④）
+        "instgroup" -> orig?.let { o ->
+            InstGroupDialog(vm, o, onReedit = { dialog = ""; onRegroup(o.id) }, onRemain = { dialog = "instremain" }, onDismiss = { dialog = "" })
+        }
+        "instremain" -> orig?.let { o -> InstRemainDialog(vm, o, onDismiss = { dialog = "" }, onDone = { onClose() }) }
         "delete" -> {
             if (tplMode && tplId != null) {
                 ConfirmDialog(
@@ -1599,17 +1651,8 @@ fun EditScreen(
             }
             val o = orig
             if (o != null && o.instGroup != null && o.instTotal > 1) {
-                AlertDialog(
-                    onDismissRequest = { dialog = "" },
-                    title = { Text("刪除分期記錄") },
-                    text = { Text("這筆是分期 ${o.instIndex}/${o.instTotal}，要只刪這一期，還是整組分期一起刪？") },
-                    confirmButton = {
-                        TextButton(onClick = { vm.deleteTxn(o.id, true); dialog = ""; onClose() }) { Text("全部刪除") }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { vm.deleteTxn(o.id, false); dialog = ""; onClose() }) { Text("只刪這期") }
-                    },
-                )
+                // 只刪這期／整組刪除，都可以復原（使用者 12/12，跟左滑一樣）
+                InstDeleteDialog(vm, o, onDismiss = { dialog = "" }, onDone = { onClose() })
             } else if (o != null) {
                 ConfirmDialog(
                     title = "刪除這筆記錄？",

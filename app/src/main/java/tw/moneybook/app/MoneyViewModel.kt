@@ -283,6 +283,8 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
      */
     var linkedEditAsk by mutableStateOf<Long?>(null)
     var linkedDeleteAsk by mutableStateOf<Long?>(null)
+    /** 刪分期的某一期要問：只刪這期／整組刪除（左滑、修改頁的垃圾桶都問；使用者 12/12，草圖 ci-out/inst_regroup.png ①） */
+    var instDeleteAsk by mutableStateOf<Long?>(null)
     var openTradeEdit by mutableStateOf<Long?>(null)
 
     /** 這筆轉帳連動的買賣；不是連動的轉帳回傳 null */
@@ -427,7 +429,24 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
                 }
             )
         } else {
-            val group = next
+            list.addAll(buildInst(dr, n, next, bookId))
+            next += list.size
+        }
+        commitWithOffsets(d.copy(txns = sortTxns(d.txns + list), nextId = next), list.first().id, if (n == 1) dr.offsetWho else emptyList())
+        savedTxnId = list.first().id
+        if (d.prefs.celebrate) celebrateTick++
+        if (n > 1) toast(
+            if (dr.instPaid > 0) "已建立 ${list.size} 期分期（已繳 ${n - list.size} 期），${instPaidText(dr.amount, n, n - list.size)}"
+            else "已建立 $n 期分期，${instSplitText(dr.amount, n)}"
+        )
+    }
+
+    /** 照 dr 拆成 n 期分期的記錄，id 從 startId 開始（也是分組 id）；記一筆和整組重新編輯共用 */
+    private fun buildInst(dr: TxnDraft, n: Int, startId: Long, bookId: Long): List<Txn> {
+        var next = startId
+        val list = ArrayList<Txn>()
+        run {
+            val group = startId
             // 已經繳了 paid 期：只記第 paid+1 期以後，第 paid+1 期落在選的日期（下一期要繳的那天）
             val paid = dr.instPaid.coerceIn(0, n - 1)
             val amounts = instAmounts(dr.amount, n, paid)
@@ -460,13 +479,68 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
                 )
             }
         }
-        commitWithOffsets(d.copy(txns = sortTxns(d.txns + list), nextId = next), list.first().id, if (n == 1) dr.offsetWho else emptyList())
-        savedTxnId = list.first().id
-        if (d.prefs.celebrate) celebrateTick++
-        if (n > 1) toast(
-            if (dr.instPaid > 0) "已建立 ${list.size} 期分期（已繳 ${n - list.size} 期），${instPaidText(dr.amount, n, n - list.size)}"
-            else "已建立 $n 期分期，${instSplitText(dr.amount, n)}"
+        return list
+    }
+
+    /** 分期的名字（提示用）：分類名稱，沒有分類用備註 */
+    private fun instName(d: AppData, t: Txn): String = t.categoryId?.let { d.catMap[it]?.name } ?: t.note.trim().ifEmpty { "分期" }
+
+    /** 把 old 這幾筆換成 added（整組刪除、整組重新編輯、剩下的期數），提示可以復原 */
+    private fun replaceTxns(old: List<Txn>, added: List<Txn>, text: String, nextId: Long? = null) {
+        val d = data
+        val oldIds = old.map { it.id }.toSet()
+        val addIds = added.map { it.id }.toSet()
+        commit(d.copy(txns = sortTxns(d.txns.filter { it.id !in oldIds } + added), nextId = nextId ?: d.nextId))
+        _messages.tryEmit(UiMsg(text, "復原") {
+            val now = data
+            val have = now.txns.map { it.id }.toSet()
+            commit(now.copy(txns = sortTxns(now.txns.filter { it.id !in addIds } + old.filter { it.id !in have })))
+        })
+    }
+
+    /** 整組分期一起刪（可以復原；使用者 12/12） */
+    fun deleteInstGroup(id: Long) {
+        val d = data
+        val t = d.txns.firstOrNull { it.id == id } ?: return
+        val g = t.instGroup ?: return deleteWithUndo(id, askInst = false)
+        val old = d.instGroupTxns(g)
+        replaceTxns(old, emptyList(), "已刪除整組分期「${instName(d, t)}」（${old.size} 筆）")
+    }
+
+    /** 整組重新編輯：srcId 那組分期換成照 dr 重新拆的（使用者 12/12，草圖 ci-out/inst_manage.png ②） */
+    fun regroupInst(srcId: Long, dr: TxnDraft) {
+        val d = data
+        val g = d.txns.firstOrNull { it.id == srcId }?.instGroup ?: return
+        val old = d.instGroupTxns(g)
+        if (old.isEmpty()) return
+        val n = dr.installments.coerceIn(2, 60)
+        val list = buildInst(dr, n, d.nextId, old.first().bookId)
+        val paid = dr.instPaid.coerceIn(0, n - 1)
+        replaceTxns(
+            old, list,
+            "已重新記好分期：$n 期" + (if (paid > 0) "已繳 $paid 期" else "") + "，共 ${list.size} 筆",
+            d.nextId + list.size,
         )
+        savedTxnId = list.first().id
+    }
+
+    /**
+     * 剩下的期數（使用者 12/12，草圖 ci-out/inst_manage.png ③④）：第 from 期（含）以後刪掉；
+     * payoff＝一次付清，改記一筆 amount 在 day（「分期 9～12/12」，還在同一組）
+     */
+    fun instRemain(srcId: Long, from: Int, payoff: Boolean, amount: Long, day: Long) {
+        val d = data
+        val g = d.txns.firstOrNull { it.id == srcId }?.instGroup ?: return
+        val gone = instFrom(d.instGroupTxns(g), from)
+        if (gone.isEmpty()) return
+        val base = gone.first()
+        val last = base.instTotal
+        if (payoff) {
+            val t = instSettleTxn(base, d.nextId, from, amount, day)
+            replaceTxns(gone, listOf(t), "已提前結清：第 $from～$last 期改成一筆 ${formatMoney(amount)}", d.nextId + 1)
+        } else {
+            replaceTxns(gone, emptyList(), "已刪掉第 $from～$last 期（${gone.size} 筆）")
+        }
     }
 
     /** 存檔：再把這一筆裡 who 的報銷和欠款互相抵銷（見 withSameTxnOffset）；提示寫實際抵了多少，「復原」只拿掉這幾次抵銷、這筆還在 */
@@ -502,7 +576,7 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** 刪除一筆，並提供「復原」 */
-    fun deleteWithUndo(id: Long) {
+    fun deleteWithUndo(id: Long, askInst: Boolean = true) {
         // 連動的轉帳要和買賣一起刪：先問
         if (linkedTradeOf(id) != null) {
             linkedDeleteAsk = id
@@ -510,6 +584,11 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
         }
         val d = data
         val t = d.txns.firstOrNull { it.id == id } ?: return
+        // 分期（這組還有別期）：先問只刪這期還是整組（使用者 12/12）
+        if (askInst && t.instGroup != null && t.instTotal > 1 && d.txns.count { it.instGroup == t.instGroup } > 1) {
+            instDeleteAsk = id
+            return
+        }
         // 退這筆的退款：刪掉時連結會拿掉，復原時接回去
         val refunds = d.txns.filter { it.refundOf == id }.map { it.id }.toSet()
         commit(d.copy(txns = d.txns.filter { it.id != id }))

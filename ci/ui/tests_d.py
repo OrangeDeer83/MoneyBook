@@ -8464,6 +8464,139 @@ def t_loan_sched_date():
     d.check("最後一期是 36", "36" in texts2, texts2[-20:])
 
 
+def make_inst_14808():
+    """記一筆午餐 $14,808 分 12 期已繳 5 期（今天是第 6 期，第 7～12 期在之後每個月）"""
+    d.fresh(f.base_seed())
+    f.open_add()
+    d.tap_text("午餐", exact=True)
+    f.keypad("14808")
+    f.chip_scroll("分期", "標籤")
+    d.wait_text("分期付款", timeout=8)
+    d.tap_text("12 期", exact=True)
+    d.time.sleep(0.5)
+    d.tap(max([n for n in d.nodes() if n.cls.endswith("EditText")], key=lambda n: n.cy))
+    d.time.sleep(0.5)
+    d.type_text("5")
+    d.tap_text("好", exact=True)
+    d.time.sleep(0.6)
+    c = [n for n in d.nodes() if n.text == "完成"]
+    d.tap(max(c, key=lambda n: n.cy))
+    d.wait(lambda n: n.text in ("明細", "帳戶", "統計", "我的") and n.cy > 2000, 15, "回到主畫面")
+    d.time.sleep(4)
+
+
+def open_inst_group(label="分期 6/12"):
+    """點今天那一期進修改頁，再點「分期 6/12 ›」打開整組處理"""
+    d.tap_text(label, exact=True)
+    d.wait_text(label + " ›", timeout=10)
+    d.tap_text(label + " ›", exact=True)
+    d.wait(lambda n: n.desc == "整組重新編輯", 8, "整組重新編輯")
+
+
+@case(D, "分期左滑刪除也問：只刪這期／整組刪除／取消，整組刪除可以復原", visual=True)
+def t_inst_swipe_delete():
+    # 使用者 12/12：左滑刪除也要問整組還是單筆（草圖 ci-out/inst_regroup.png ①②）
+    def swipe():
+        row = d.wait(lambda n: n.text == "分期 6/12", 10, "分期那一列")
+        f.swipe_row_left(row)
+        d.time.sleep(1.2)
+        if not d.has(d.nodes(), "刪除分期記錄", True):
+            d.tap_text("刪除", exact=True)
+        d.wait_text("刪除分期記錄", timeout=10)
+
+    make_inst_14808()
+    swipe()
+    ns = d.shot("左滑刪分期")
+    d.check("問只刪這期還是整組：寫「整組記了第 6～12 期，共 7 筆」",
+            any("這筆是分期 6/12（整組記了第 6～12 期，共 7 筆）" in n.text for n in ns) and d.has(ns, "只刪這期", True) and d.has(ns, "整組刪除", True) and d.has(ns, "取消", True),
+            [n.text for n in ns if n.text][:20])
+    d.tap_text("取消", exact=True)
+    d.time.sleep(1)
+    d.check("按取消：分期還在", d.has(d.nodes(), "分期 6/12", True))
+    swipe()
+    d.tap_text("整組刪除", exact=True)
+    d.tap(d.wait(lambda n: n.text == "復原", 8, "復原提示"))
+    d.time.sleep(1.5)
+    ns = d.shot("整組刪除後復原")
+    d.check("整組刪除可以復原：分期 6/12 回來了", d.has(ns, "分期 6/12", True))
+    swipe()
+    d.tap_text("只刪這期", exact=True)
+    wait_toast("已刪除「午餐」", "只刪這期：提示「已刪除「午餐」」")
+    d.time.sleep(4)
+    d.check("只刪這期：今天那筆不見了", not d.has(d.nodes(), "分期 6/12", True))
+
+
+@case(D, "分期整組重新編輯：點「分期 6/12 ›」→ 整組重新編輯，帶入總額 $14,808、分 12 期・已繳 5，改成 24 期，整組換成第 6～24 期每期 $617", visual=True)
+def t_inst_regroup():
+    # 使用者 12/12：分期記錯了要能整組改（草圖 ci-out/inst_manage.png ①②）
+    make_inst_14808()
+    open_inst_group()
+    ns = d.shot("整組處理")
+    d.check("點「分期 6/12 ›」：有「整組重新編輯」「剩下的期數」",
+            any(n.desc == "整組重新編輯" for n in ns) and any(n.desc == "剩下的期數" for n in ns) and d.has(ns, "平常在修改頁改東西，還是只改這一期", True),
+            [n.text for n in ns if n.text][:20])
+    d.tap(d.wait(lambda n: n.desc == "整組重新編輯", 8, "整組重新編輯"))
+    d.wait_text("整組重新編輯", timeout=10)
+    d.time.sleep(1)
+    ns = d.shot("整組重新編輯")
+    d.check("帶入總額 14,808、分 12 期・已繳 5，寫整組 7 筆會重新拆",
+            d.has(ns, "14,808", False) and d.has(ns, "分 12 期・已繳 5") and d.has(ns, "整組 7 筆（第 6～12 期）會照這裡重新拆，存了可以復原", True),
+            [n.text for n in ns if n.text][:30])
+    f.chip_scroll("分 12 期・已繳 5", "標籤")
+    d.wait_text("分期付款", timeout=8)
+    ns = d.nodes()
+    d.check("整組重新編輯的分期視窗沒有「不分期」", not d.has(ns, "不分期", True) and d.has(ns, "取消", True))
+    d.tap_text("24 期", exact=True)
+    d.time.sleep(0.6)
+    ns = d.shot("改成 24 期")
+    d.check("改成 24 期：只記第 6～24 期，共 19 筆、每期 $617",
+            d.has(ns, "只記第 6～24 期，共 19 筆", True) and d.has(ns, "每期 $617，還要繳 $11,723", True), [n.text for n in ns if "期" in n.text])
+    d.tap_text("好", exact=True)
+    d.time.sleep(0.6)
+    c = [n for n in d.nodes() if n.text == "完成"]
+    d.tap(max(c, key=lambda n: n.cy))
+    wait_toast("已重新記好分期：24 期已繳 5 期，共 19 筆", "提示「已重新記好分期：24 期已繳 5 期，共 19 筆」")
+    d.wait(lambda n: n.text in ("明細", "帳戶", "統計", "我的") and n.cy > 2000, 15, "回到主畫面")
+    d.time.sleep(4)
+    ns = d.shot("重新拆好了")
+    d.check("今天那筆變成 -$617、寫「分期 6/24」", d.has(ns, "-$617", True) and d.has(ns, "分期 6/24", True) and not d.has(ns, "分期 6/12", True),
+            [n.text for n in ns if n.text.startswith("-$") or "分期" in n.text])
+
+
+@case(D, "分期剩下的期數：不用付了刪掉第 7～12 期可以復原；提前結清改記一筆 $7,404「分期 7～12/12」", visual=True)
+def t_inst_remain():
+    # 使用者 12/12：提前結清、退貨／取消（草圖 ci-out/inst_manage.png ③④）；今天是第 6 期，還沒到的第一期是第 7 期
+    make_inst_14808()
+    open_inst_group()
+    d.tap(d.wait(lambda n: n.desc == "剩下的期數", 8, "剩下的期數"))
+    d.wait_text("一次付清（提前結清）", timeout=8)
+    ns = d.shot("剩下的期數")
+    d.check("預設從第 7 期起，共 6 筆 $7,404；預設一次付清、金額 7,404",
+            any(n.text.startswith("第 7 期（") and n.text.endswith("起，共 6 筆 $7,404") for n in ns) and d.has(ns, "7,404", False),
+            [n.text for n in ns if n.text][:24])
+    d.tap_text("不用付了（退貨、取消）", exact=True)
+    d.time.sleep(0.5)
+    ns = d.nodes()
+    d.check("不用付了：寫第 7～12 期直接刪掉、第 6 期保留", any("第 7～12 期直接刪掉，第 6 期保留" in n.text for n in ns), [n.text for n in ns if "期" in n.text])
+    d.tap_text("刪掉", exact=True)
+    d.tap(d.wait(lambda n: n.text == "復原", 8, "復原提示"))
+    d.time.sleep(2)
+    d.wait(lambda n: n.text == "分期 6/12", 10, "分期那一列")
+    open_inst_group()
+    d.tap(d.wait(lambda n: n.desc == "剩下的期數", 8, "剩下的期數"))
+    d.wait_text("一次付清（提前結清）", timeout=8)
+    ns = d.nodes()
+    d.check("復原後第 7～12 期都回來了：還是共 6 筆 $7,404", any(n.text.endswith("起，共 6 筆 $7,404") for n in ns), [n.text for n in ns if "筆" in n.text])
+    d.tap_text("結清", exact=True)
+    wait_toast("已提前結清：第 7～12 期改成一筆 $7,404", "提示「已提前結清：第 7～12 期改成一筆 $7,404」")
+    d.wait(lambda n: n.text in ("明細", "帳戶", "統計", "我的") and n.cy > 2000, 15, "回到主畫面")
+    d.time.sleep(4)
+    ns = d.shot("提前結清")
+    d.check("今天多一筆 -$7,404「分期 7～12/12」，第 6 期還在",
+            d.has(ns, "-$7,404", True) and d.has(ns, "分期 7～12/12", True) and d.has(ns, "分期 6/12", True),
+            [n.text for n in ns if n.text.startswith("-$") or "分期" in n.text])
+
+
 @case(D, "上網抓價與匯率的同意視窗：三個入口都寫出會自動連網的時機（每天打開 App、打開投資帳戶、快速加入持股、記外幣消費）、只送代號、Yahoo 看得到 IP", visual=True)
 def t_net_consent_text():
     d.fresh(invest_seed().json())

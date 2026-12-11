@@ -57,6 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import tw.moneybook.app.shopNote
+import tw.moneybook.app.instText
 import tw.moneybook.app.isOutOfBudget
 import tw.moneybook.app.refundLabel
 import tw.moneybook.app.budgetSpent
@@ -336,7 +337,7 @@ fun TxnRow(d: AppData, t: Txn, signedFor: Long? = null, balance: Long? = null, h
         color = cat?.color ?: 8
         if (showAcc) chips.add(acc!!.name)
     }
-    if (t.instTotal > 1) chips.add("分期 ${t.instIndex}/${t.instTotal}")
+    if (t.instTotal > 1) chips.add(t.instText())
     // 信用卡手動指定了入帳月份（和消費日期自動算的不同）才標出來
     if (acc != null && acc.type == tw.moneybook.app.AccountType.CARD && acc.statementDay in 1..31) {
         val eff = t.billMonthFor(acc)

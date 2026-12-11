@@ -75,13 +75,15 @@ sealed interface Route {
         val preorder: String? = null,
         /** 一開始的類型（自組小工具的「＋ 記收入／記轉帳」） */
         val presetType: tw.moneybook.app.TxType? = null,
+        /** 分期整組重新編輯：點進來的那一期 id（使用者 12/12，草圖 ci-out/inst_manage.png ②） */
+        val regroup: Long? = null,
     ) : Route
     data class Page(val name: String) : Route
 }
 
 /** 一頁存成一段文字（頁面堆疊存檔用，也當成記住那一頁狀態的 key） */
 private fun encodeRoute(r: Route): String = when (r) {
-    is Route.Edit -> "E|${r.id ?: ""}|${r.presetTo ?: ""}|${r.presetAmount ?: ""}|${r.tplMode}|${r.tplId ?: ""}|${r.presetDay ?: ""}|${r.presetFrom ?: ""}|${r.presetAcc ?: ""}|${r.pendId ?: ""}|${r.preorder ?: ""}|${r.presetType ?: ""}"
+    is Route.Edit -> "E|${r.id ?: ""}|${r.presetTo ?: ""}|${r.presetAmount ?: ""}|${r.tplMode}|${r.tplId ?: ""}|${r.presetDay ?: ""}|${r.presetFrom ?: ""}|${r.presetAcc ?: ""}|${r.pendId ?: ""}|${r.preorder ?: ""}|${r.presetType ?: ""}|${r.regroup ?: ""}"
     is Route.Page -> "P|${r.name}"
 }
 
@@ -90,7 +92,7 @@ private val RouteStackSaver = Saver<List<Route>, ArrayList<String>>(
     save = { list -> ArrayList(list.map { encodeRoute(it) }) },
     restore = { saved ->
         saved.mapNotNull { s ->
-            val p = s.split("|", limit = 12)
+            val p = s.split("|", limit = 13)
             when (p.firstOrNull()) {
                 "E" -> if (p.size >= 6) Route.Edit(
                     id = p[1].toLongOrNull(),
@@ -104,6 +106,7 @@ private val RouteStackSaver = Saver<List<Route>, ArrayList<String>>(
                     pendId = p.getOrNull(9)?.toLongOrNull(),
                     preorder = p.getOrNull(10)?.takeIf { it.isNotEmpty() },
                     presetType = p.getOrNull(11)?.let { t -> runCatching { tw.moneybook.app.TxType.valueOf(t) }.getOrNull() },
+                    regroup = p.getOrNull(12)?.toLongOrNull(),
                 ) else null
                 "P" -> if (p.size >= 2) Route.Page(s.substring(2)) else null
                 else -> null
@@ -278,6 +281,9 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
                 vm, top.id, top.presetTo, top.presetAmount, top.tplMode, top.tplId, presetDay = top.presetDay, presetFrom = top.presetFrom, presetAcc = top.presetAcc, pendId = top.pendId,
                 preorder = top.preorder,
                 presetType = top.presetType,
+                regroup = top.regroup,
+                // 分期整組重新編輯：關掉修改頁，換成整組重新編輯
+                onRegroup = { id -> stack = stack.dropLast(1) + Route.Edit(null, regroup = id) },
                 onMakeSub = { push(Route.Page("sub:from:$it")) },
                 onGoRecords = { who ->
                     // 關掉記一筆，打開這個人的紀錄分頁；本來就是從報銷頁過來的就不再疊一層
@@ -406,6 +412,12 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
                     dismissButton = { TextButton(onClick = { vm.linkedDeleteAsk = null }) { Text("取消") } },
                 )
             }
+        }
+        // 左滑刪分期：只刪這期／整組刪除（使用者 12/12）
+        vm.instDeleteAsk?.let { tid ->
+            val t = vm.data.txns.firstOrNull { it.id == tid }
+            if (t == null) vm.instDeleteAsk = null
+            else InstDeleteDialog(vm, t, onDismiss = { vm.instDeleteAsk = null })
         }
         ConfettiOverlay(vm)
         SnackbarHost(

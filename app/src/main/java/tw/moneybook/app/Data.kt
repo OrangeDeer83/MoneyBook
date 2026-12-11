@@ -143,6 +143,8 @@ data class Txn(
     val instGroup: Long? = null,
     val instIndex: Int = 0,
     val instTotal: Int = 0,
+    /** 提前結清的那一筆（使用者 12/12，草圖 ci-out/inst_manage.png ③）：一筆代表第 instIndex～instTo 期；0＝一般的一期 */
+    val instTo: Int = 0,
     val fee: Long = 0L,
     val discount: Long = 0L,
     /** 0 一般, 1 待報銷, 2 已報銷 */

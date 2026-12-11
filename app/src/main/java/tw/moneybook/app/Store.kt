@@ -77,6 +77,7 @@ object Codec {
                         .put("day", t.day).put("note", t.note).put("tags", JSONArray(t.tags))
                         .put("instGroup", nullable(t.instGroup)).put("instIndex", t.instIndex)
                         .put("instTotal", t.instTotal)
+                        .apply { if (t.instTo > 0) put("instTo", t.instTo) }
                         .put("fee", t.fee).put("discount", t.discount).put("reimb", t.reimb)
                         .put("reimbAccountId", nullable(t.reimbAccountId)).put("reimbDay", nullable(t.reimbDay))
                         .put("reimbAmount", t.reimbAmount)
@@ -237,6 +238,7 @@ object Codec {
                 instGroup = o.optLongOrNull("instGroup"),
                 instIndex = o.optInt("instIndex", 0),
                 instTotal = o.optInt("instTotal", 0),
+                instTo = o.optInt("instTo", 0),
                 fee = o.optLong("fee", 0L),
                 discount = o.optLong("discount", 0L),
                 reimb = o.optInt("reimb", 0),
