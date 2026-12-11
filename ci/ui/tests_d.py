@@ -8488,8 +8488,9 @@ def make_inst_14808():
 def open_inst_group(label="分期 6/12"):
     """點今天那一期進修改頁，再點「分期 6/12 ›」打開整組處理"""
     d.tap_text(label, exact=True)
-    d.wait_text(label + " ›", timeout=10)
-    d.tap_text(label + " ›", exact=True)
+    d.wait_text("完成", timeout=10)
+    d.time.sleep(1)
+    f.chip_scroll(label + " ›", "標籤")   # 按鈕那一排可以橫向捲動，「分期 6/12 ›」在後面
     d.wait(lambda n: n.desc == "整組重新編輯", 8, "整組重新編輯")
 
 
