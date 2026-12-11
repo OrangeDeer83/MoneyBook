@@ -33,6 +33,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.text.font.FontWeight
+import tw.moneybook.app.InstWarn
 import tw.moneybook.app.MoneyViewModel
 import tw.moneybook.app.Txn
 import tw.moneybook.app.formatMoney
@@ -54,6 +57,35 @@ private fun rangeText(list: List<Txn>): String {
 }
 
 private fun md(day: Long): String = LocalDate.ofEpochDay(day).let { "${it.monthValue}/${it.dayOfMonth}" }
+
+/**
+ * 整組重新編輯按儲存時：有期數跟別期不一樣就逐期列出來（使用者 12/12，草圖 ci-out/inst_regroup_warn.png）。
+ * 只提醒、不擋：取消＝回到畫面什麼都不動，仍要儲存＝照樣整組重新拆（可以復原）
+ */
+@Composable
+fun InstRegroupWarnDialog(warns: List<InstWarn>, onDismiss: () -> Unit, onSave: () -> Unit) {
+    val red = LocalCute.current.expense
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("這組有幾期跟別期不一樣") },
+        text = {
+            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("存了會整組照這裡重新拆，下面這些會變回跟其他期一樣：", style = MaterialTheme.typography.bodyMedium)
+                for (w in warns) {
+                    val c = if (w.red) red else MaterialTheme.colorScheme.onSurface
+                    Row(verticalAlignment = Alignment.Top) {
+                        Box(Modifier.padding(top = 7.dp, end = 8.dp).clip(RoundedCornerShape(50)).background(c).padding(3.dp))
+                        Text(w.head + "  ", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = c)
+                        Text(w.text, style = MaterialTheme.typography.bodyMedium, color = if (w.red) red else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Text("存了還是可以按「復原」。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        confirmButton = { TextButton(onClick = onSave) { Text("仍要儲存") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    )
+}
 
 /**
  * 刪分期的某一期：只刪這期／整組刪除（都可以復原）。左滑刪除（MoneyApp）、修改頁的垃圾桶都用這個。

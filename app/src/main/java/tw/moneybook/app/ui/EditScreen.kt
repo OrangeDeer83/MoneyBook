@@ -100,6 +100,7 @@ import tw.moneybook.app.preorderName
 import tw.moneybook.app.AppData
 import tw.moneybook.app.instText
 import tw.moneybook.app.instGroupTxns
+import tw.moneybook.app.instRegroupWarns
 import tw.moneybook.app.Calc
 import tw.moneybook.app.FxMode
 import tw.moneybook.app.cur
@@ -340,6 +341,8 @@ fun EditScreen(
     var offsetWho by rememberSaveable { mutableStateOf("") }
     var noteFocused by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf("") }
+    // 整組重新編輯按儲存時要提醒的（見 InstRegroupWarnDialog）
+    var rgWarns by remember { mutableStateOf(emptyList<tw.moneybook.app.InstWarn>()) }
     var saved by remember { mutableStateOf(false) }
     // 事後改卡：要問「以後也記到這張嗎」的那則通知
     var relearnSrc by remember { mutableStateOf<NotiSrc?>(null) }
@@ -551,7 +554,7 @@ fun EditScreen(
     }
 
     /** 儲存；成功回傳 true。relearn：事後改卡問過了（true＝以後都記到這張、false＝只改這一筆），null＝還沒問 */
-    fun doSave(relearn: Boolean? = null): Boolean {
+    fun doSave(relearn: Boolean? = null, rgOk: Boolean = false): Boolean {
         // 快速連點時，換頁動畫還沒結束、畫面還能點，不能重複儲存
         if (saved) return true
         if (needAll != null) {
@@ -581,7 +584,16 @@ fun EditScreen(
             vm.saveTemplate(tplId, tplName.trim(), draft(), tplIcon)
             vm.toast("常用記帳已儲存")
         } else if (regroup != null) {
-            // 分期整組重新編輯：整組換成照這裡重新拆的（可以復原）
+            // 分期整組重新編輯：有期數另外改過，先跳通知逐期列出來（只提醒、不擋；使用者 12/12）
+            if (!rgOk) {
+                val w = d.instRegroupWarns(rgList, draft())
+                if (w.isNotEmpty()) {
+                    rgWarns = w
+                    dialog = "rgwarn"
+                    return false
+                }
+            }
+            // 整組換成照這裡重新拆的（可以復原）
             saved = true
             vm.regroupInst(regroup, draft())
         } else {
@@ -1284,6 +1296,7 @@ fun EditScreen(
                 },
             )
         }
+        "rgwarn" -> InstRegroupWarnDialog(rgWarns, { dialog = "" }) { dialog = ""; doSave(rgOk = true) }
         "unsaved" -> AlertDialog(
             onDismissRequest = { dialog = "" },
             title = { Text("要儲存修改嗎？") },

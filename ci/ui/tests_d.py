@@ -8599,6 +8599,45 @@ def t_inst_remain():
             [n.text for n in ns if n.text.startswith("-$") or "分期" in n.text])
 
 
+@case(D, "分期整組重新編輯：第 6 期另外改成 $900，按儲存跳「這組有幾期跟別期不一樣」逐期列出，取消回畫面、仍要儲存照樣重新拆", visual=True)
+def t_inst_regroup_warn():
+    # 使用者 12/12：某一期另外改過，整組重新編輯存的時候要跳通知逐期列出來、不擋（草圖 ci-out/inst_regroup_warn.png）
+    make_inst_14808()
+    d.tap_text("分期 6/12", exact=True)
+    d.wait_text("完成", timeout=10)
+    d.time.sleep(1)
+    d.tap_text("C", exact=True, lowest=True)
+    f.keypad("900")
+    f.save_edit()
+    d.wait(lambda n: n.text in ("明細", "帳戶", "統計", "我的") and n.cy > 2000, 15, "回到主畫面")
+    d.time.sleep(4)
+    d.check("第 6 期改成 -$900", d.has(d.nodes(), "-$900", True))
+    open_inst_group()
+    d.tap(d.wait(lambda n: n.desc == "整組重新編輯", 8, "整組重新編輯"))
+    d.wait_text("整組重新編輯", timeout=10)
+    d.time.sleep(1)
+    f.save_edit()
+    d.wait_text("這組有幾期跟別期不一樣", timeout=8)
+    ns = d.shot("跳通知")
+    d.check("逐期列出：第 6 期 金額 $900（其他期 $1,234）",
+            d.has(ns, "第 6 期", False) and d.has(ns, "金額 $900（其他期 $1,234）", False) and d.has(ns, "仍要儲存", True) and d.has(ns, "取消", True),
+            [n.text for n in ns if n.text][:20])
+    d.tap_text("取消", exact=True)
+    d.time.sleep(1)
+    ns = d.nodes()
+    d.check("按取消：通知關掉，還在整組重新編輯畫面", not d.has(ns, "這組有幾期跟別期不一樣", True) and d.has(ns, "整組重新編輯", True))
+    f.save_edit()
+    d.wait_text("仍要儲存", timeout=8)
+    d.tap_text("仍要儲存", exact=True)
+    # 總額 900 + 1,234 × 6 + 已繳 5 期 × 1,234 = 14,474，每期 1,206
+    wait_toast("已重新記好分期：12 期已繳 5 期，共 7 筆", "提示「已重新記好分期：12 期已繳 5 期，共 7 筆」")
+    d.wait(lambda n: n.text in ("明細", "帳戶", "統計", "我的") and n.cy > 2000, 15, "回到主畫面")
+    d.time.sleep(4)
+    ns = d.shot("重新拆好了")
+    d.check("仍要儲存：今天那筆變成 -$1,206、分期 6/12", d.has(ns, "-$1,206", True) and d.has(ns, "分期 6/12", True),
+            [n.text for n in ns if n.text.startswith("-$") or "分期" in n.text])
+
+
 @case(D, "上網抓價與匯率的同意視窗：三個入口都寫出會自動連網的時機（每天打開 App、打開投資帳戶、快速加入持股、記外幣消費）、只送代號、Yahoo 看得到 IP", visual=True)
 def t_net_consent_text():
     d.fresh(invest_seed().json())
