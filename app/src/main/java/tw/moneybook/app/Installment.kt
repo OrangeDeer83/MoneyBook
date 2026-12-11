@@ -13,8 +13,19 @@ fun Txn.instText(): String = if (instTo > instIndex) "分期 $instIndex～$instT
 fun AppData.instGroupTxns(group: Long): List<Txn> =
     txns.filter { it.instGroup == group }.sortedWith(compareBy<Txn>({ it.instIndex }, { it.day }, { it.id }))
 
-/** 推回來的每期金額：第 2 期以後的一般一期（第 1 期有零頭）；沒有回傳 null */
-fun instPerAmount(list: List<Txn>): Long? = list.firstOrNull { it.instIndex > 1 && it.instTo <= it.instIndex }?.amount
+/**
+ * 推回來的每期金額：第 2 期以後的一般一期（第 1 期有零頭）裡出現最多次的金額（一樣多次用前面那期）；沒有回傳 null。
+ * 不能直接拿第一筆：那期另外改過金額時，推回已繳的期數會整個算錯（使用者 12/12）
+ */
+fun instPerAmount(list: List<Txn>): Long? = modeOf(list.filter { it.instIndex > 1 && it.instTo <= it.instIndex }.map { it.amount })
+
+/** 出現最多次的值；一樣多次用前面那個；空的回傳 null */
+internal fun <T> modeOf(values: List<T>): T? {
+    if (values.isEmpty()) return null
+    val count = values.groupingBy { it }.eachCount()
+    val max = count.values.max()
+    return values.first { count[it] == max }
+}
 
 /**
  * 整組重新編輯時的分期總額：記了第 1 期就是全部加起來；已經繳過的期數沒有記錄，照每期金額補回去
