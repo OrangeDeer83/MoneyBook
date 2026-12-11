@@ -88,6 +88,39 @@ class LoanTest {
         return d.copy(subs = listOf(s)) to s
     }
 
+    /** 使用者 12/12：利息照實際天數算。信貸 17 號扣、還欠 1,138,000、2.46%，第 8 期（11/17～12/17 共 30 天）銀行是本金 8,990＋利息 2,301 */
+    @Test
+    fun interestByActualDays() {
+        assertEquals(2301L, loanInterest(1_138_000L, 2460, 30))
+        assertEquals(2333L, loanInterest(1_138_000L, 2460)) // 每個月一樣（÷ 12）：使用者手機上看到的 8,958＋2,333
+        assertEquals(0L, loanInterest(1_138_000L, 0, 30))
+        val (d0, s0) = data(owe = 1_138_000L, rate = 2460)
+        val dec17 = day(2026, 12, 17)
+        val s = s0.copy(amount = 11_291L, days = listOf(17), start = dec17, endCount = 113, loanPaid = 7, doneUntil = dec17 - 1, loanDays = true)
+        val d = d0.copy(subs = listOf(s))
+        assertEquals(LoanSplit(8990L, 2301L, 8, 120, 1_138_000L, 30), d.loanSplit(s, dec17))
+        assertEquals(LoanSplit(8958L, 2333L, 8, 120, 1_138_000L), d.loanSplit(s.copy(loanDays = false), dec17))
+        // 每期天數：第一期往前推一個月；12/17～1/17 是 31 天、2/17～3/17 是 28 天
+        assertEquals(30, s.loanDaysOf(dec17))
+        assertEquals(31, s.loanDaysOf(day(2027, 1, 17)))
+        assertEquals(28, s.loanDaysOf(day(2027, 3, 17)))
+        val rows = d.loanSchedule(s)
+        assertEquals(113, rows.size)
+        assertEquals(listOf(30, 31, 31, 28), rows.take(4).map { it.split.days })
+        // 本息平均攤還：每期合計一樣，利息隨天數上下，本金跟著上下；第 9 期照第 8 期還完的欠款算
+        assertEquals(LoanSplit(8932L, 2359L, 9, 120, 1_129_010L, 31), rows[1].split)
+        assertTrue(rows.dropLast(1).all { it.split.pay == 11_291L })
+        assertEquals(0L, rows.last().split.owe - rows.last().split.principal) // 最後一期還完
+        // 每月月底扣：3/31 往前推是 2/28（31 天）、4/30 是 30 天
+        val me = s.copy(days = listOf(Sub.MONTH_END), start = day(2027, 3, 31))
+        assertEquals(31, me.loanDaysOf(day(2027, 3, 31)))
+        assertEquals(30, me.loanDaysOf(day(2027, 4, 30)))
+        // 存得回來；舊的貸款設定沒有這個欄位＝每個月一樣
+        assertEquals(listOf(s), Codec.decode(Codec.encode(d)).subs)
+        val old = SubCodec.toJson(listOf(s)).apply { getJSONObject(0).remove("loanDays") }
+        assertTrue(!SubCodec.fromJson(old, s.bookId).single().loanDays)
+    }
+
     /** 使用者 12/9：選還款方式、App 算每期金額、每期明細 */
     @Test
     fun methodsAndSchedule() {

@@ -8060,10 +8060,14 @@ def t_loan_plan():
     d.fill(d.wait(lambda n: n.desc == "年利率", 8, "年利率"), "3.6")
     d.back()
     d.time.sleep(0.8)
+    scroll_to("每個月一樣")   # 12/12 起新設定預設照實際天數算利息，這個用例照每個月一樣（÷ 12）算
+    d.tap_text("每個月一樣", exact=True)
+    d.time.sleep(0.6)
+    scroll_to("還剩 21 期，預計")
     ns = d.shot("試算")
     d.check("試算：下一期今天（第 4/24 期）本金 $9,400＋利息 $600、還剩 21 期",
             d.has(ns, "下一期 今天（第 4/24 期）：本金 $9,400＋利息 $600", True) and d.has(ns, "還剩 21 期，預計"), [n.text for n in ns if "期" in n.text])
-    d.scroll_down(2)   # 12/9 起多了算好的金額說明、每期明細，儲存在更下面
+    scroll_to("儲存")   # 12/9 起多了算好的金額說明、每期明細，儲存在更下面
     d.time.sleep(0.5)
     d.tap_text("儲存", exact=True)
     wait_toast("已設定每月還款", "提示「已設定每月還款」")
@@ -8113,7 +8117,10 @@ def t_loan_method():
     d.fill(d.wait(lambda n: n.desc == "年利率", 8, "年利率"), "3.6")
     d.back()
     d.time.sleep(0.8)
-    d.scroll_down(1)
+    scroll_to("每個月一樣")   # 12/12 起新設定預設照實際天數，這個用例照每個月一樣（÷ 12）算
+    d.tap_text("每個月一樣", exact=True)
+    d.time.sleep(0.6)
+    scroll_to("之後總共還要付利息")
     d.time.sleep(0.6)
     ns = d.shot("自動算每期金額")
     d.check("每期還多少自動填 $8,649，下面寫怎麼算的",
@@ -8140,12 +8147,13 @@ def t_loan_method():
     ns = d.shot("本金平均攤還")
     d.check("本金平均攤還：說明換成每期本金一樣、沒有「每期還多少」",
             d.has(ns, "每期本金一樣，利息越來越少，每期要繳的也越來越少", True) and not d.has(ns, "每期還多少（本金＋利息）", True))
-    d.scroll_down(2)
+    scroll_to("之後總共還要付利息")
     d.time.sleep(0.6)
     ns = d.nodes()
     d.check("本金平均攤還試算：本金 $8,333＋利息 $600、總利息 $7,500",
             d.has(ns, "下一期 今天（第 13/36 期）：本金 $8,333＋利息 $600", True) and d.has(ns, "之後總共還要付利息 $7,500", True),
             [n.text for n in ns if "期" in n.text or "利息" in n.text])
+    scroll_to("儲存")
     d.tap_text("儲存", exact=True)
     wait_toast("已設定每月還款", "提示「已設定每月還款」")
     d.wait_text("改設定 ›", timeout=10)
@@ -8331,6 +8339,78 @@ def net_consent_check(where):
     d.check(f"{where}：不再寫「只有按…才會」「完全不連網」", "只有按" not in txt and "完全不連網" not in txt)
     d.tap_text("不要", exact=True)
     d.time.sleep(0.8)
+
+
+@case(D, "貸款利息照實際天數算：新設定預設照實際天數（欠款 × 年利率 × 這期天數 ÷ 365），試算寫幾天；切每個月一樣變 ÷ 12；存了再打開還是照天數，首頁提醒同樣的金額", visual=True)
+def t_loan_days():
+    # 使用者 12/12：銀行第 8 期 8,990＋2,301（30 天），App 照 ÷ 12 算成 8,958＋2,333（草圖 ci-out/loan_days.png）
+    # 信貸欠 200,000、3.6%、36 期已繳 12 期，每期 8,649；今天扣，天數看今天是幾號（上個月同一天到今天），所以照畫面上的天數驗算
+    import re
+    s = empty_seed(loan=True)
+    d.fresh(s.json())
+    open_account("信貸")
+    d.wait_text("設定每月還款", timeout=10)
+    d.tap_text("設定每月還款", exact=True)
+    d.wait_text("還款方式", timeout=10)
+    d.tap_text("總共幾期", exact=True); d.time.sleep(0.4); d.type_text("36")
+    d.tap_text("已經繳了幾期", exact=True); d.time.sleep(0.4); d.type_text("12")
+    d.back()
+    d.time.sleep(0.5)
+    d.tap_text("選擇日期", exact=True)
+    d.wait_text("下一期哪天扣", timeout=8)
+    d.tap_text("確定", exact=True)
+    d.time.sleep(0.5)
+    d.fill(d.wait(lambda n: n.desc == "年利率", 8, "年利率"), "3.6")
+    d.back()
+    d.time.sleep(0.8)
+    scroll_to("每個月一樣")
+    ns = d.shot("利息怎麼算")
+    days_desc = "還欠的本金 × 年利率 × 這期天數 ÷ 365，其餘算還本金。上次扣款到這次有幾天就算幾天，30 天和 31 天的月份利息會差一點（大部分銀行這樣算）"
+    d.check("年利率下面有「利息怎麼算」，新設定預設照實際天數",
+            d.has(ns, "利息怎麼算", True) and d.has(ns, "照實際天數", True) and d.has(ns, days_desc, True),
+            [n.text for n in ns if n.text][:30])
+    scroll_to("之後總共還要付利息")
+    d.time.sleep(0.6)
+    ns = d.shot("照天數試算")
+    pat = re.compile(r"下一期 今天（第 13/36 期）：本金 \$([\d,]+)＋利息 \$([\d,]+)（(\d+) 天）")
+    m = next((pat.fullmatch(n.text) for n in ns if pat.fullmatch(n.text)), None)
+    ok, info = False, [n.text for n in ns if "期" in n.text]
+    if m:
+        pr, it, dd = int(m.group(1).replace(",", "")), int(m.group(2).replace(",", "")), int(m.group(3))
+        want = int(200000 * 0.036 * dd / 365 + 0.5)
+        ok = 28 <= dd <= 31 and it == want and pr + it == 8649
+        info = (pr, it, dd, want)
+    d.check("試算：利息＝200,000 × 3.6% × 天數 ÷ 365，寫出幾天，本金＋利息還是 $8,649", ok, info)
+    scroll_to("每個月一樣")
+    d.tap_text("每個月一樣", exact=True)
+    d.time.sleep(0.6)
+    ns = d.nodes()
+    d.check("切到每個月一樣：說明換成 ÷ 12", d.has(ns, "還欠的本金 × 年利率 ÷ 12，其餘算還本金。每個月天數不同也算一樣", True))
+    scroll_to("之後總共還要付利息")
+    ns = d.nodes()
+    d.check("每個月一樣：本金 $8,049＋利息 $600，不寫天數",
+            d.has(ns, "下一期 今天（第 13/36 期）：本金 $8,049＋利息 $600", True), [n.text for n in ns if "期" in n.text])
+    scroll_to("照實際天數")
+    d.tap_text("照實際天數", exact=True)
+    d.time.sleep(0.6)
+    scroll_to("儲存")
+    d.tap_text("儲存", exact=True)
+    wait_toast("已設定每月還款", "提示「已設定每月還款」")
+    d.wait_text("改設定 ›", timeout=10)
+    d.tap_text("改設定 ›", exact=True)
+    d.wait_text("還款方式", timeout=10)
+    scroll_to("每個月一樣")
+    ns = d.shot("再打開")
+    d.check("存了再打開：還是照實際天數", d.has(ns, days_desc, True), [n.text for n in ns if n.text][:30])
+    d.back()
+    d.time.sleep(0.8)
+    to_main()
+    f.tab("明細")
+    d.time.sleep(1.5)
+    home_open("扣款")
+    ns = d.shot("首頁提醒")
+    want_txt = f"本金 ${info[0]:,}＋利息 ${info[1]:,}" if m else "?"
+    d.check("首頁提醒的本金＋利息跟試算一樣（照天數）", d.has(ns, want_txt, True), (want_txt, [n.text for n in ns if n.text][:20]))
 
 
 @case(D, "上網抓價與匯率的同意視窗：三個入口都寫出會自動連網的時機（每天打開 App、打開投資帳戶、快速加入持股、記外幣消費）、只送代號、Yahoo 看得到 IP", visual=True)

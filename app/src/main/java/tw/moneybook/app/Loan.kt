@@ -2,6 +2,8 @@ package tw.moneybook.app
 
 import java.math.BigDecimal
 import java.math.RoundingMode
+import java.time.LocalDate
+import java.time.YearMonth
 
 /*
  * 貸款每月還款（使用者 12/8 問已經繳了幾期的信貸怎麼記；草圖 ci-out/loan_inst.png ②～④，使用者選：
@@ -18,12 +20,28 @@ val Sub.loanTotal: Int get() = loanPaid + endCount
 /** day 這一次是第幾期（從 1 數）：設定前已經繳的＋從開始那天數到 day 是第幾次 */
 fun Sub.loanIndex(day: Long): Int = loanPaid + dates(day).size
 
-/** 一期的利息：還欠的本金 × 年利率 ÷ 12（四捨五入）；rate 是年利率 × 1000 */
-fun loanInterest(owe: Long, rate: Int): Long =
-    if (rate <= 0 || owe <= 0L) 0L else Math.round(owe.toDouble() * rate / 100_000.0 / 12.0)
+/**
+ * 一期的利息（四捨五入）；rate 是年利率 × 1000。
+ * days 是 null：還欠的本金 × 年利率 ÷ 12（每個月一樣）；
+ * 有 days：還欠的本金 × 年利率 × 這期天數 ÷ 365（照實際天數，大部分銀行這樣算；使用者 12/12 的信貸第 8 期 30 天 2,301 對得上）
+ */
+fun loanInterest(owe: Long, rate: Int, days: Int? = null): Long =
+    if (rate <= 0 || owe <= 0L) 0L
+    else if (days != null) Math.round(owe.toDouble() * rate / 100_000.0 * days / 365.0)
+    else Math.round(owe.toDouble() * rate / 100_000.0 / 12.0)
 
-/** 這一期：本金、利息、第幾期、總共幾期、還款前還欠多少（正數） */
-data class LoanSplit(val principal: Long, val interest: Long, val index: Int, val total: Int, val owe: Long)
+/** 這一期：本金、利息、第幾期、總共幾期、還款前還欠多少（正數）、照幾天算利息（0＝每個月一樣） */
+data class LoanSplit(val principal: Long, val interest: Long, val index: Int, val total: Int, val owe: Long, val days: Int = 0)
+
+/** day 這一期有幾天：上一期扣款日到 day；第一期（start）往前推一個月（照每月幾號，31 號遇到小月是月底） */
+fun Sub.loanDaysOf(day: Long): Int {
+    val prev = dates(day - 1).lastOrNull() ?: run {
+        val ym = YearMonth.from(LocalDate.ofEpochDay(day)).minusMonths(every.coerceAtLeast(1).toLong())
+        val dm = days.firstOrNull() ?: LocalDate.ofEpochDay(day).dayOfMonth
+        (if (dm >= Sub.MONTH_END) ym.atEndOfMonth() else ym.atDay(dm.coerceIn(1, ym.lengthOfMonth()))).toEpochDay()
+    }
+    return (day - prev).toInt().coerceAtLeast(1)
+}
 
 /** 還款前（前一天結束時）貸款帳戶照記錄還欠多少，正數；帳戶不見了或沒有欠款是 0（還沒記的期數不算，見 [loanSplit]） */
 fun AppData.loanOwe(s: Sub, day: Long): Long = s.loanAcc?.let { loanOweAcc(it, day) } ?: 0L
@@ -50,20 +68,20 @@ fun loanPmt(owe: Long, rate: Int, n: Int): Long {
  * 欠 owe、第 index 期（總共 total 期）怎麼拆；prin：本金平均攤還每期固定的本金（null＝照這期還欠的 ÷ 還剩幾期）。
  * 本金平均攤還每期都重新除會因為四捨五入 8,333、8,334 跳來跳去，所以一次算好的每期本金都一樣，零頭留到最後一期（跟銀行一樣）
  */
-private fun Sub.splitAt(owe: Long, index: Int, prin: Long? = null): LoanSplit {
+private fun Sub.splitAt(owe: Long, index: Int, prin: Long? = null, days: Int? = null): LoanSplit {
     val total = loanTotal
     if (owe <= 0L) {
         // 還沒填目前欠多少：本息平均攤還整筆都當本金；本金平均攤還算不出來
         return LoanSplit(if (loanMethod == LOAN_EQ_PRIN) 0L else amount, 0L, index, total, 0L)
     }
-    val rawInterest = loanInterest(owe, loanRate)
+    val rawInterest = loanInterest(owe, loanRate, days)
     val interest = if (loanMethod == LOAN_EQ_PRIN) rawInterest else rawInterest.coerceAtMost(amount)
     val principal = when {
         index >= total -> owe // 最後一期：把剩下的還完
         loanMethod == LOAN_EQ_PRIN -> (prin ?: Math.round(owe.toDouble() / (total - index + 1))).coerceAtMost(owe)
         else -> (amount - interest).coerceAtMost(owe)
     }
-    return LoanSplit(principal, interest, index, total, owe)
+    return LoanSplit(principal, interest, index, total, owe, days ?: 0)
 }
 
 /** 一期：哪天、怎麼拆 */
@@ -84,7 +102,7 @@ private fun AppData.loanWalk(s: Sub, days: List<Long>): List<LoanRow> {
     for (dd in days) {
         if (!settled) { base = loanOweAcc(acc, dd); settled = dd - 1 >= lastTouch }
         val owe = (base - pending).coerceAtLeast(0L)
-        val sp = s.splitAt(owe, s.loanIndex(dd), prin)
+        val sp = s.splitAt(owe, s.loanIndex(dd), prin, if (s.loanDays) s.loanDaysOf(dd) else null)
         if (prin == null && s.loanMethod == LOAN_EQ_PRIN && owe > 0L && sp.index < sp.total) prin = sp.principal
         out.add(LoanRow(dd, sp))
         pending += sp.principal

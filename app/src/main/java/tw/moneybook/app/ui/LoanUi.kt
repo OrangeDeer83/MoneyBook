@@ -133,6 +133,8 @@ fun LoanPlanScreen(vm: MoneyViewModel, accId: Long, onClose: () -> Unit) {
     val accs = d.visibleAccounts.filter { it.type != AccountType.LOAN && it.type != AccountType.INVEST && !it.isForeign || it.id == orig?.accountId }
     var payAcc by rememberSaveable { mutableStateOf(orig?.accountId ?: accs.firstOrNull { it.type == AccountType.BANK }?.id ?: d.defaultAccount(accs)) }
     var method by rememberSaveable { mutableStateOf(orig?.loanMethod ?: LOAN_EQ_PAY) }
+    // 利息照實際天數算：新設定預設照天數（使用者 12/12 選），舊設定維持原本的
+    var byDays by rememberSaveable { mutableStateOf(orig?.loanDays ?: true) }
     var amountText by rememberSaveable { mutableStateOf(orig?.amount?.toString() ?: "") }
     // 每期還多少：新設定時 App 照還欠的、利率、還剩幾期算好填進去；自己改過就不再蓋掉（使用者 12/9）
     var amtAuto by rememberSaveable { mutableStateOf(orig == null) }
@@ -171,7 +173,7 @@ fun LoanPlanScreen(vm: MoneyViewModel, accId: Long, onClose: () -> Unit) {
             id = orig?.id ?: 0L, bookId = orig?.bookId ?: d.currentBook.id, name = "${loan.name}還款", amount = if (method == LOAN_EQ_PRIN) 0L else amount,
             categoryId = catId, accountId = payAcc, freq = Sub.FREQ_MONTH, every = 1, days = listOf(dom), start = n,
             endMode = Sub.END_COUNT, endCount = (total - paid).coerceAtLeast(1), doneUntil = n - 1,
-            icon = loan.emoji, loanAcc = loan.id, loanPaid = paid.coerceAtLeast(0), loanRate = rate ?: 0, loanMethod = method,
+            icon = loan.emoji, loanAcc = loan.id, loanPaid = paid.coerceAtLeast(0), loanRate = rate ?: 0, loanMethod = method, loanDays = byDays,
             paused = false,
         )
         // 本金平均攤還每期金額會變：存下一期的金額（清單、每月固定支出用的大概金額）
@@ -229,8 +231,20 @@ fun LoanPlanScreen(vm: MoneyViewModel, accId: Long, onClose: () -> Unit) {
                     modifier = Modifier.fillMaxWidth().needInView(nv, "rate").semantics { contentDescription = "年利率" },
                 )
                 Text(
-                    "每期的利息＝那時候還欠的本金 × 年利率 ÷ 12，其餘算還本金。沒填就整筆都當還本金。",
+                    "沒填就整筆都當還本金。",
                     style = MaterialTheme.typography.bodySmall, color = cute.sub, modifier = Modifier.padding(start = 4.dp, top = 2.dp),
+                )
+            }
+            // 利息怎麼算（使用者 12/12，草圖 ci-out/loan_days.png ①）
+            LField("利息怎麼算") {
+                ChipRow {
+                    CuteChip("照實際天數", byDays, { byDays = true })
+                    CuteChip("每個月一樣", !byDays, { byDays = false })
+                }
+                Text(
+                    if (byDays) "還欠的本金 × 年利率 × 這期天數 ÷ 365，其餘算還本金。上次扣款到這次有幾天就算幾天，30 天和 31 天的月份利息會差一點（大部分銀行這樣算）"
+                    else "還欠的本金 × 年利率 ÷ 12，其餘算還本金。每個月天數不同也算一樣",
+                    style = MaterialTheme.typography.bodySmall, color = cute.sub, modifier = Modifier.padding(start = 4.dp, top = 4.dp),
                 )
             }
             if (method == LOAN_EQ_PAY) LField("每期還多少（本金＋利息）") {
@@ -261,7 +275,7 @@ fun LoanPlanScreen(vm: MoneyViewModel, accId: Long, onClose: () -> Unit) {
                 ) {
                     Text(
                         "下一期 ${shortDay(dr.start, today)}（${sp.periodText()}）：" +
-                            if (sp.interest > 0L) "本金 ${formatMoney(sp.principal)}＋利息 ${formatMoney(sp.interest)}" else "還本金 ${formatMoney(sp.principal)}",
+                            if (sp.interest > 0L) "本金 ${formatMoney(sp.principal)}＋利息 ${formatMoney(sp.interest)}" + (if (sp.days > 0) "（${sp.days} 天）" else "") else "還本金 ${formatMoney(sp.principal)}",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     val last = LocalDate.ofEpochDay(dr.start).plusMonths((total - paid - 1).toLong()).toEpochDay()
