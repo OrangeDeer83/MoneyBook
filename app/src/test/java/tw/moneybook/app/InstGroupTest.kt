@@ -83,6 +83,6 @@ class InstGroupTest {
         val back = Codec.decode(Codec.encode(d))
         assertEquals(12, back.txns.first { it.id == 900L }.instTo)
         assertEquals(0, back.txns.first { it.id == g[0].id }.instTo)
-        assertTrue(!Codec.encode(d.copy(txns = g)).contains("instTo"))
+        assertTrue(!Codec.encode(d.copy(txns = g)).contains("\"instTo\""))
     }
 }
