@@ -8133,10 +8133,15 @@ def t_loan_method():
     d.check("每期明細一開始收起來", not d.has(ns, "期數", True))
     d.tap(d.wait(lambda n: n.desc == "每期明細", 8, "每期明細"))
     d.time.sleep(0.8)
+    scroll_to("576")   # 12/12 起明細多了年份行，第 14 期在更下面
+    d.time.sleep(0.4)
     ns = d.shot("展開每期明細")
     d.check("展開後列出每一期：第 14 期本金 8,073、利息 576、合計 8,649",
             d.has(ns, "期數", True) and d.has(ns, "8,073", True) and d.has(ns, "576", True) and d.has(ns, "191,951", True),
             [n.text for n in ns if n.text][:40])
+    if not any(n.desc == "每期明細" for n in d.nodes()):
+        d.scroll_up(1)
+        d.time.sleep(0.5)
     d.tap(d.wait(lambda n: n.desc == "每期明細", 8, "每期明細"))
     d.time.sleep(0.8)
     ns = d.nodes()
