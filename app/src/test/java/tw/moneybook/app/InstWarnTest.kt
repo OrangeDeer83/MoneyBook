@@ -7,9 +7,11 @@ import org.junit.Test
 /** 整組重新編輯按儲存前的提醒（使用者 12/12，草圖 ci-out/inst_regroup_warn.png）：逐期列出另外改過的、紅字的排後面 */
 class InstWarnTest {
     private fun day(y: Int, m: Int, d: Int) = LocalDate.of(y, m, d).toEpochDay()
-    private val d = Defaults.create()
-    private val acc = d.accounts.first().id
-    private val other = d.accounts.first { it.id != acc }
+    private val d0 = Defaults.create()
+    private val acc = d0.accounts.first().id
+    // 預設資料只有一個帳戶：多加一張卡當「另外改過的帳戶」
+    private val other = d0.accounts.first().copy(id = 9_999L, name = "玉山卡")
+    private val d = d0.copy(accounts = d0.accounts + other)
     private val cat = d.categories.first().id
 
     private fun group(total: Long, n: Int, paid: Int, start: Long): List<Txn> {
