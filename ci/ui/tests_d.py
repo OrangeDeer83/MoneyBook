@@ -8041,13 +8041,14 @@ def t_loan_plan():
     d.wait_text("下一期哪天扣（之後每個月同一天）", timeout=10)
     ns = d.nodes()
     d.check("扣款帳戶預設測試銀行", d.has(ns, "測試銀行"), [n.text for n in ns if n.text][:20])
+    scroll_to("儲存")   # 12/12 起多了「利息怎麼算」，儲存在更下面
     d.tap_text("儲存", exact=True)
     d.time.sleep(0.6)
     ns = d.shot("沒填就儲存")
     d.check("沒填金額就儲存：提示「請輸入每期還多少」", d.has(ns, "請輸入每期還多少", True))
     d.fill(d.wait(lambda n: d.is_amount(n), 8, "每期還多少"), "10000")
     d.time.sleep(0.5)
-    d.scroll_up(2)   # 每期還多少在年利率下面（12/9 起），填完捲回上面
+    d.scroll_up(4)   # 每期還多少在年利率下面（12/9 起），填完捲回最上面
     d.time.sleep(0.4)
     d.tap_text("總共幾期", exact=True); d.time.sleep(0.4); d.type_text("24")
     d.tap_text("已經繳了幾期", exact=True); d.time.sleep(0.4); d.type_text("3")
