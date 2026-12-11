@@ -8540,10 +8540,11 @@ def t_inst_regroup():
     d.wait_text("整組重新編輯", timeout=10)
     d.time.sleep(1)
     ns = d.shot("整組重新編輯")
-    d.check("帶入總額 14,808、分 12 期・已繳 5，寫整組 7 筆會重新拆",
-            d.has(ns, "14,808", False) and d.has(ns, "分 12 期・已繳 5") and d.has(ns, "整組 7 筆（第 6～12 期）會照這裡重新拆，存了可以復原", True),
+    d.check("帶入總額 14,808，寫整組 7 筆會重新拆",
+            d.has(ns, "14,808", False) and d.has(ns, "整組 7 筆（第 6～12 期）會照這裡重新拆，存了可以復原", True),
             [n.text for n in ns if n.text][:30])
-    f.chip_scroll("分 12 期・已繳 5", "標籤")
+    chip = f.chip_scroll("分 12 期・已繳 5", "標籤")   # 按鈕那一排要橫向捲動
+    d.check("分期按鈕帶入「分 12 期・已繳 5」", chip.text == "分 12 期・已繳 5", chip.text)
     d.wait_text("分期付款", timeout=8)
     ns = d.nodes()
     d.check("整組重新編輯的分期視窗沒有「不分期」", not d.has(ns, "不分期", True) and d.has(ns, "取消", True))
