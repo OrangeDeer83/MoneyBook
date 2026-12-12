@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -697,17 +699,26 @@ fun HomeScreen(
     val homeSettles = d.settleLines(d.currentBook.id).filter { java.time.YearMonth.from(LocalDate.ofEpochDay(it.s.day)) == month }
     val homeEntries = ledgerEntries(list, homeRecvs, homeSettles)
     val homeGroups = homeEntries.groupBy { it.day }
-    val homeHl = CenterOnSaved(vm, vm.homeListState, homeBase + 1, month, switchTo = { t ->
+    // 寬版（橫拿、平板）：左邊摘要、右邊明細各自捲動；右邊只有明細，前面沒有摘要項目
+    val wide = isWide()
+    val listBase = if (wide) 0 else homeBase
+    // 轉方向（直的⇄寬版）：明細捲到的地方對過去
+    LaunchedEffect(wide) {
+        val was = vm.homeWasWide
+        vm.homeWasWide = wide
+        if (was == null || was == wide) return@LaunchedEffect
+        if (wide) homeNarrowToWide(vm.homeListState.firstVisibleItemIndex, vm.homeListState.firstVisibleItemScrollOffset, homeBase)
+            .let { (i, o) -> vm.homeWideState.scrollToItem(i, o) }
+        else homeWideToNarrow(vm.homeWideState.firstVisibleItemIndex, vm.homeWideState.firstVisibleItemScrollOffset, homeBase)
+            .let { (i, o) -> vm.homeListState.scrollToItem(i, o) }
+    }
+    val homeHl = CenterOnSaved(vm, if (wide) vm.homeWideState else vm.homeListState, listBase + 1, month, switchTo = { t ->
         // 記在別的月份（例如現在看 10 月，記了 8/20）：切到那個月
         val m = java.time.YearMonth.from(t.date)
         (m != vm.month).also { if (it) vm.month = m }
-    }) { txnItemIndex(homeGroups, homeBase, it) }
-    LazyColumn(
-        state = vm.homeListState,
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    }) { txnItemIndex(homeGroups, listBase, it) }
+    // 摘要：書本列、吉祥物、提醒、預算、本月支出（寬版在左欄）
+    val homeHead: LazyListScope.() -> Unit = {
         item {
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(
@@ -962,8 +973,11 @@ fun HomeScreen(
             }
         }
 
+    }
+    // 明細：照日期分組（寬版在右欄）
+    val homeList: LazyListScope.() -> Unit = {
         if (homeEntries.isEmpty()) {
-            item { EmptyHint(mascot, "這個月還沒有記錄\n按下方的 ＋ 記下第一筆吧") }
+            item { EmptyHint(mascot, if (wide) "這個月還沒有記錄\n按左邊的 ＋ 記下第一筆吧" else "這個月還沒有記錄\n按下方的 ＋ 記下第一筆吧") }
         }
         homeGroups.forEach { (day, dayList) ->
             item(key = "d$day") { DayHeader(day, dayList.mapNotNull { it.txn }) }
@@ -978,6 +992,26 @@ fun HomeScreen(
                     ReimbRecvRow(d, r, showAcc = d.accounts.size > 1, amount = formatMoney(r.pay.amount))
                 }
             }
+        }
+    }
+    // 寬版左右兩欄放在同一個 Row，直的只有右邊那一欄（同一個位置，記住的東西不會不見）
+    Row(Modifier.fillMaxSize()) {
+        if (wide) {
+            LazyColumn(
+                state = vm.homeLeftState,
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                contentPadding = PaddingValues(start = 16.dp, end = 8.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) { homeHead() }
+        }
+        LazyColumn(
+            state = if (wide) vm.homeWideState else vm.homeListState,
+            modifier = Modifier.weight(if (wide) 1.15f else 1f).fillMaxHeight(),
+            contentPadding = PaddingValues(start = if (wide) 8.dp else 16.dp, end = 16.dp, top = if (wide) 8.dp else 0.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (!wide) homeHead()
+            homeList()
         }
     }
 

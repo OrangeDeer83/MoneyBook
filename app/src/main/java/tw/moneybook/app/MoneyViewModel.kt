@@ -143,6 +143,10 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
     // 首頁、日曆、我的的捲動位置：進到子頁再回來時要停在原處
     val homeListState = androidx.compose.foundation.lazy.LazyListState()
     val calListState = androidx.compose.foundation.lazy.LazyListState()
+    // 寬版（橫拿、平板）首頁：左邊摘要、右邊明細各自的捲動位置；homeWasWide 記上一次是哪一種，轉方向時把明細的位置對過去
+    val homeLeftState = androidx.compose.foundation.lazy.LazyListState()
+    val homeWideState = androidx.compose.foundation.lazy.LazyListState()
+    var homeWasWide: Boolean? = null
     // 明細與日曆合併成同一個分頁：true 顯示日曆，false 顯示明細列表
     var homeCalendar by mutableStateOf(false)
     // 日曆選到的日期：切到別的分頁再回來要還在
