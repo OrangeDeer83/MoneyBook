@@ -319,6 +319,16 @@ data class Prefs(
     val remindDays: Int = REMIND_ALL_DAYS,
     val remindSkipDone: Boolean = true,
     val remindQuietDay: Long = -1L,
+    /**
+     * 隱私與安全（使用者 12/12，草圖 ci-out/lock_plan.png，見 Lock.kt）：開 App 要解鎖（手機的指紋、臉或螢幕鎖）、
+     * 離開幾秒後要重新解鎖（0＝馬上）、切換 App 時把畫面蓋住（最近使用的 App 看不到、不能截圖）、桌面小工具也隱藏金額；
+     * 把金額蓋起來（首頁的眼睛，跟解鎖分開）
+     */
+    val lockOn: Boolean = false,
+    val lockAfter: Int = 60,
+    val lockSecure: Boolean = true,
+    val lockWidgets: Boolean = false,
+    val hideAmounts: Boolean = false,
 )
 
 data class AppData(
@@ -712,8 +722,17 @@ fun parseTime(s: String): Int {
 
 private val moneyFmt: NumberFormat = NumberFormat.getIntegerInstance()
 
-fun formatMoney(v: Long): String =
-    (if (v < 0) "-" else "") + Money.twd + moneyFmt.format(kotlin.math.abs(v))
+fun formatMoney(v: Long): String = formatMoneyAs(v, Money.hidden)
+
+/** 金額蓋起來時顯示的數字 */
+const val HIDDEN_DIGITS = "***"
+
+/** hide＝蓋起來：只顯示 $***（連正負號都不顯示） */
+fun formatMoneyAs(v: Long, hide: Boolean): String =
+    if (hide) Money.twd + HIDDEN_DIGITS else (if (v < 0) "-" else "") + Money.twd + moneyFmt.format(kotlin.math.abs(v))
+
+/** 桌面小工具用：跟著「桌面小工具也隱藏金額」，不管 App 裡的眼睛 */
+fun widgetMoney(v: Long): String = formatMoneyAs(v, Money.widgetHidden)
 
 /**
  * 分期每期多少（跟記出來的一樣：除不盡的尾數併入第 1 期，跟銀行一樣）：
@@ -753,13 +772,33 @@ object Money {
     @Volatile
     var twd: String = "$"
 
+    /** App 裡把金額蓋起來（首頁的眼睛）：由 MoneyApp 照設定和目前的頁面決定（記一筆畫面照常顯示），其他地方（通知、小工具）不管 */
+    @Volatile
+    var hidden: Boolean = false
+
+    /** 桌面小工具也隱藏金額（開了解鎖、又打開這個開關） */
+    @Volatile
+    var widgetHidden: Boolean = false
+
     fun sync(d: AppData) {
         twd = if (d.accounts.any { it.type == AccountType.FOREIGN } || d.trades.any { it.currency.isNotEmpty() } || d.txns.any { it.fxSpendAmount > 0L }) "NT$" else "$"
+        widgetHidden = d.prefs.lockOn && d.prefs.lockWidgets
+    }
+
+    /** 要存進資料的文字（例如最近分期紀錄的說明）一律寫真的金額：暫時不蓋 */
+    inline fun <T> shown(f: () -> T): T {
+        val h = hidden
+        hidden = false
+        try {
+            return f()
+        } finally {
+            hidden = h
+        }
     }
 }
 
 /** 日曆格子用的短格式 */
-fun formatShort(v: Long): String = when {
+fun formatShort(v: Long): String = if (Money.hidden) HIDDEN_DIGITS else when {
     v >= 100_000_000L -> String.format("%.1f億", v / 100_000_000.0)
     v >= 10_000L -> String.format("%.1f萬", v / 10_000.0)
     else -> moneyFmt.format(v)

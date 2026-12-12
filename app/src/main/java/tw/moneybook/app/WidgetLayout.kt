@@ -251,35 +251,35 @@ fun AppData.widgetNum(id: String, today: LocalDate, pendN: Int): WNum? {
     val used = budgetUsed(list, m)
     val daysLeft = m.lengthOfMonth() - today.dayOfMonth + 1
     return when (id) {
-        WBlocks.SPEND -> WNum("本月支出", formatMoney(list.expenseSum()))
-        WBlocks.INCOME -> WNum("本月收入", formatMoney(list.incomeSum()), 1)
+        WBlocks.SPEND -> WNum("本月支出", widgetMoney(list.expenseSum()))
+        WBlocks.INCOME -> WNum("本月收入", widgetMoney(list.incomeSum()), 1)
         WBlocks.NET -> {
             val v = list.incomeSum() - list.expenseSum()
-            WNum("本月結餘", formatMoney(v), if (v >= 0) 1 else 2)
+            WNum("本月結餘", widgetMoney(v), if (v >= 0) 1 else 2)
         }
-        WBlocks.TODAY -> WNum("今天花了", formatMoney(bookTxns.filter { it.day == today.toEpochDay() }.expenseSum()))
+        WBlocks.TODAY -> WNum("今天花了", widgetMoney(bookTxns.filter { it.day == today.toEpochDay() }.expenseSum()))
         WBlocks.LEFT -> when {
             budget <= 0L -> WNum("剩餘預算", "還沒設定")
-            used > budget -> WNum("超出預算", formatMoney(used - budget), 2)
-            else -> WNum("剩餘預算", formatMoney(budget - used), 1)
+            used > budget -> WNum("超出預算", widgetMoney(used - budget), 2)
+            else -> WNum("剩餘預算", widgetMoney(budget - used), 1)
         }
         WBlocks.PERDAY -> when {
             budget <= 0L -> WNum("每天還能花", "還沒設定")
-            used >= budget -> WNum("每天還能花", formatMoney(0L), 2)
-            else -> WNum("每天還能花", formatMoney((budget - used) / daysLeft), 1, "還有 $daysLeft 天")
+            used >= budget -> WNum("每天還能花", widgetMoney(0L), 2)
+            else -> WNum("每天還能花", widgetMoney((budget - used) / daysLeft), 1, "還有 $daysLeft 天")
         }
         WBlocks.REIMB -> {
             val v = bookTxns.pendingReimb().sumOf { it.reimbOutstanding }
-            if (v <= 0L) WNum("待收報銷", "都收齊了") else WNum("待收報銷", formatMoney(v), 2)
+            if (v <= 0L) WNum("待收報銷", "都收齊了") else WNum("待收報銷", widgetMoney(v), 2)
         }
         WBlocks.DEBT -> {
             val v = debtOutstanding()
-            if (v <= 0L) WNum("我欠別人", "沒有欠") else WNum("我欠別人", formatMoney(v), 2)
+            if (v <= 0L) WNum("我欠別人", "沒有欠") else WNum("我欠別人", widgetMoney(v), 2)
         }
         WBlocks.PRE -> {
             val v = preorderReserved(m)
             val n = bookPreorders.count { it.waiting && it.month == m && preorderInBudget(it) }
-            if (n == 0) WNum("預購預留", "沒有") else WNum("預購預留", formatMoney(v), 0, "$n 樣")
+            if (n == 0) WNum("預購預留", "沒有") else WNum("預購預留", widgetMoney(v), 0, "$n 樣")
         }
         WBlocks.PEND -> if (pendN <= 0) WNum("刷卡待確認", "沒有") else WNum("刷卡待確認", "$pendN 筆", 2)
         WBlocks.SUB -> {
@@ -295,7 +295,7 @@ fun AppData.widgetNum(id: String, today: LocalDate, pendN: Int): WNum? {
             val now = netWorthAt(listOf(Long.MAX_VALUE))[0].net
             val prev = netWorthMonths(listOf(m.minusMonths(1)), today)[0].net
             val diff = now - prev
-            WNum("總資產", formatMoney(now), 0, "比上個月 " + (if (diff >= 0) "+" else "-") + formatMoney(kotlin.math.abs(diff)))
+            WNum("總資產", widgetMoney(now), 0, "比上個月 " + (if (diff >= 0) "+" else "-") + widgetMoney(kotlin.math.abs(diff)))
         }
         else -> null
     }
@@ -313,7 +313,7 @@ fun AppData.widgetBar(today: LocalDate): WBar? {
     val reserved = preorderReserved(m)
     val pct = (used * 100 / budget).toInt()
     val over = used > budget
-    val label = "${m.monthValue} 月預算 $pct%・" + if (over) "超出 ${formatMoney(used - budget)}" else "還剩 ${formatMoney(budget - used)}"
+    val label = "${m.monthValue} 月預算 $pct%・" + if (over) "超出 ${widgetMoney(used - budget)}" else "還剩 ${widgetMoney(budget - used)}"
     return WBar((used.toFloat() / budget).coerceIn(0f, 1f), (reserved.toFloat() / budget).coerceIn(0f, 1f), over, label)
 }
 

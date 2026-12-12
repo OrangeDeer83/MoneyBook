@@ -152,7 +152,7 @@ fun AppData.withInstLog(e: InstLog, now: Long): AppData = copy(
  * 同一期同一天、中間沒被整組處理打斷（這期最近一筆紀錄就是那天改的）就併成一筆，改回去回到那天第一次改之前；
  * 併起來等於沒改（又改回原樣）就拿掉那筆
  */
-fun AppData.withInstEdit(old: Txn, new: Txn, now: Long): AppData {
+fun AppData.withInstEdit(old: Txn, new: Txn, now: Long): AppData { return Money.shown<AppData> {
     val g = old.instGroup ?: return this
     if (old == new) return this
     val title = { n: Int -> "改了${old.instPeriod()}" + if (n > 1) "（$n 次）" else "" }
@@ -166,7 +166,7 @@ fun AppData.withInstEdit(old: Txn, new: Txn, now: Long): AppData {
         return copy(instLogs = rest.filter { now - it.at < INST_LOG_KEEP_MS } + last.copy(at = now, count = n, title = title(n), lines = listOf(diff)))
     }
     return withInstLog(InstLog(0L, g, now, INST_EDIT_ONE, instName(old), title(1), listOf(instEditDiff(old, new)), txnId = old.id, before = listOf(old)), now)
-}
+} }
 
 /**
  * 一組的紀錄（照記的順序）重播一次，算出每筆現在的狀態：
@@ -254,7 +254,7 @@ fun AppData.isLastRestore(e: InstLog): Boolean = e.kind == INST_RESTORE && instL
 fun AppData.dropInstLog(e: InstLog): AppData = applyInstScope(e).copy(instLogs = instLogs.filter { it.id != e.id })
 
 /** 改回 e 之前，另外記一筆「改回」；不能改回回傳 null */
-fun AppData.restoreInstLog(e: InstLog, now: Long): AppData? {
+fun AppData.restoreInstLog(e: InstLog, now: Long): AppData? { return Money.shown<AppData?> {
     val st = instLogStates(instLogsOf(e.group))[e.id] ?: return null
     if (!st.canRestore) return null
     val cur = instScope(e)
@@ -263,7 +263,7 @@ fun AppData.restoreInstLog(e: InstLog, now: Long): AppData? {
         listOf(instRestoreLine(cur, e.before, e.whole)), txnId = e.txnId, before = cur, target = e.id,
     )
     return applyInstScope(e).withInstLog(x, now)
-}
+} }
 
 /** 最近分期紀錄那頁：一組一列，照最近一次排（新的在上面） */
 fun AppData.instLogGroups(now: Long): List<List<InstLog>> =

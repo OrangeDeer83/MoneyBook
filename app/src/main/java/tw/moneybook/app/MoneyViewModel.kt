@@ -268,6 +268,56 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
         rangeEnd = maxOf(a, b)
     }
     var celebrateTick by mutableIntStateOf(0)
+
+    // ───── 開 App 要解鎖（見 Lock.kt） ─────
+
+    /** 鎖著：畫面蓋上鎖住的畫面。打開 App（這個畫面建立）時，有開解鎖就先鎖著 */
+    var locked by mutableStateOf(data.prefs.lockOn)
+        private set
+
+    /** 鎖著的時候從桌面小工具或通知「記一筆」：只開記一筆，記完回到鎖住的畫面 */
+    var lockBypass by mutableStateOf(false)
+
+    /** 正在叫手機的解鎖視窗（舊手機會開另一個畫面，離開、回來不算） */
+    var authing = false
+
+    private var leftAt = 0L
+
+    /** 離開 App（回到桌面、切到別的 App） */
+    fun onLeave(now: Long) {
+        if (!authing) leftAt = now
+    }
+
+    /** 回到 App：離開超過設定的時間就鎖起來 */
+    fun onReturn(now: Long) {
+        if (!authing && shouldRelock(data.prefs.lockOn, data.prefs.lockAfter, leftAt, now)) {
+            locked = true
+            lockBypass = false
+        }
+        leftAt = 0L
+    }
+
+    fun unlocked() {
+        locked = false
+        lockBypass = false
+    }
+
+    /** 隱私與安全的設定；打開解鎖時不會馬上鎖（人就在 App 裡） */
+    fun setLock(on: Boolean? = null, after: Int? = null, secure: Boolean? = null, widgets: Boolean? = null) {
+        update { d ->
+            d.copy(prefs = d.prefs.copy(
+                lockOn = on ?: d.prefs.lockOn,
+                lockAfter = after ?: d.prefs.lockAfter,
+                lockSecure = secure ?: d.prefs.lockSecure,
+                lockWidgets = widgets ?: d.prefs.lockWidgets,
+            ))
+        }
+        if (on == false) unlocked()
+        if (on != null) toast(if (on) "已打開：開記帳本要解鎖" else "已關掉解鎖")
+    }
+
+    /** 把金額蓋起來（首頁的眼睛、隱私與安全） */
+    fun setHideAmounts(on: Boolean) = update { it.copy(prefs = it.prefs.copy(hideAmounts = on)) }
         private set
 
     private val _messages = MutableSharedFlow<UiMsg>(extraBufferCapacity = 8)
@@ -520,7 +570,7 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
         InstLog(0L, g, 0L, kind, d.instGroupTxns(g).firstOrNull()?.let { d.instName(it) } ?: "分期", title, listOf(line), before = d.instGroupTxns(g))
 
     /** 整組分期一起刪（可以復原；使用者 12/12） */
-    fun deleteInstGroup(id: Long) {
+    fun deleteInstGroup(id: Long) { Money.shown {
         val d = data
         val t = d.txns.firstOrNull { it.id == id } ?: return
         val g = t.instGroup ?: return deleteWithUndo(id, askInst = false)
@@ -529,10 +579,10 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
             old, emptyList(), "已刪除整組分期「${d.instName(t)}」（${old.size} 筆）",
             log = groupLog(d, g, INST_DEL_GROUP, "整組刪除", instSummary(old)),
         )
-    }
+    } }
 
     /** 整組重新編輯：srcId 那組分期換成照 dr 重新拆的（使用者 12/12，草圖 ci-out/inst_manage.png ②） */
-    fun regroupInst(srcId: Long, dr: TxnDraft) {
+    fun regroupInst(srcId: Long, dr: TxnDraft) { Money.shown {
         val d = data
         val g = d.txns.firstOrNull { it.id == srcId }?.instGroup ?: return
         val old = d.instGroupTxns(g)
@@ -548,13 +598,13 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
             log = groupLog(d, g, INST_REGROUP, "整組重新編輯", "${instSummary(old)} → ${instSummary(list)}"),
         )
         savedTxnId = list.first().id
-    }
+    } }
 
     /**
      * 剩下的期數（使用者 12/12，草圖 ci-out/inst_manage.png ③④）：第 from 期（含）以後刪掉；
      * payoff＝一次付清，改記一筆 amount 在 day（「分期 9～12/12」，還在同一組）
      */
-    fun instRemain(srcId: Long, from: Int, payoff: Boolean, amount: Long, day: Long) {
+    fun instRemain(srcId: Long, from: Int, payoff: Boolean, amount: Long, day: Long) { Money.shown {
         val d = data
         val g = d.txns.firstOrNull { it.id == srcId }?.instGroup ?: return
         val gone = instFrom(d.instGroupTxns(g), from)
@@ -574,14 +624,14 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
                 log = groupLog(d, g, INST_DROP, "不用付了", "刪掉第 $from～$last 期（${gone.size} 筆）"),
             )
         }
-    }
+    } }
 
     /**
      * 最近分期紀錄按「改回去」（使用者 12/12，草圖 ci-out/inst_history2.png）：
      * 這組最後一筆就是「改回」→ 直接拿掉那筆、回到改回之前（不另外記）；
      * 其他 → 改回那次之前，另外記一筆「改回」。都有 4 秒的「復原」
      */
-    fun restoreInstLog(id: Long) {
+    fun restoreInstLog(id: Long) { Money.shown {
         val d = data
         val e = d.instLogs.firstOrNull { it.id == id } ?: return
         if (d.isLastRestore(e)) {
@@ -600,7 +650,7 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
             val now = data
             now.instLogs.firstOrNull { it.id == x.id }?.let { commit(now.dropInstLog(it)) }
         })
-    }
+    } }
 
     /** 存檔：再把這一筆裡 who 的報銷和欠款互相抵銷（見 withSameTxnOffset）；提示寫實際抵了多少，「復原」只拿掉這幾次抵銷、這筆還在 */
     private fun commitWithOffsets(saved: AppData, txnId: Long, who: List<String>) {
@@ -635,7 +685,7 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** 刪除一筆，並提供「復原」 */
-    fun deleteWithUndo(id: Long, askInst: Boolean = true) {
+    fun deleteWithUndo(id: Long, askInst: Boolean = true) { Money.shown {
         // 連動的轉帳要和買賣一起刪：先問
         if (linkedTradeOf(id) != null) {
             linkedDeleteAsk = id
@@ -665,7 +715,7 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
                 if (r.id in refunds && r.refundOf == 0L && r.noIncome) r.copy(refundOf = t.id) else r
             } + t), instLogs = if (g != null) now.instLogs.filter { it.id != logId } else now.instLogs))
         })
-    }
+    } }
 
     /** 更新餘額：把帳戶餘額改成實際的數字，差額記成一筆不算收支的「餘額調整」（漏記帳時補平用） */
     /** 更新餘額：target 是那個時間點（day、time）帳戶實際的餘額，和記錄的差額記成一筆「餘額調整」放在那個時間 */

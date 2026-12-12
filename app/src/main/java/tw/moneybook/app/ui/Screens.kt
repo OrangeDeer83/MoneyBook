@@ -877,8 +877,14 @@ fun HomeScreen(
 
         item {
             CuteCard(Modifier.fillMaxWidth()) {
-                Text("本月支出", style = MaterialTheme.typography.labelLarge, color = cute.sub)
-                Text(formatMoney(expense), style = MaterialTheme.typography.headlineLarge)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("本月支出", style = MaterialTheme.typography.labelLarge, color = cute.sub)
+                        Text(formatMoney(expense), style = MaterialTheme.typography.headlineLarge)
+                    }
+                    // 把金額蓋起來（使用者 12/12，草圖 ci-out/lock_plan.png 丙）
+                    HideEye(vm)
+                }
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     MiniStat("收入", formatMoney(income), cute.income, Modifier.weight(1f))

@@ -48,6 +48,7 @@ fun fxNumber(minor: Long, decimals: Int): String = nf(decimals).format(BigDecima
 /** 外幣金額：符號 + 數字，負的在最前面 */
 fun formatFx(minor: Long, code: String): String {
     val c = Currencies.of(code)
+    if (Money.hidden) return c.symbol + HIDDEN_DIGITS
     return (if (minor < 0) "-" else "") + c.symbol + fxNumber(minor, c.decimals)
 }
 

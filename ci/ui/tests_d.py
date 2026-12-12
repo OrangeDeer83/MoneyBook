@@ -9426,3 +9426,98 @@ def t_goal_reach_archive():
     d.time.sleep(1.5)
     ns = d.shot("帳戶頁")
     d.check("封存後測試銀行不再寫其中存錢目標", d.has(ns, "測試銀行", True) and not any("其中存錢目標" in n.text for n in ns), [n.text for n in ns if n.text][:30])
+
+
+@case(D, "把金額蓋起來：首頁「本月支出」右邊的眼睛點了，首頁、帳戶頁的金額都變成 $***；記一筆照常顯示；再點一次恢復", visual=True)
+def t_hide_amounts():
+    # 使用者 12/12：隱私與安全（草圖 ci-out/lock_plan.png 丙，使用者選解鎖和蓋住金額兩個都做）
+    s = empty_seed()
+    s.expense(0, 1234, S.C_FOOD, note="lunch")
+    d.fresh(s.json())
+    f.tab("明細")
+    d.time.sleep(1)
+    ns = d.shot("一開始")
+    eye = next((n for n in ns if n.desc == "把金額蓋起來"), None)
+    d.check("首頁本月支出右邊有眼睛，金額照常顯示 $1,234", eye is not None and d.has(ns, "$1,234", True), [n.text for n in ns if "$" in n.text][:10])
+    if not eye:
+        return
+    d.tap(eye)
+    d.time.sleep(1)
+    ns = d.shot("蓋起來")
+    d.check("點了之後首頁的金額變成 $***，看不到 $1,234", d.has(ns, "$***", True) and not any("1,234" in n.text for n in ns), [n.text for n in ns if "$" in n.text][:10])
+    f.tab("帳戶")
+    d.time.sleep(1)
+    ns = d.shot("帳戶頁")
+    d.check("帳戶頁的餘額也蓋起來", d.has(ns, "$***", True) and not d.has(ns, "$50,000", True), [n.text for n in ns if "$" in n.text][:10])
+    f.open_add()
+    f.keypad("88")
+    d.time.sleep(0.5)
+    ns = d.shot("記一筆")
+    d.check("記一筆照常顯示（沒有 $***）", not d.has(ns, "$***", True), [n.text for n in ns if "$" in n.text][:10])
+    d.tap_back()
+    d.time.sleep(1)
+    drop = d.first(d.nodes(), "不儲存", True)
+    if drop:
+        d.tap(drop)
+        d.time.sleep(1)
+    f.tab("明細")
+    d.time.sleep(1)
+    eye = d.wait(lambda n: n.desc == "顯示金額", 10, "顯示金額")
+    d.tap(eye)
+    d.time.sleep(1)
+    ns = d.shot("顯示金額")
+    d.check("再點一次恢復顯示 $1,234", d.has(ns, "$1,234", True), [n.text for n in ns if "$" in n.text][:10])
+
+
+def enter_pin(pin="1234"):
+    """手機的解鎖視窗（沒有指紋，直接問螢幕鎖 PIN 碼）"""
+    d.time.sleep(2)
+    d.sh(f"input text {pin}")
+    d.time.sleep(0.5)
+    d.sh("input keyevent 66")
+    d.time.sleep(2.5)
+
+
+@case(D, "開 App 要解鎖：手機設了 PIN 碼後，隱私與安全打開解鎖（要先輸入 PIN）；離開再回來是「記帳本已上鎖」，輸入 PIN 解鎖；從小工具記一筆不用解鎖，離開記一筆又鎖著", visual=True)
+def t_lock_unlock():
+    d.fresh(empty_seed().json())
+    d.sh("locksettings set-pin 1234")
+    try:
+        f.me_page("隱私與安全")
+        sw = d.wait(lambda n: n.desc == "開記帳本要解鎖" and n.checkable, 10, "開記帳本要解鎖")
+        d.check("「開記帳本要解鎖」預設關著", not sw.checked)
+        d.tap(sw)
+        d.shot("打開時先要解鎖")
+        enter_pin()
+        ns = d.shot("打開了")
+        d.check("輸入 PIN 後打開：多了離開多久後要重新解鎖（1 分鐘）、切換 App 時把畫面蓋住、桌面小工具也隱藏金額",
+                d.has(ns, "離開多久後要重新解鎖", True) and d.has(ns, "1 分鐘", True) and d.has(ns, "切換 App 時把畫面蓋住", True), [n.text for n in ns if n.text][:25])
+        # 測試要截圖：關掉「切換 App 時把畫面蓋住」，改成馬上鎖
+        sec = next((n for n in ns if n.desc == "切換 App 時把畫面蓋住" and n.checkable), None)
+        if sec and sec.checked:
+            d.tap(sec)
+            d.time.sleep(0.6)
+        d.tap_text("馬上", exact=True)
+        d.time.sleep(0.6)
+        d.sh("input keyevent 3")
+        d.time.sleep(2)
+        d.launch()
+        d.time.sleep(2)
+        ns = d.shot("回到 App")
+        d.check("離開再回來：記帳本已上鎖，自動跳出解鎖", any(n.text == "記帳本已上鎖" for n in ns) or any("PIN" in n.text for n in ns), [n.text for n in ns if n.text][:20])
+        enter_pin()
+        ns = d.shot("解鎖後")
+        d.check("輸入 PIN 解鎖後回到 App（看得到隱私與安全）", d.has(ns, "隱私與安全", True) and not d.has(ns, "記帳本已上鎖", True), [n.text for n in ns if n.text][:20])
+        # 從桌面小工具記一筆：鎖著也直接開記一筆
+        d.sh("input keyevent 3")
+        d.time.sleep(2)
+        d.sh(f"am start -n {d.PKG}/tw.moneybook.app.MainActivity --es open add")
+        d.time.sleep(3)
+        ns = d.shot("小工具記一筆")
+        d.check("鎖著從小工具記一筆：直接打開記一筆", d.has(ns, "備註（選填）", True) and not d.has(ns, "記帳本已上鎖", True), [n.text for n in ns if n.text][:20])
+        d.tap_back()
+        d.time.sleep(1.5)
+        ns = d.shot("離開記一筆")
+        d.check("離開記一筆：又是記帳本已上鎖（不自動跳解鎖）", d.has(ns, "記帳本已上鎖", True) and d.has(ns, "解鎖", True), [n.text for n in ns if n.text][:20])
+    finally:
+        d.sh("locksettings clear --old 1234")

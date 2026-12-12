@@ -201,6 +201,8 @@ object AppLines {
         "vec:bell" to AppIcons.LBell,
         "vec:lock" to AppIcons.LLock,
         "vec:piggy" to AppIcons.LPiggy,
+        "vec:eye" to AppIcons.LEye,
+        "vec:eye_off" to AppIcons.LEyeOff,
     )
 
     fun isLine(s: String): Boolean = s.startsWith(PREFIX)

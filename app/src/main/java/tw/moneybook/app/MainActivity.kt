@@ -2,15 +2,23 @@ package tw.moneybook.app
 
 import android.graphics.Color
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
+import tw.moneybook.app.ui.LocalAuth
 import tw.moneybook.app.ui.MoneyApp
 import tw.moneybook.app.ui.MoneyTheme
 
@@ -18,10 +26,61 @@ class MainActivity : ComponentActivity() {
     /** 桌面小工具點下去要開哪一頁：add（記一筆）、reimb（報銷） */
     private val openRequest = mutableStateOf<String?>(null)
 
+    private val vm: MoneyViewModel by lazy { ViewModelProvider(this)[MoneyViewModel::class.java] }
+
+    /** 舊手機（Android 9 以前）用手機的「確認螢幕鎖」畫面解鎖：結果回來 */
+    private var credResult: ((Boolean) -> Unit)? = null
+    private val credLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val cb = credResult
+        credResult = null
+        vm.authing = false
+        cb?.invoke(r.resultCode == RESULT_OK)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         openRequest.value = intent.getStringExtra("open")
+    }
+
+    /**
+     * 叫出手機的解鎖視窗（指紋、臉或螢幕鎖密碼，見 Lock.kt）：Android 11 以上指紋／臉都可以、也可以改用螢幕鎖；
+     * Android 9、10 一樣但要先試指紋；更舊的手機直接開「確認螢幕鎖」的畫面。手機沒有螢幕鎖就是 false
+     */
+    fun authenticate(title: String, cb: (Boolean) -> Unit) {
+        vm.authing = true
+        val done: (Boolean) -> Unit = { ok -> vm.authing = false; cb(ok) }
+        try {
+            if (Build.VERSION.SDK_INT >= 28) {
+                val b = android.hardware.biometrics.BiometricPrompt.Builder(this).setTitle(title).setSubtitle("用指紋、臉或螢幕鎖")
+                if (Build.VERSION.SDK_INT >= 30) {
+                    b.setAllowedAuthenticators(
+                        android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                            android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+                    )
+                } else {
+                    @Suppress("DEPRECATION")
+                    b.setDeviceCredentialAllowed(true)
+                }
+                b.build().authenticate(
+                    android.os.CancellationSignal(), mainExecutor,
+                    object : android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
+                        override fun onAuthenticationSucceeded(result: android.hardware.biometrics.BiometricPrompt.AuthenticationResult?) = done(true)
+                        override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) = done(false)
+                    },
+                )
+            } else {
+                val km = getSystemService(android.app.KeyguardManager::class.java)
+                @Suppress("DEPRECATION")
+                val i = km?.createConfirmDeviceCredentialIntent(title, "用螢幕鎖解鎖")
+                if (i == null) done(false) else {
+                    credResult = cb
+                    credLauncher.launch(i)
+                }
+            }
+        } catch (_: Exception) {
+            done(false)
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -30,6 +89,11 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) openRequest.value = intent?.getStringExtra("open")
         // 自組小工具過了半夜換天（見 WidgetTick）
         tw.moneybook.app.widget.WidgetTick.schedule(this)
+        // 離開、回到 App：超過設定的時間就重新鎖起來（見 Lock.kt）
+        lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onStop(owner: LifecycleOwner) = vm.onLeave(System.currentTimeMillis())
+            override fun onStart(owner: LifecycleOwner) = vm.onReturn(System.currentTimeMillis())
+        })
         setContent {
             val vm: MoneyViewModel = viewModel()
             val prefs = vm.data.prefs
@@ -49,8 +113,17 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
                 onDispose {}
             }
-            MoneyTheme(prefs.palette, dark) {
-                MoneyApp(vm, openRequest.value) { openRequest.value = null }
+            // 開了解鎖＋「切換 App 時把畫面蓋住」：最近使用的 App 看不到內容、不能截圖
+            val secure = prefs.lockOn && prefs.lockSecure
+            DisposableEffect(secure) {
+                if (secure) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                onDispose {}
+            }
+            CompositionLocalProvider(LocalAuth provides { title, cb -> authenticate(title, cb) }) {
+                MoneyTheme(prefs.palette, dark) {
+                    MoneyApp(vm, openRequest.value) { openRequest.value = null }
+                }
             }
         }
     }

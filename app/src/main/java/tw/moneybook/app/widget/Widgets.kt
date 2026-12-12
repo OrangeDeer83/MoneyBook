@@ -60,7 +60,7 @@ import tw.moneybook.app.Money
 import tw.moneybook.app.Store
 import tw.moneybook.app.TxType
 import tw.moneybook.app.expenseSum
-import tw.moneybook.app.formatMoney
+import tw.moneybook.app.widgetMoney
 import tw.moneybook.app.inMonth
 import tw.moneybook.app.pendingReimb
 import tw.moneybook.app.ui.Mood
@@ -177,12 +177,12 @@ class MonthWidget : GlanceAppWidget() {
                 }
                 Column(modifier = GlanceModifier.fillMaxWidth()) {
                     Text("本月支出", style = TextStyle(color = t.sub, fontSize = 12.sp))
-                    Text(formatMoney(info.total), style = TextStyle(color = t.ink, fontSize = 26.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+                    Text(widgetMoney(info.total), style = TextStyle(color = t.ink, fontSize = 26.sp, fontWeight = FontWeight.Bold), maxLines = 1)
                     Spacer(GlanceModifier.height(6.dp))
                     if (info.budget > 0L) {
                         val over = info.spent > info.budget
                         Text(
-                            if (over) "已超出預算 ${formatMoney(info.spent - info.budget)}" else "剩餘預算 ${formatMoney(info.left)}",
+                            if (over) "已超出預算 ${widgetMoney(info.spent - info.budget)}" else "剩餘預算 ${widgetMoney(info.left)}",
                             style = TextStyle(color = if (over) t.exp else t.ink, fontSize = 13.sp, fontWeight = FontWeight.Medium),
                             maxLines = 1,
                         )
@@ -227,7 +227,7 @@ class BudgetWidget : GlanceAppWidget() {
                     val over = info.spent > info.budget
                     Text(if (over) "已超出預算" else "當月剩餘預算", style = TextStyle(color = t.sub, fontSize = 12.sp))
                     Text(
-                        formatMoney(if (over) info.spent - info.budget else info.left),
+                        widgetMoney(if (over) info.spent - info.budget else info.left),
                         style = TextStyle(color = if (over) t.exp else t.ink, fontSize = 28.sp, fontWeight = FontWeight.Bold),
                         maxLines = 1,
                     )
@@ -241,7 +241,7 @@ class BudgetWidget : GlanceAppWidget() {
                     Spacer(GlanceModifier.height(6.dp))
                     val perDay = if (!over && info.daysLeft > 0) info.left / info.daysLeft else 0L
                     Text(
-                        if (over) "預算 ${formatMoney(info.budget)}" else "還有 ${info.daysLeft} 天，平均每天 ${formatMoney(perDay)}",
+                        if (over) "預算 ${widgetMoney(info.budget)}" else "還有 ${info.daysLeft} 天，平均每天 ${widgetMoney(perDay)}",
                         style = TextStyle(color = t.sub, fontSize = 12.sp),
                         maxLines = 1,
                     )
@@ -278,7 +278,7 @@ class ReimbWidget : GlanceAppWidget() {
                 if (open.isEmpty()) {
                     Text("都收齊了", style = TextStyle(color = t.ink, fontSize = 22.sp, fontWeight = FontWeight.Bold))
                 } else {
-                    Text(formatMoney(outstanding), style = TextStyle(color = t.exp, fontSize = 26.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+                    Text(widgetMoney(outstanding), style = TextStyle(color = t.exp, fontSize = 26.sp, fontWeight = FontWeight.Bold), maxLines = 1)
                     Spacer(GlanceModifier.height(4.dp))
                     val who = oldest?.first?.ifBlank { "沒填對象" } ?: ""
                     Text(

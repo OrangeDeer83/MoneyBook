@@ -155,6 +155,8 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
 
     // 桌面小工具點下去：直接開記一筆、報銷、常用記帳
     LaunchedEffect(openRequest) {
+        // 鎖著的時候：記一筆不用解鎖（只開記一筆，記完回到鎖住的畫面），其他的打開後還是鎖著
+        if (openRequest != null) vm.lockBypass = vm.locked && tw.moneybook.app.isQuickAdd(openRequest)
         when (openRequest) {
             "add" -> { stack = emptyList(); push(Route.Edit(null)) }
             // 訂閱到期通知：回到首頁（最上面是到期提醒卡）
@@ -231,6 +233,10 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
         liveKeys.clear()
         liveKeys.addAll(now)
     }
+
+    // 把金額蓋起來（首頁的眼睛）：記一筆畫面照常顯示；鎖著從小工具記一筆時，選帳戶看到的餘額也蓋起來
+    val topNow = stack.lastOrNull()
+    tw.moneybook.app.Money.hidden = if (vm.locked) true else vm.data.prefs.hideAmounts && topNow !is Route.Edit
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         AnimatedContent(
@@ -328,6 +334,8 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
                 // 最近分期紀錄（使用者 12/12）：全部（一組一列）、instlog:<分組 id> 那組的紀錄
                 // 每天提醒記帳（使用者 12/12）
                 "remind" -> RemindScreen(vm) { pop() }
+                // 隱私與安全：開 App 要解鎖、把金額蓋起來（使用者 12/12）
+                "privacy" -> PrivacyScreen(vm) { pop() }
                 // 存錢目標（使用者 12/12）：清單、goal:<id> 一個目標、goal:new 新增、goal:edit:<id> 修改
                 "goals" -> GoalsScreen(vm, onOpen = { push(Route.Page(if (it == null) "goal:new" else "goal:$it")) }) { pop() }
                 "goal:new" -> GoalEditScreen(vm, null, onSaved = { stack = stack.dropLast(1) + Route.Page("goal:$it") }) { pop() }
@@ -441,6 +449,9 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
             snackbar,
             Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 90.dp),
         )
+        // 開 App 要解鎖（使用者 12/12）：鎖著就蓋上鎖住的畫面；從小工具記一筆的那一頁不蓋，記完（離開記一筆）又蓋回來、不自動跳解鎖
+        val quickOpen = tw.moneybook.app.isQuickAdd(openRequest)
+        if (vm.locked && !quickOpen && !(vm.lockBypass && topNow is Route.Edit)) LockScreen(vm, auto = !vm.lockBypass)
     }
 }
 

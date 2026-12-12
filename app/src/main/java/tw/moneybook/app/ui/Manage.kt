@@ -180,6 +180,13 @@ fun MeScreen(vm: MoneyViewModel, open: (String) -> Unit) {
         }
         item {
             CuteCard(Modifier.fillMaxWidth(), padding = PaddingValues(8.dp)) {
+                MenuRow(
+                    "vec:lock", "隱私與安全",
+                    listOfNotNull(
+                        if (d.prefs.lockOn) "開 App 要解鎖" else null,
+                        if (d.prefs.hideAmounts) "金額蓋起來" else null,
+                    ).joinToString("・").ifEmpty { "開 App 要解鎖、把金額蓋起來" },
+                ) { open("privacy") }
                 MenuRow("vec:palette", "外觀與吉祥物", "${palOf(d.prefs.palette).name}・" + (if (mascot == "none") "不顯示吉祥物" else mascotDefaultName(mascot))) { open("appearance") }
                 MenuRow("vec:save", "備份與匯入匯出", "備份檔、CSV、清除所有資料") { open("data") }
                 MenuRow("vec:info", "關於記帳本", "隱私說明、免責聲明、開源授權") { open("about") }
