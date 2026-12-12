@@ -268,6 +268,7 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
         rangeEnd = maxOf(a, b)
     }
     var celebrateTick by mutableIntStateOf(0)
+        private set
 
     // ───── 開 App 要解鎖（見 Lock.kt） ─────
 
@@ -318,7 +319,6 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 把金額蓋起來（首頁的眼睛、隱私與安全） */
     fun setHideAmounts(on: Boolean) = update { it.copy(prefs = it.prefs.copy(hideAmounts = on)) }
-        private set
 
     private val _messages = MutableSharedFlow<UiMsg>(extraBufferCapacity = 8)
     val messages: SharedFlow<UiMsg> = _messages
