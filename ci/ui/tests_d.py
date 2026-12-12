@@ -10111,7 +10111,8 @@ def t_land_rail_right():
         d.tap(min([n for n in ns if n.text == "帳戶" and n.cx > 0.8 * w], key=lambda n: n.cy))
         d.wait_text("總資產", timeout=10)
         d.time.sleep(1)
-        d.tap_text("現金")
+        # 「現金」是收起來的類別標題，點帳戶卡片「測試銀行」
+        d.tap_text("測試銀行")
         d.wait_text("更新餘額", timeout=10)
         d.time.sleep(1)
         ns = d.shot("帳戶明細有導覽列")
