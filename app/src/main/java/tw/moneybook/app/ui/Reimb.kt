@@ -1318,6 +1318,21 @@ private fun ReimbReceivePage(vm: MoneyViewModel, who: String, onBack: () -> Unit
     // 沒勾選的帳這次不收：給一個空的結果，位置和 claims 對齊
     val outcomes = claims.map { c -> activeOut.firstOrNull { it.key == c.key } ?: ClaimOutcome(c.key, restOf(c), emptyList()) }
     val sumCredit = outcomes.sumOf { it.credit }
+    // 下面每一筆的金額格（只有一種幣別時才有）：改了某一筆，其他筆固定成現在分到的，上面變成加起來的（見 editOneClaim）
+    val l0Cur = curOf(lines[0])
+    val l0Dec = decOf(lines[0])
+    fun unitStr(u: Long): String = if (l0Cur.isNotEmpty()) fxExpr(u, l0Dec) else u.toString()
+    val fieldClaims = if (multi) emptyList() else active.filter { restOf(it) > 0L && (l0Cur.isEmpty() || claimCur(it.txn) == l0Cur) }
+    fun autoUnits(c: Claim): Long = outcomes.firstOrNull { it.key == c.key }?.parts?.firstOrNull { it.line == 0 }?.units ?: 0L
+    fun editClaim(c: Claim, v: String) {
+        val txt = if (l0Cur.isNotEmpty()) fxInput(v, l0Dec) else v.filter { ch -> ch.isDigit() }.take(9)
+        val units = (if (l0Cur.isNotEmpty()) parseFx(txt, l0Dec) else txt.toLongOrNull()) ?: 0L
+        val (m, total) = editOneClaim(fieldClaims.associate { a -> a.key to (overrideAmounts[a.key] ?: autoUnits(a)) }, c.key, units)
+        m.forEach { (k, u) -> if (k != c.key) overrides[k] = unitStr(u) }
+        overrides[c.key] = txt
+        lines[0].text = unitStr(total)
+        amountTouched = true
+    }
     // 勾選變了，收到的金額預設跟著變成勾選的合計（逐筆改的金額和追款選擇都重來）
     val selKey = active.joinToString(",") { it.key } + "|" + activeDebts.joinToString(",") { "${it.key}" }
     LaunchedEffect(selKey) {
@@ -1435,6 +1450,9 @@ private fun ReimbReceivePage(vm: MoneyViewModel, who: String, onBack: () -> Unit
                             error = nv.on("line$li"),
                         )
                         nv.Message("line$li")
+                        if (!multi && overrides.isNotEmpty()) {
+                            Text("＝ 下面加起來；改這裡就重新照舊到新分", style = MaterialTheme.typography.labelSmall, color = cute.sub)
+                        }
                         Spacer(Modifier.height(8.dp))
                         Text("存進哪個帳戶", style = MaterialTheme.typography.labelMedium, color = cute.sub)
                         Spacer(Modifier.height(4.dp))
@@ -1469,7 +1487,7 @@ private fun ReimbReceivePage(vm: MoneyViewModel, who: String, onBack: () -> Unit
                 }
 
                 Text(
-                    if (multi) "勾選對方這次已經給的帳（外幣先沖同幣別的帳，台幣再沖剩下的，由舊到新）" else "勾選對方這次已經給的帳（由舊到新自動分配，可以直接改金額）",
+                    if (multi) "勾選對方這次已經給的帳（外幣先沖同幣別的帳，台幣再沖剩下的，由舊到新）" else "勾選對方這次已經給的帳（由舊到新自動分配；改了某一筆，上面跟著變成加起來的）",
                     style = MaterialTheme.typography.labelLarge, color = cute.sub,
                 )
                 claims.forEachIndexed { i, c ->
@@ -1514,7 +1532,7 @@ private fun ReimbReceivePage(vm: MoneyViewModel, who: String, onBack: () -> Unit
                                 if (single && isOn(c) && restOf(c) > 0L) {
                                     AmountField(
                                         overrides[c.key] ?: (if (cur0.isNotEmpty()) fxExpr(part0?.units ?: 0L, decOf(l0)) else (part0?.units ?: 0L).toString()),
-                                        { v -> overrides[c.key] = if (cur0.isNotEmpty()) fxInput(v, decOf(l0)) else v.filter { ch -> ch.isDigit() }.take(9) },
+                                        { v -> editClaim(c, v) },
                                         "收", "這筆收多少", Modifier.width(120.dp), dec = if (cur0.isNotEmpty()) decOf(l0) else 0,
                                         prefix = accOf(l0)?.takeIf { it.isForeign }?.cur?.symbol?.trim() ?: tw.moneybook.app.Money.twd,
                                     )

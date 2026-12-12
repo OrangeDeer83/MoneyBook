@@ -130,3 +130,14 @@ fun AppData.withRepayAndOffset(
     if (parts.isEmpty()) return if (claimKeys.isEmpty()) null else base
     return base.withDebtsRepaid(who, parts, day, time)
 }
+
+/**
+ * 收款頁下面改了某一筆（使用者 12/12：上面「這次收到多少」和下面每一筆要永遠一樣，按鈕照上面）：
+ * 其他筆固定成現在分到的金額（shown），這一筆換成 value；回傳每一筆的金額和加起來的合計（上面改成這個）。
+ * 要重來就改上面：照舊到新重新分（見 allocateReceipt）。
+ */
+fun editOneClaim(shown: Map<String, Long>, key: String, value: Long): Pair<Map<String, Long>, Long> {
+    val m = LinkedHashMap(shown)
+    m[key] = value
+    return m to m.values.sum()
+}
