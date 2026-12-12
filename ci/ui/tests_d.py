@@ -9881,8 +9881,8 @@ def t_land_edit():
                 and bool(keys7) and keys7[0].cx > 0.5 * w, [(n.text, n.cx) for n in ns if n.text][:30])
         d.check("跟直的一樣：備註在上、鍵盤在下，完成鍵整個看得到", bool(note) and bool(keys7) and note.cy < keys7[0].cy and bool(done) and done[0].y2 <= hh,
                 [(n.text, n.cy, n.y2) for n in ns if n.text in ("備註（選填）", "7", "完成")])
-        d.check("左邊留著導覽列（我的）和明細（drink），摘要收起來（看不到本月支出）",
-                bool(rail(ns, "我的")) and any("drink" in n.text and n.cx < 0.5 * w for n in ns)
+        d.check("左邊留著導覽列（我的）和明細（lunch），摘要收起來（看不到本月支出）",
+                bool(rail(ns, "我的")) and any("lunch" in n.text and n.cx < 0.5 * w for n in ns)
                 and not any(n.text == "本月支出" and n.x2 - n.x1 > 20 for n in ns),
                 [(n.text, n.cx, n.x2 - n.x1) for n in ns if n.text][:30])
         # 填到一半：備註打 rot、金額 250
@@ -9907,9 +9907,8 @@ def t_land_edit():
             day = [n for n in ns if n.text.startswith("今天") and n.cx > 0.5 * w]
             if day:
                 break
-            nt = d.first(ns, "rot") or d.first(ns, "支出")
-            y0 = int(nt.cy) if nt else int(hh * 0.3)
-            d.swipe(int(w * 0.75), y0 + 60, int(w * 0.75), max(y0 - 140, 10))
+            # 在面板上半部能捲的那一塊（標題列和金額中間）往上滑
+            d.swipe(int(w * 0.75), int(hh * 0.40), int(w * 0.75), int(hh * 0.19))
             d.time.sleep(0.8)
         d.shot("面板往上捲：日期、帳戶")
         if day:
@@ -9985,27 +9984,28 @@ def t_land_switch():
         ns = d.nodes()
         w = max([n.x2 for n in ns] + [1])
 
-        def row(name):
-            ns = d.nodes()
-            c = [n for n in ns if n.text == name and n.cx < 0.5 * w]
-            if not c:
-                for _ in range(3):
-                    d.swipe(int(w * 0.3), int(max(n.y2 for n in ns) * 0.75), int(w * 0.3), int(max(n.y2 for n in ns) * 0.35))
-                    d.time.sleep(0.8)
-                    ns = d.nodes()
-                    c = [n for n in ns if n.text == name and n.cx < 0.5 * w]
-                    if c:
-                        break
-            return c[0] if c else None
+        def row(name, right=False):
+            """明細裡的某一筆：面板開著時明細在左半邊，還沒開時在右半邊；看不到就往下捲"""
+            side = (lambda n: n.cx > 0.5 * w) if right else (lambda n: n.cx < 0.5 * w)
+            x = int(w * (0.78 if right else 0.3))
+            for _ in range(6):
+                ns = d.nodes()
+                c = [n for n in ns if n.text == name and side(n)]
+                if c:
+                    return c[0]
+                hh = max(n.y2 for n in ns)
+                d.swipe(x, int(hh * 0.75), x, int(hh * 0.4))
+                d.time.sleep(0.8)
+            return None
 
         def editing_note():
             ns = d.nodes()
             return [n.text for n in ns if n.text.startswith("drink") and n.cx > 0.5 * w]
 
         # 點 drink2：面板打開，明細移到左邊
-        ns = d.nodes()
-        r2 = [n for n in ns if n.text == "drink2"]
-        d.tap(r2[0])
+        r2 = row("drink2", right=True)
+        d.check("首頁右邊明細找得到 drink2", bool(r2))
+        d.tap(r2)
         f.edit_open()
         d.time.sleep(1.2)
         ns = d.shot("點 drink2：面板打開")
@@ -10060,8 +10060,17 @@ def t_land_rail_right():
         land(True)
         ns = d.nodes()
         d.tap(rail(ns, "我的"))
-        d.wait_text("外觀與吉祥物", timeout=10)
-        d.tap_text("外觀與吉祥物")
+        d.wait_text("帳本管理", timeout=10)
+        w = max([n.x2 for n in d.nodes()] + [1])
+        for _ in range(10):
+            ns = d.nodes()
+            ap = [n for n in ns if n.text == "外觀與吉祥物"]
+            if ap:
+                break
+            hh = max(n.y2 for n in ns)
+            d.swipe(int(w * 0.55), int(hh * 0.75), int(w * 0.55), int(hh * 0.35))
+            d.time.sleep(0.6)
+        d.tap(ap[0] if ap else d.wait_text("外觀與吉祥物", timeout=5))
         d.wait_text("配色", timeout=10)
         for _ in range(8):
             if d.has(d.nodes(), "橫拿時選單放在", True):
