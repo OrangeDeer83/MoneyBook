@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -115,9 +116,9 @@ private val RouteStackSaver = Saver<List<Route>, ArrayList<String>>(
     },
 )
 
-private data class TabItem(val label: String, val icon: ImageVector)
+internal data class TabItem(val label: String, val icon: ImageVector)
 
-private val Tabs = listOf(
+internal val Tabs = listOf(
     TabItem("明細", AppIcons.ListAlt),
     TabItem("帳戶", AppIcons.Wallet),
     TabItem("統計", AppIcons.PieChart),
@@ -237,11 +238,13 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
     // 把金額蓋起來（首頁的眼睛）：記一筆畫面照常顯示；鎖著從小工具記一筆時，選帳戶看到的餘額也蓋起來
     val topNow = stack.lastOrNull()
     tw.moneybook.app.Money.hidden = if (vm.locked) true else vm.data.prefs.hideAmounts && topNow !is Route.Edit
+    // 寬版（手機橫拿、平板，見 Wide.kt）：只換 Modifier、不換組合結構，轉方向時各頁記住的東西才不會不見
+    val wide = isWide()
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         AnimatedContent(
             targetState = stack.lastOrNull(),
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().wideSideInsets(wide),
             transitionSpec = {
                 // 返回（原本那頁已不在堆疊裡）往右退場；進記一筆／編輯從下方滑上來；其他頁從右邊滑入
                 val popping = initialState != null && initialState !in stack
@@ -255,6 +258,9 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
             label = "route",
         ) { top ->
         pageStates.SaveableStateProvider(top?.let { encodeRoute(it) } ?: "tabs") {
+        // 寬版：一般頁面置中、最寬 600dp（主畫面、記一筆用整個寬度）
+        Box(Modifier.fillMaxSize(), contentAlignment = if (wide) Alignment.TopCenter else Alignment.TopStart) {
+        Box(Modifier.fillMaxHeight().pageMax(wide && top is Route.Page).fillMaxWidth()) {
         when (top) {
             null -> MainTabs(
                 vm = vm,
@@ -395,6 +401,8 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
         }
         }
         }
+        }
+        }
         // 買賣連動的轉帳：點進去改 → 提示去改買賣；左滑刪除 → 問要不要連買賣一起刪
         vm.linkedEditAsk?.let { tid ->
             val tr = vm.linkedTradeOf(tid)
@@ -449,7 +457,8 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
         ConfettiOverlay(vm)
         SnackbarHost(
             snackbar,
-            Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 90.dp),
+            // 寬版沒有底部導覽列
+            Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (wide) 16.dp else 90.dp),
         )
         // 開 App 要解鎖（使用者 12/12）：鎖著就蓋上鎖住的畫面；從小工具記一筆的那一頁不蓋，記完（離開記一筆）又蓋回來、不自動跳解鎖
         val quickOpen = tw.moneybook.app.isQuickAdd(openRequest)
@@ -466,8 +475,15 @@ private fun MainTabs(
     onEdit: (Long) -> Unit,
     open: (String) -> Unit,
 ) {
-    Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f).fillMaxWidth().statusBarsPadding()) {
+    // 寬版：導覽列在左邊；帳戶、我的、日曆置中最寬 600dp，首頁（左摘要右明細）、統計（一排 2～3 張）用整個寬度
+    val wide = isWide()
+    val center = wide && (tab == 1 || tab == 3 || (tab == 0 && vm.homeCalendar))
+    NavFrame(wide, content = {
+        Box(
+            Modifier.fillMaxSize().statusBarsPadding().then(if (wide) Modifier.navigationBarsPadding() else Modifier),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            Box(Modifier.fillMaxHeight().pageMax(center).fillMaxWidth()) {
             when (tab) {
                 0 -> if (vm.homeCalendar) CalendarScreen(vm, onEdit) else HomeScreen(
                     vm, onEdit,
@@ -482,9 +498,11 @@ private fun MainTabs(
                 2 -> StatsScreen(vm, onSearch = { open("search") }, onDrill = { open("drill") }, onLayout = { open("layout:$it") }, onAsset = { open("asset") }, onDay = { open("day:$it") })
                 else -> MeScreen(vm, open)
             }
+            }
         }
-        BottomBar(tab, onTab, onAdd)
-    }
+    }, bar = {
+        if (wide) SideRail(tab, onTab, onAdd) else BottomBar(tab, onTab, onAdd)
+    })
 }
 
 @Composable
