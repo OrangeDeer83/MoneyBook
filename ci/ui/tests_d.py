@@ -9137,8 +9137,9 @@ def t_receive_minus_my_debt():
         return
     d.tap(boxes[1])
     d.time.sleep(1)
+    find_or_scroll(lambda n: n.text == "抵 $300", "計程車那列的抵 $300")   # 上面的合計多兩行，計程車被往下推
     ns = d.shot("勾了計程車")
-    d.check("寫抵 $300、計程車那列「抵 $300」", d.has(ns, "抵 $300", True), [n.text for n in ns if n.text][:40])
+    d.check("計程車那列「抵 $300」", d.has(ns, "抵 $300", True), [n.text for n in ns if n.text][:40])
     d.check("蛋糕寫「用我欠的抵掉 $300，還要收 $500」", d.has(ns, "用我欠的抵掉 $300，還要收 $500", True), [n.text for n in ns if n.text][:40])
     d.check("收到的金額變成 500", "500" in [e.text for e in d.edits()], [e.text for e in d.edits()])
     d.swipe(540, 900, 540, 1700, 600)
@@ -9152,11 +9153,11 @@ def t_receive_minus_my_debt():
     ns = d.shot("確認後")
     d.check("跳「已收到 $500，和 Hua 互相抵銷 $300」", d.has(ns, "已收到 $500，和 Hua 互相抵銷 $300", True), [n.text for n in ns if n.text][:20])
     d.time.sleep(4)
-    f.tap_person("Hua")
-    f.person_page()
-    f.person_tab("紀錄")
-    ns = d.shot("Hua 的紀錄")
-    d.check("紀錄有收到 $500 和互相抵銷", any("收到 $500" in n.text for n in ns) and any("互相抵銷" in n.text for n in ns), [n.text for n in ns if n.text][:20])
+    # 都結清了，Hua 不在總覽的欠我清單：看總覽的紀錄
+    d.tap_text("紀錄", exact=True)
+    d.time.sleep(1)
+    ns = d.shot("總覽的紀錄")
+    d.check("紀錄有 Hua 的收款 +$500 和互相抵銷", d.has(ns, "+$500", True) and any("互相抵銷" in n.text for n in ns), [n.text for n in ns if n.text][:20])
 
 
 @case(D, "還款時勾「Hua 欠我」的帳：從要還的錢扣掉，Hua 欠的 $800 比我欠的 $300 多就只抵 $300，按「確認抵銷」不用選帳戶（預設不勾）", visual=True)
@@ -9176,6 +9177,7 @@ def t_repay_minus_their_claim():
         return
     d.tap(boxes[-1])
     d.time.sleep(1)
+    find_or_scroll(lambda n: "只抵 $300" in n.text, "只抵 $300 那行")
     ns = d.shot("勾了蛋糕")
     d.check("蛋糕那列「抵 $300」，下面寫只抵 $300", d.has(ns, "抵 $300", True) and d.has(ns, "只抵 $300", False), [n.text for n in ns if n.text][:40])
     d.check("按鈕變成「確認抵銷 $300」", d.has(ns, "確認抵銷 $300", True), [n.text for n in ns if "確認" in n.text])
