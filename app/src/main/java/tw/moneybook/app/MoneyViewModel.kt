@@ -307,6 +307,8 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
         // 最近分期紀錄只留 30 天
         val now = System.currentTimeMillis()
         if (data.instLogs.any { now - it.at >= INST_LOG_KEEP_MS }) data = data.copy(instLogs = data.instLogs.filter { now - it.at < INST_LOG_KEEP_MS })
+        // 舊版刪掉「不追了」的收款後卡住的報銷（結案卻沒有收款）：恢復成還沒收
+        data = data.withStuckReimbReopened()
         tw.moneybook.app.ui.UserPics.sync(data.pics)
         // 訂閱到期通知：每次打開 App 重排一次定時檢查（換時區、改時間後也對得上）
         try {
@@ -1225,41 +1227,16 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
         toast("已收到 ${list.filter { it.amount > 0L }.map { it.txnId to it.index }.distinct().size} 筆報銷，共 ${formatMoney(list.sumOf { it.amount })}")
     }
 
-    /** 改動某個對象的收款紀錄後，重新判斷這個對象是否收齊 */
-    private fun changePays(txnId: Long, itemIndex: Int, f: (List<ReimbPay>) -> List<ReimbPay>) {
-        update { d ->
-            d.copy(txns = d.txns.map { t ->
-                if (t.id != txnId) t
-                else {
-                    val items = t.items.toMutableList()
-                    val cur = items.getOrNull(itemIndex)
-                    if (cur == null) t
-                    else {
-                        val pays = f(cur.pays)
-                        val received = pays.sumOf { it.amount }
-                        val closed = when {
-                            received >= cur.amount -> true
-                            cur.received >= cur.amount -> false
-                            else -> cur.closed
-                        }
-                        items[itemIndex] = cur.copy(pays = pays, closed = closed)
-                        t.withItems(items)
-                    }
-                }
-            })
-        }
-    }
-
     /** 修改一筆收款（金額、帳戶、日期） */
     fun editReimbPay(txnId: Long, itemIndex: Int, payIndex: Int, pay: ReimbPay) {
-        changePays(txnId, itemIndex) { list -> list.toMutableList().also { if (payIndex in it.indices) it[payIndex] = pay } }
+        update { it.withReimbPays(txnId, itemIndex, deleting = false) { list -> list.toMutableList().also { l -> if (payIndex in l.indices) l[payIndex] = pay } } }
         toast("已修改這筆收款")
     }
 
     /** 刪除一筆收款，並提供「復原」 */
     fun deleteReimbPay(txnId: Long, itemIndex: Int, payIndex: Int) {
         val old = data.txns.firstOrNull { it.id == txnId } ?: return
-        changePays(txnId, itemIndex) { list -> list.filterIndexed { i, _ -> i != payIndex } }
+        update { it.withReimbPays(txnId, itemIndex, deleting = true) { list -> list.filterIndexed { i, _ -> i != payIndex } } }
         _messages.tryEmit(UiMsg("已刪除這筆收款", "復原") {
             val now = data
             if (now.txns.any { it.id == txnId }) commit(now.copy(txns = now.txns.map { if (it.id == txnId) old else it }))

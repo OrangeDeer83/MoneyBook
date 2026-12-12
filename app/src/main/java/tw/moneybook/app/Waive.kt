@@ -88,3 +88,40 @@ fun AppData.withWaiveRemoved(id: Long): AppData? {
     }
     return copy(txns = newTxns, waives = waives.filter { it.id != id })
 }
+
+/** 這一項報銷是不是被免除或分帳結清結案的（那些有自己的紀錄，刪掉那筆紀錄才恢復） */
+fun AppData.reimbClosedByRecord(txnId: Long, index: Int): Boolean {
+    val k = reimbKey(txnId, index)
+    return waives.any { it.owedToMe && k in it.items } || settles.any { k in it.closed }
+}
+
+/**
+ * 改動某一項報銷的收款（修改或刪除）後，重新判斷結案：收齊了就結案；本來收齊、改了變不夠就恢復成還在追。
+ * 刪掉收款時，收款那時選的「不追了」也一起取消（使用者 12/12：不然沒有任何收款卻還是結案，改不了也找不到紀錄）；
+ * 免除、分帳結清結案的照樣結案，刪掉那筆紀錄才恢復。
+ */
+fun AppData.withReimbPays(txnId: Long, itemIndex: Int, deleting: Boolean, f: (List<ReimbPay>) -> List<ReimbPay>): AppData =
+    copy(txns = txns.map { t ->
+        val cur = if (t.id == txnId) t.items.getOrNull(itemIndex) else null
+        if (cur == null) t
+        else {
+            val pays = f(cur.pays)
+            val closed = when {
+                pays.sumOf { it.amount } >= cur.amount -> true
+                cur.received >= cur.amount -> false
+                deleting && !reimbClosedByRecord(txnId, itemIndex) -> false
+                else -> cur.closed
+            }
+            t.withItems(t.items.toMutableList().also { it[itemIndex] = cur.copy(pays = pays, closed = closed) })
+        }
+    })
+
+/** 舊版刪掉收款留下來的：結案、沒有任何收款、也不是免除或分帳結清的，恢復成還沒收；沒有就回傳自己 */
+fun AppData.withStuckReimbReopened(): AppData {
+    fun stuck(t: Txn, i: Int, r: ReimbItem) = r.closed && r.pays.isEmpty() && r.amount > 0L && !reimbClosedByRecord(t.id, i)
+    if (txns.none { t -> t.reimbItems.withIndex().any { (i, r) -> stuck(t, i, r) } }) return this
+    return copy(txns = txns.map { t ->
+        if (t.reimbItems.withIndex().none { (i, r) -> stuck(t, i, r) }) t
+        else t.withItems(t.reimbItems.mapIndexed { i, r -> if (stuck(t, i, r)) r.copy(closed = false) else r })
+    })
+}
