@@ -9469,13 +9469,29 @@ def t_hide_amounts():
     d.check("再點一次恢復顯示 $1,234", d.has(ns, "$1,234", True), [n.text for n in ns if "$" in n.text][:10])
 
 
-def enter_pin(pin="1234"):
-    """手機的解鎖視窗（沒有指紋，直接問螢幕鎖 PIN 碼）"""
-    d.time.sleep(2)
+def focus_win():
+    """目前在最上面的視窗（解鎖視窗是系統的，找不到 App 的元件）"""
+    out = d.sh("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'")
+    return " | ".join(x.strip() for x in out.splitlines() if x.strip())[:300]
+
+
+def enter_pin(label, pin="1234"):
+    """手機的解鎖視窗（沒有指紋，直接問螢幕鎖 PIN 碼）：等系統的 PIN 畫面出來再輸入"""
+    win = ""
+    for _ in range(10):
+        d.time.sleep(1)
+        win = focus_win()
+        if "MainActivity" not in win.split("mFocusedApp")[0]:
+            break
+    d.note(f"{label}：{win}")
+    d.shot(label)
     d.sh(f"input text {pin}")
     d.time.sleep(0.5)
     d.sh("input keyevent 66")
     d.time.sleep(2.5)
+    d.note("輸入後：" + focus_win())
+    log = d.sh("logcat -d -t 300 | grep -iE 'biometric|credential|moneybook|AndroidRuntime' | tail -25")
+    d.note("logcat：" + log[-1500:])
 
 
 @case(D, "開 App 要解鎖：手機設了 PIN 碼後，隱私與安全打開解鎖（要先輸入 PIN）；離開再回來是「記帳本已上鎖」，輸入 PIN 解鎖；從小工具記一筆不用解鎖，離開記一筆又鎖著", visual=True)
@@ -9487,8 +9503,7 @@ def t_lock_unlock():
         sw = d.wait(lambda n: n.desc == "開記帳本要解鎖" and n.checkable, 10, "開記帳本要解鎖")
         d.check("「開記帳本要解鎖」預設關著", not sw.checked)
         d.tap(sw)
-        d.shot("打開時先要解鎖")
-        enter_pin()
+        enter_pin("打開時先要解鎖")
         ns = d.shot("打開了")
         d.check("輸入 PIN 後打開：多了離開多久後要重新解鎖（1 分鐘）、切換 App 時把畫面蓋住、桌面小工具也隱藏金額",
                 d.has(ns, "離開多久後要重新解鎖", True) and d.has(ns, "1 分鐘", True) and d.has(ns, "切換 App 時把畫面蓋住", True), [n.text for n in ns if n.text][:25])
@@ -9505,7 +9520,7 @@ def t_lock_unlock():
         d.time.sleep(2)
         ns = d.shot("回到 App")
         d.check("離開再回來：記帳本已上鎖，自動跳出解鎖", any(n.text == "記帳本已上鎖" for n in ns) or any("PIN" in n.text for n in ns), [n.text for n in ns if n.text][:20])
-        enter_pin()
+        enter_pin("解鎖記帳本")
         ns = d.shot("解鎖後")
         d.check("輸入 PIN 解鎖後回到 App（看得到隱私與安全）", d.has(ns, "隱私與安全", True) and not d.has(ns, "記帳本已上鎖", True), [n.text for n in ns if n.text][:20])
         # 從桌面小工具記一筆：鎖著也直接開記一筆
