@@ -167,6 +167,8 @@ object Codec {
                 .put("subNotify", p.subNotify).put("subNotifyTime", p.subNotifyTime)
                 .put("subNotifyRepeat", p.subNotifyRepeat).put("subNotifyAhead", p.subNotifyAhead).put("preorderNotify", p.preorderNotify)
                 .put("cardNotify", p.cardNotify).put("shopOpen", p.shopOpen)
+                .put("remind", p.remind).put("remindTime", p.remindTime).put("remindDays", p.remindDays)
+                .put("remindSkipDone", p.remindSkipDone).put("remindQuietDay", p.remindQuietDay)
         )
         return root.toString()
     }
@@ -329,6 +331,11 @@ object Codec {
             preorderNotify = po.optBoolean("preorderNotify", true),
             cardNotify = po.optBoolean("cardNotify", true),
             shopOpen = po.optBoolean("shopOpen", true),
+            remind = po.optBoolean("remind", false),
+            remindTime = po.optInt("remindTime", 22 * 60).coerceIn(0, 24 * 60 - 1),
+            remindDays = po.optInt("remindDays", REMIND_ALL_DAYS) and REMIND_ALL_DAYS,
+            remindSkipDone = po.optBoolean("remindSkipDone", true),
+            remindQuietDay = po.optLong("remindQuietDay", -1L),
         )
         val settles = objects(root.optJSONArray("settles")) { o ->
             Settle(

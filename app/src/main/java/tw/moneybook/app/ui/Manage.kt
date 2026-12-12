@@ -160,6 +160,10 @@ fun MeScreen(vm: MoneyViewModel, open: (String) -> Unit) {
                     val n = d.instLogGroups(System.currentTimeMillis()).size
                     if (n == 0) "整組重新編輯、結清、刪掉的分期，30 天內可以改回去" else "最近 30 天改過 $n 組"
                 }) { open("instlogs") }
+                MenuRow(
+                    "vec:bell", "提醒記帳",
+                    if (d.prefs.remind) "${tw.moneybook.app.remindDaysText(d.prefs.remindDays)}・${noticeTimeText(d.prefs.remindTime)}" else "每天提醒你記帳，今天記過就不吵",
+                ) { open("remind") }
                 MenuRow("vec:ticket", "桌面小工具", if (d.widgetLayouts.isEmpty()) "自己組一個：挑區塊、排順序" else "自己組的排版 ${d.widgetLayouts.size} 份") { open("widgets") }
                 MenuRow("vec:receipt", "刷卡通知", if (d.notiApps.isEmpty()) "讀銀行的刷卡通知，自動幫你記（先收集通知）" else "讀 ${d.notiApps.size} 個 App 的通知") { open("cardnoti") }
                 MenuRow(

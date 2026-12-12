@@ -69,6 +69,11 @@ object SubNotifier {
      * App 打開、改設定、開機後都會重排
      */
     fun schedule(ctx: Context, p: Prefs) {
+        // 每天提醒記帳用自己的時間，一起重排
+        try {
+            RemindNotifier.schedule(ctx, p)
+        } catch (_: Exception) {
+        }
         val am = ctx.getSystemService(AlarmManager::class.java) ?: return
         val pi = checkIntent(ctx)
         if (!p.subNotify && !p.preorderNotify && !p.cardNotify) {
@@ -200,7 +205,7 @@ class SubNotifyReceiver : BroadcastReceiver() {
     }
 }
 
-/** 開機、App 更新後重排定時檢查；SUB_CHECK 也可以從外面叫（只會檢查、發提醒，不會改資料，畫面測試用） */
+/** 開機、App 更新後重排定時檢查；SUB_CHECK 也可以從外面叫（只會檢查、發提醒（含提醒記帳），不會改資料，畫面測試用） */
 class SubBootReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         val d = SubNotifier.current(ctx)
@@ -208,6 +213,7 @@ class SubBootReceiver : BroadcastReceiver() {
             SubNotifier.post(ctx, d, silent = false)
             PreorderNotifier.post(ctx, d, silent = false)
             EstNotifier.post(ctx, d)
+            RemindNotifier.post(ctx, d)
         }
         SubNotifier.schedule(ctx, d.prefs)
         tw.moneybook.app.widget.WidgetTick.schedule(ctx)

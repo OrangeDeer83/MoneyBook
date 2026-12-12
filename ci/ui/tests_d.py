@@ -9229,3 +9229,90 @@ def t_receive_amounts_sum():
     d.check("改上面就重新照舊到新分：蛋糕 200、午餐 0", [e.text for e in ed][:3] == ["200", "200", "0"], [e.text for e in ed])
     d.check("按鈕是「確認收款 $200」", d.has(ns, "確認收款 $200", True), [n.text for n in ns if "確認" in n.text])
 
+
+@case(D, "提醒記帳：我的 → 提醒記帳打開開關（晚上 10:00、每天），今天還沒記帳就由吉祥物發通知；按「今天沒花錢」通知收掉，今天不再提醒；只勾平日的話週末不提醒", visual=True)
+def t_remind_daily():
+    # 使用者 12/12：每天提醒記帳（草圖 ci-out/remind_plan.png）
+    d.fresh(S.Seed(f.today()).json())
+    f.me_page("提醒記帳")
+    d.wait_text("每天提醒我記帳", timeout=10)
+    ns = d.shot("提醒記帳頁")
+    sw = next((n for n in ns if n.desc == "每天提醒我記帳" and n.checkable), None)
+    d.check("有「每天提醒我記帳」開關，預設關著", sw is not None and not sw.checked, [n.desc for n in ns if n.checkable])
+    if sw:
+        d.tap(sw)
+        d.time.sleep(2)
+        allow = next((n for n in d.nodes() if n.text in ("Allow", "允許", "ALLOW")), None)
+        if allow:
+            d.shot("系統問通知權限")
+            d.tap(allow)
+            d.time.sleep(1.5)
+    ns = d.shot("打開提醒")
+    d.check("打開後：提醒時間晚上 10:00、哪幾天（每天）、今天已經記過就不提醒、先送一則試試看",
+            d.has(ns, "晚上 10:00", True) and d.has(ns, "每天", True) and d.has(ns, "今天已經記過就不提醒", True) and d.has(ns, "先送一則試試看", True),
+            [n.text for n in ns if n.text][:30])
+    # 模擬到了提醒時間（App 每天定時做的檢查）
+    d.sh(f"am broadcast -n {d.PKG}/tw.moneybook.app.notify.SubBootReceiver -a tw.moneybook.app.SUB_CHECK")
+    d.time.sleep(2)
+    d.sh("cmd statusbar expand-notifications")
+    d.time.sleep(2)
+    ns = d.shot("通知欄")
+    d.check("吉祥物發的通知：小鹿：今天還沒記帳喔", d.has(ns, "小鹿：今天還沒記帳喔"), [n.text for n in ns if n.text][:25])
+    btn = d.first(ns, "今天沒花錢", True)
+    d.check("通知上有「記一筆」「今天沒花錢」", btn is not None and d.has(ns, "記一筆", True))
+    if btn:
+        d.tap(btn)
+        d.time.sleep(2.5)
+    ns = d.shot("按了今天沒花錢")
+    d.check("按了之後通知收掉", not d.has(ns, "小鹿：今天還沒記帳喔"), [n.text for n in ns if n.text][:25])
+    d.sh("cmd statusbar collapse")
+    d.time.sleep(1)
+    d.sh(f"am broadcast -n {d.PKG}/tw.moneybook.app.notify.SubBootReceiver -a tw.moneybook.app.SUB_CHECK")
+    d.time.sleep(2)
+    d.sh("cmd statusbar expand-notifications")
+    d.time.sleep(2)
+    ns = d.shot("再檢查一次")
+    d.check("今天不再提醒", not d.has(ns, "小鹿：今天還沒記帳喔"), [n.text for n in ns if n.text][:25])
+    d.sh("cmd statusbar collapse")
+    d.time.sleep(1)
+    # 只勾平日：今天是週末的話寫「平日（週一到週五）」；換成只留今天以外的天
+    for ch in "六日":
+        d.tap(d.wait(lambda n: n.desc == "週" + ch, 10, "週" + ch))
+        d.time.sleep(0.6)
+    ns = d.shot("只勾平日")
+    d.check("取消週六、週日後寫「平日（週一到週五）」", d.has(ns, "平日（週一到週五）", True), [n.text for n in ns if n.text][:30])
+
+
+@case(D, "提醒記帳：今天已經記過一筆就不提醒；點通知（或「記一筆」）打開記一筆", visual=True)
+def t_remind_skip_done():
+    import json as _j
+    o = _j.loads(S.Seed(f.today()).json())
+    o.setdefault("prefs", {})["remind"] = True
+    d.fresh(_j.dumps(o, ensure_ascii=False))
+    # 先試試看：不管今天記過沒有都會發，點通知打開記一筆
+    f.me_page("提醒記帳")
+    d.tap_text("先送一則試試看", exact=True)
+    d.time.sleep(2)
+    d.sh("cmd statusbar expand-notifications")
+    d.time.sleep(2)
+    ns = d.shot("試試看的通知")
+    n = d.first(ns, "記一筆", True)
+    d.check("先送一則試試看：收到「小鹿：今天還沒記帳喔」", d.has(ns, "小鹿：今天還沒記帳喔") and n is not None, [x.text for x in ns if x.text][:25])
+    if n:
+        d.tap(n)
+        d.time.sleep(2.5)
+    ns = d.shot("按了記一筆")
+    d.check("按「記一筆」打開記一筆", d.has(ns, "備註（選填）", True) and d.has(ns, "完成", True), [x.text for x in ns if x.text][:25])
+    if not d.has(ns, "完成", True):
+        return
+    # 記一筆 $120 → 今天記過了，到了提醒時間不發
+    f.keypad("120")
+    f.save_edit()
+    d.time.sleep(1)
+    d.sh(f"am broadcast -n {d.PKG}/tw.moneybook.app.notify.SubBootReceiver -a tw.moneybook.app.SUB_CHECK")
+    d.time.sleep(2)
+    d.sh("cmd statusbar expand-notifications")
+    d.time.sleep(2)
+    ns = d.shot("記了一筆之後到了提醒時間")
+    d.check("今天記過了，不發提醒", not d.has(ns, "小鹿：今天還沒記帳喔"), [x.text for x in ns if x.text][:25])
+    d.sh("cmd statusbar collapse")

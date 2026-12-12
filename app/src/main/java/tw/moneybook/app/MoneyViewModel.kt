@@ -359,6 +359,11 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
                 tw.moneybook.app.notify.EstNotifier.refreshShown(appContext, d)
             } catch (_: Exception) {
             }
+            // 提醒記帳：今天記了一筆就收掉
+            try {
+                tw.moneybook.app.notify.RemindNotifier.refreshShown(appContext, d)
+            } catch (_: Exception) {
+            }
             // 讓桌面上的小工具跟著更新
             viewModelScope.launch {
                 try {
@@ -1914,6 +1919,31 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** 到期通知的設定（null＝不改）；開關關掉時收掉通知、取消定時檢查 */
+    /** 每天提醒記帳的設定（見 Remind.kt）；關掉時收掉掛著的通知 */
+    fun setRemind(on: Boolean? = null, time: Int? = null, days: Int? = null, skipDone: Boolean? = null) {
+        update { d ->
+            d.copy(prefs = d.prefs.copy(
+                remind = on ?: d.prefs.remind,
+                remindTime = time ?: d.prefs.remindTime,
+                remindDays = days ?: d.prefs.remindDays,
+                remindSkipDone = skipDone ?: d.prefs.remindSkipDone,
+            ))
+        }
+        tw.moneybook.app.notify.SubNotifier.schedule(appContext, data.prefs)
+        if (!data.prefs.remind) tw.moneybook.app.notify.RemindNotifier.cancel(appContext)
+    }
+
+    /** 通知上按了「今天沒花錢」：今天就算記過，不再提醒 */
+    fun remindQuietToday() {
+        update { d -> d.copy(prefs = d.prefs.copy(remindQuietDay = todayEpoch())) }
+        tw.moneybook.app.notify.RemindNotifier.cancel(appContext)
+    }
+
+    /** 「先送一則試試看」 */
+    fun remindTest() {
+        tw.moneybook.app.notify.RemindNotifier.post(appContext, data, force = true)
+    }
+
     fun setSubNotify(on: Boolean? = null, time: Int? = null, repeat: Int? = null, ahead: Int? = null) {
         update { d ->
             d.copy(prefs = d.prefs.copy(

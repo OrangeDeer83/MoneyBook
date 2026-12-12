@@ -134,6 +134,10 @@
         <receiver
             android:name=".notify.PreorderReceiver"
             android:exported="false" />
+        <!-- 每天提醒記帳：定時檢查與通知上的「今天沒花錢」（不對外） -->
+        <receiver
+            android:name=".notify.RemindReceiver"
+            android:exported="false" />
         <!-- 刷卡待確認通知上的按鈕（不對外） -->
         <receiver
             android:name=".notify.CardPendReceiver"

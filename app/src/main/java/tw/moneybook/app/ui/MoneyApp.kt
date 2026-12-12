@@ -326,6 +326,8 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
                 "widgets" -> WidgetLayoutsScreen(vm, onOpen = { push(Route.Page("wlayout:$it")) }) { pop() }
                 "invest" -> InvestAllScreen(vm, onOpen = { vm.accMonths.remove(it); push(Route.Page("account:$it")) }) { pop() }
                 // 最近分期紀錄（使用者 12/12）：全部（一組一列）、instlog:<分組 id> 那組的紀錄
+                // 每天提醒記帳（使用者 12/12）
+                "remind" -> RemindScreen(vm) { pop() }
                 "instlogs" -> InstLogScreen(vm, null, onOpen = { push(Route.Page("instlog:$it")) }) { pop() }
                 else -> {
                     // 調整卡片排版：layout:<CardPage.key>
