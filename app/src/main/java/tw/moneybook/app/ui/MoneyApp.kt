@@ -284,6 +284,8 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
                 regroup = top.regroup,
                 // 分期整組重新編輯：關掉修改頁，換成整組重新編輯
                 onRegroup = { id -> stack = stack.dropLast(1) + Route.Edit(null, regroup = id) },
+                // 這組的紀錄：關掉修改頁（改回去可能會換掉這一期），換成那組的最近分期紀錄
+                onInstLog = { g -> stack = stack.dropLast(1) + Route.Page("instlog:$g") },
                 onMakeSub = { push(Route.Page("sub:from:$it")) },
                 onGoRecords = { who ->
                     // 關掉記一筆，打開這個人的紀錄分頁；本來就是從報銷頁過來的就不再疊一層
@@ -323,6 +325,8 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
                 "asset" -> AssetScreen(vm, onLayout = { push(Route.Page("layout:$it")) }) { pop() }
                 "widgets" -> WidgetLayoutsScreen(vm, onOpen = { push(Route.Page("wlayout:$it")) }) { pop() }
                 "invest" -> InvestAllScreen(vm, onOpen = { vm.accMonths.remove(it); push(Route.Page("account:$it")) }) { pop() }
+                // 最近分期紀錄（使用者 12/12）：全部（一組一列）、instlog:<分組 id> 那組的紀錄
+                "instlogs" -> InstLogScreen(vm, null, onOpen = { push(Route.Page("instlog:$it")) }) { pop() }
                 else -> {
                     // 調整卡片排版：layout:<CardPage.key>
                     val cardPage = if (top.name.startsWith("layout:")) tw.moneybook.app.CardPages.of(top.name.removePrefix("layout:")) else null
@@ -337,6 +341,8 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
                     }
                     // 貸款每月還款：loan:<貸款帳戶 id>
                     if (top.name.startsWith("loan:")) top.name.removePrefix("loan:").toLongOrNull()?.let { LoanPlanScreen(vm, it) { pop() } }
+                    // 那組的最近分期紀錄：instlog:<分組 id>
+                    if (top.name.startsWith("instlog:")) top.name.removePrefix("instlog:").toLongOrNull()?.let { InstLogScreen(vm, it, onOpen = {}) { pop() } }
                     val accId = top.name.removePrefix("account:").toLongOrNull()
                     if (cardPage == null && top.name.startsWith("account:") && accId != null) {
                         AccountDetailScreen(

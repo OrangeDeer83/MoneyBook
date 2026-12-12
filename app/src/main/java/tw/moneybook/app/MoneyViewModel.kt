@@ -304,6 +304,9 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
         // 當作貼紙貼在別張圖上的也算有用到（下次還要能修改）
         val used = data.usedPicIds()
         if (data.pics.keys.any { it !in used }) data = data.copy(pics = data.pics.filterKeys { it in used })
+        // 最近分期紀錄只留 30 天
+        val now = System.currentTimeMillis()
+        if (data.instLogs.any { now - it.at >= INST_LOG_KEEP_MS }) data = data.copy(instLogs = data.instLogs.filter { now - it.at < INST_LOG_KEEP_MS })
         tw.moneybook.app.ui.UserPics.sync(data.pics)
         // 訂閱到期通知：每次打開 App 重排一次定時檢查（換時區、改時間後也對得上）
         try {
@@ -397,7 +400,9 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
                 )
             } else withDebt(t, dr.debtItems)
             t = t.withItems(if (dr.type == TxType.EXPENSE) capItems(t, dr.reimbItems) else emptyList())
-            commitWithOffsets(d.copy(txns = sortTxns(d.txns.map { if (it.id == editId) t else it })), editId, dr.offsetWho)
+            val saved = d.copy(txns = sortTxns(d.txns.map { if (it.id == editId) t else it }))
+            // 分期的某一期：記到最近分期紀錄（同一期同一天併成一筆）
+            commitWithOffsets(if (old.instGroup != null) saved.withInstEdit(old, t, System.currentTimeMillis()) else saved, editId, dr.offsetWho)
             savedTxnId = editId
             return
         }
@@ -442,11 +447,10 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** 照 dr 拆成 n 期分期的記錄，id 從 startId 開始（也是分組 id）；記一筆和整組重新編輯共用 */
-    private fun buildInst(dr: TxnDraft, n: Int, startId: Long, bookId: Long): List<Txn> {
+    private fun buildInst(dr: TxnDraft, n: Int, startId: Long, bookId: Long, group: Long = startId): List<Txn> {
         var next = startId
         val list = ArrayList<Txn>()
         run {
-            val group = startId
             // 已經繳了 paid 期：只記第 paid+1 期以後，第 paid+1 期落在選的日期（下一期要繳的那天）
             val paid = dr.instPaid.coerceIn(0, n - 1)
             val amounts = instAmounts(dr.amount, n, paid)
@@ -482,21 +486,31 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
         return list
     }
 
-    /** 分期的名字（提示用）：分類名稱，沒有分類用備註 */
-    private fun instName(d: AppData, t: Txn): String = t.categoryId?.let { d.catMap[it]?.name } ?: t.note.trim().ifEmpty { "分期" }
-
-    /** 把 old 這幾筆換成 added（整組刪除、整組重新編輯、剩下的期數），提示可以復原 */
-    private fun replaceTxns(old: List<Txn>, added: List<Txn>, text: String, nextId: Long? = null) {
+    /**
+     * 把 old 這幾筆換成 added（整組刪除、整組重新編輯、剩下的期數），提示可以復原；
+     * log 記到最近分期紀錄（按提示的「復原」就把那筆紀錄拿掉）
+     */
+    private fun replaceTxns(old: List<Txn>, added: List<Txn>, text: String, nextId: Long? = null, log: InstLog? = null) {
         val d = data
         val oldIds = old.map { it.id }.toSet()
         val addIds = added.map { it.id }.toSet()
-        commit(d.copy(txns = sortTxns(d.txns.filter { it.id !in oldIds } + added), nextId = nextId ?: d.nextId))
+        var nd = d.copy(txns = sortTxns(d.txns.filter { it.id !in oldIds } + added), nextId = nextId ?: d.nextId)
+        val logId = nd.nextId
+        if (log != null) nd = nd.withInstLog(log, System.currentTimeMillis())
+        commit(nd)
         _messages.tryEmit(UiMsg(text, "復原") {
             val now = data
             val have = now.txns.map { it.id }.toSet()
-            commit(now.copy(txns = sortTxns(now.txns.filter { it.id !in addIds } + old.filter { it.id !in have })))
+            commit(now.copy(
+                txns = sortTxns(now.txns.filter { it.id !in addIds } + old.filter { it.id !in have }),
+                instLogs = if (log != null) now.instLogs.filter { it.id != logId } else now.instLogs,
+            ))
         })
     }
+
+    /** 整組的分期紀錄（id、時間在記的時候才給） */
+    private fun groupLog(d: AppData, g: Long, kind: Int, title: String, line: String) =
+        InstLog(0L, g, 0L, kind, d.instGroupTxns(g).firstOrNull()?.let { d.instName(it) } ?: "分期", title, listOf(line), before = d.instGroupTxns(g))
 
     /** 整組分期一起刪（可以復原；使用者 12/12） */
     fun deleteInstGroup(id: Long) {
@@ -504,7 +518,10 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
         val t = d.txns.firstOrNull { it.id == id } ?: return
         val g = t.instGroup ?: return deleteWithUndo(id, askInst = false)
         val old = d.instGroupTxns(g)
-        replaceTxns(old, emptyList(), "已刪除整組分期「${instName(d, t)}」（${old.size} 筆）")
+        replaceTxns(
+            old, emptyList(), "已刪除整組分期「${d.instName(t)}」（${old.size} 筆）",
+            log = groupLog(d, g, INST_DEL_GROUP, "整組刪除", instSummary(old)),
+        )
     }
 
     /** 整組重新編輯：srcId 那組分期換成照 dr 重新拆的（使用者 12/12，草圖 ci-out/inst_manage.png ②） */
@@ -514,12 +531,14 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
         val old = d.instGroupTxns(g)
         if (old.isEmpty()) return
         val n = dr.installments.coerceIn(2, 60)
-        val list = buildInst(dr, n, d.nextId, old.first().bookId)
+        // 分組 id 不變：最近分期紀錄才接得起來
+        val list = buildInst(dr, n, d.nextId, old.first().bookId, group = g)
         val paid = dr.instPaid.coerceIn(0, n - 1)
         replaceTxns(
             old, list,
             "已重新記好分期：$n 期" + (if (paid > 0) "已繳 $paid 期" else "") + "，共 ${list.size} 筆",
             d.nextId + list.size,
+            log = groupLog(d, g, INST_REGROUP, "整組重新編輯", "${instSummary(old)} → ${instSummary(list)}"),
         )
         savedTxnId = list.first().id
     }
@@ -537,10 +556,43 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
         val last = base.instTotal
         if (payoff) {
             val t = instSettleTxn(base, d.nextId, from, amount, day)
-            replaceTxns(gone, listOf(t), "已提前結清：第 $from～$last 期改成一筆 ${formatMoney(amount)}", d.nextId + 1)
+            val md = LocalDate.ofEpochDay(day).let { "${it.monthValue}/${it.dayOfMonth}" }
+            replaceTxns(
+                gone, listOf(t), "已提前結清：第 $from～$last 期改成一筆 ${formatMoney(amount)}", d.nextId + 1,
+                log = groupLog(d, g, INST_SETTLE, "提前結清", "第 $from～$last 期改成一筆 ${formatMoney(amount)}（$md）"),
+            )
         } else {
-            replaceTxns(gone, emptyList(), "已刪掉第 $from～$last 期（${gone.size} 筆）")
+            replaceTxns(
+                gone, emptyList(), "已刪掉第 $from～$last 期（${gone.size} 筆）",
+                log = groupLog(d, g, INST_DROP, "不用付了", "刪掉第 $from～$last 期（${gone.size} 筆）"),
+            )
         }
+    }
+
+    /**
+     * 最近分期紀錄按「改回去」（使用者 12/12，草圖 ci-out/inst_history2.png）：
+     * 這組最後一筆就是「改回」→ 直接拿掉那筆、回到改回之前（不另外記）；
+     * 其他 → 改回那次之前，另外記一筆「改回」。都有 4 秒的「復原」
+     */
+    fun restoreInstLog(id: Long) {
+        val d = data
+        val e = d.instLogs.firstOrNull { it.id == id } ?: return
+        if (d.isLastRestore(e)) {
+            val cur = d.instScope(e)
+            commit(d.dropInstLog(e))
+            _messages.tryEmit(UiMsg("已${instRestoreTitle(e)}", "復原") {
+                val now = data
+                if (now.instLogs.none { it.id == e.id }) commit(now.applyInstScope(e.copy(before = cur)).copy(instLogs = now.instLogs + e))
+            })
+            return
+        }
+        val nd = d.restoreInstLog(e, System.currentTimeMillis()) ?: return
+        val x = nd.instLogs.last()
+        commit(nd)
+        _messages.tryEmit(UiMsg("已${x.title}", "復原") {
+            val now = data
+            now.instLogs.firstOrNull { it.id == x.id }?.let { commit(now.dropInstLog(it)) }
+        })
     }
 
     /** 存檔：再把這一筆裡 who 的報銷和欠款互相抵銷（見 withSameTxnOffset）；提示寫實際抵了多少，「復原」只拿掉這幾次抵銷、這筆還在 */
@@ -591,12 +643,20 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
         }
         // 退這筆的退款：刪掉時連結會拿掉，復原時接回去
         val refunds = d.txns.filter { it.refundOf == id }.map { it.id }.toSet()
-        commit(d.copy(txns = d.txns.filter { it.id != id }))
+        var nd = d.copy(txns = d.txns.filter { it.id != id })
+        // 分期的某一期：記到最近分期紀錄（按「復原」就拿掉那筆紀錄）
+        val logId = nd.nextId
+        val g = t.instGroup
+        if (g != null) nd = nd.withInstLog(
+            InstLog(0L, g, 0L, INST_DEL_ONE, d.instName(t), "只刪${t.instPeriod()}", listOf("刪掉的：${t.instBrief()}"), txnId = t.id, before = listOf(t)),
+            System.currentTimeMillis(),
+        )
+        commit(nd)
         _messages.tryEmit(UiMsg("已刪除「${if (t.adjust) "餘額調整" else t.categoryId?.let { d.catMap[it]?.name } ?: "轉帳"}」", "復原") {
             val now = data
             if (now.txns.none { it.id == t.id }) commit(now.copy(txns = sortTxns(now.txns.map { r ->
                 if (r.id in refunds && r.refundOf == 0L && r.noIncome) r.copy(refundOf = t.id) else r
-            } + t)))
+            } + t), instLogs = if (g != null) now.instLogs.filter { it.id != logId } else now.instLogs))
         })
     }
 

@@ -174,6 +174,8 @@ fun EditScreen(
     regroup: Long? = null,
     /** 修改頁選了「整組重新編輯」：換成整組重新編輯的畫面（傳那一期的 id） */
     onRegroup: (Long) -> Unit = {},
+    /** 修改頁選了「這組的紀錄」：換成那組的最近分期紀錄（傳分組 id） */
+    onInstLog: (Long) -> Unit = {},
     onClose: () -> Unit,
 ) {
     val d = vm.data
@@ -1649,7 +1651,10 @@ fun EditScreen(
         }
         // 分期整組處理（使用者 12/12，草圖 ci-out/inst_manage.png ①③④）
         "instgroup" -> orig?.let { o ->
-            InstGroupDialog(vm, o, onReedit = { dialog = ""; onRegroup(o.id) }, onRemain = { dialog = "instremain" }, onDismiss = { dialog = "" })
+            InstGroupDialog(
+                vm, o, onReedit = { dialog = ""; onRegroup(o.id) }, onRemain = { dialog = "instremain" }, onDismiss = { dialog = "" },
+                onLog = { dialog = ""; o.instGroup?.let(onInstLog) },
+            )
         }
         "instremain" -> orig?.let { o -> InstRemainDialog(vm, o, onDismiss = { dialog = "" }, onDone = { onClose() }) }
         "delete" -> {

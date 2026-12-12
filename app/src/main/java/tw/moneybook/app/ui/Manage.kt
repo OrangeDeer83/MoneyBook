@@ -58,6 +58,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import tw.moneybook.app.Account
+import tw.moneybook.app.instLogGroups
 import tw.moneybook.app.AccountType
 import tw.moneybook.app.debtOutstanding
 import tw.moneybook.app.bookPreorders
@@ -155,6 +156,10 @@ fun MeScreen(vm: MoneyViewModel, open: (String) -> Unit) {
                     val w = d.bookPreorders.filter { it.waiting }
                     if (w.isEmpty()) "以後要買的先記下來，預算先留起來" else "${w.size} 樣等著買・預留 ${formatMoney(w.sumOf { it.amount })}"
                 }) { open("preorders") }
+                MenuRow("vec:clock", "最近分期紀錄", run {
+                    val n = d.instLogGroups(System.currentTimeMillis()).size
+                    if (n == 0) "整組重新編輯、結清、刪掉的分期，30 天內可以改回去" else "最近 30 天改過 $n 組"
+                }) { open("instlogs") }
                 MenuRow("vec:ticket", "桌面小工具", if (d.widgetLayouts.isEmpty()) "自己組一個：挑區塊、排順序" else "自己組的排版 ${d.widgetLayouts.size} 份") { open("widgets") }
                 MenuRow("vec:receipt", "刷卡通知", if (d.notiApps.isEmpty()) "讀銀行的刷卡通知，自動幫你記（先收集通知）" else "讀 ${d.notiApps.size} 個 App 的通知") { open("cardnoti") }
                 MenuRow(

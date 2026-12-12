@@ -42,6 +42,8 @@ import tw.moneybook.app.formatMoney
 import tw.moneybook.app.instDefaultStart
 import tw.moneybook.app.instFrom
 import tw.moneybook.app.instGroupTxns
+import tw.moneybook.app.instLogMd
+import tw.moneybook.app.instLogsOf
 import tw.moneybook.app.instStarts
 import tw.moneybook.app.instText
 
@@ -117,7 +119,7 @@ fun InstDeleteDialog(vm: MoneyViewModel, t: Txn, onDismiss: () -> Unit, onDone: 
 
 /** 修改頁點「分期 7/12 ›」：整組重新編輯／剩下的期數（草圖 ci-out/inst_manage.png ①） */
 @Composable
-fun InstGroupDialog(vm: MoneyViewModel, t: Txn, onReedit: () -> Unit, onRemain: () -> Unit, onDismiss: () -> Unit) {
+fun InstGroupDialog(vm: MoneyViewModel, t: Txn, onReedit: () -> Unit, onRemain: () -> Unit, onDismiss: () -> Unit, onLog: () -> Unit = {}) {
     val cute = LocalCute.current
     val group = vm.data.instGroupTxns(t.instGroup ?: -1L)
     if (group.isEmpty()) { LaunchedEffect(Unit) { onDismiss() }; return }
@@ -150,6 +152,13 @@ fun InstGroupDialog(vm: MoneyViewModel, t: Txn, onReedit: () -> Unit, onRemain: 
                 }
                 option("整組重新編輯", "記錯了：總額、期數、已繳幾期、日期、分類、備註、店家", onReedit)
                 option("剩下的期數", "提前結清，或退貨／取消不用再付", onRemain)
+                // 最近分期紀錄（使用者 12/12，草圖 ci-out/inst_history.png ①）：點哪一期都有
+                val logs = vm.data.instLogsOf(t.instGroup ?: -1L)
+                option(
+                    "這組的紀錄（${logs.size}）",
+                    "最近 30 天這組改過什麼，可以改回去" + (logs.lastOrNull()?.let { "。最近一次：${instLogMd(it.at)} ${it.title}" } ?: ""),
+                    onLog,
+                )
                 Text("平常在修改頁改東西，還是只改這一期", style = MaterialTheme.typography.bodySmall, color = cute.sub)
             }
         },
