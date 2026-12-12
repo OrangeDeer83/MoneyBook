@@ -328,6 +328,9 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
                 // 最近分期紀錄（使用者 12/12）：全部（一組一列）、instlog:<分組 id> 那組的紀錄
                 // 每天提醒記帳（使用者 12/12）
                 "remind" -> RemindScreen(vm) { pop() }
+                // 存錢目標（使用者 12/12）：清單、goal:<id> 一個目標、goal:new 新增、goal:edit:<id> 修改
+                "goals" -> GoalsScreen(vm, onOpen = { push(Route.Page(if (it == null) "goal:new" else "goal:$it")) }) { pop() }
+                "goal:new" -> GoalEditScreen(vm, null, onSaved = { stack = stack.dropLast(1) + Route.Page("goal:$it") }) { pop() }
                 "instlogs" -> InstLogScreen(vm, null, onOpen = { push(Route.Page("instlog:$it")) }) { pop() }
                 else -> {
                     // 調整卡片排版：layout:<CardPage.key>
@@ -336,6 +339,12 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
                     // 那一天的明細（統計的每天熱度點進來）：day:<epochDay>
                     val dayEp = top.name.removePrefix("day:").toLongOrNull()
                     if (top.name.startsWith("day:") && dayEp != null) DayScreen(vm, dayEp, onEdit = { editTxn(it) }) { pop() }
+                    // 存錢目標：goal:<id>、goal:edit:<id>
+                    if (top.name.startsWith("goal:edit:")) top.name.removePrefix("goal:edit:").toLongOrNull()?.let { gid ->
+                        GoalEditScreen(vm, gid, onSaved = { pop() }) { pop() }
+                    } else if (top.name.startsWith("goal:")) top.name.removePrefix("goal:").toLongOrNull()?.let { gid ->
+                        GoalScreen(vm, gid, onEdit = { push(Route.Page("goal:edit:$it")) }) { pop() }
+                    }
                     // 訂閱：sub:new 新增、sub:<id> 修改、sub:from:<記錄 id> 用那筆記錄新增
                     if (top.name.startsWith("sub:")) {
                         val rest = top.name.removePrefix("sub:")

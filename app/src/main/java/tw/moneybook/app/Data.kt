@@ -354,6 +354,8 @@ data class AppData(
     val widgetLayouts: List<WLayout> = emptyList(),
     /** 最近分期紀錄（見 InstLog.kt），留 30 天；跟著備份。舊資料沒有這個欄位 */
     val instLogs: List<InstLog> = emptyList(),
+    /** 存錢目標（見 Goal.kt）；跟著備份。舊資料沒有這個欄位 */
+    val goals: List<Goal> = emptyList(),
 ) {
     val catMap: Map<Long, Category> by lazy { categories.associateBy { it.id } }
     val accMap: Map<Long, Account> by lazy { accounts.associateBy { it.id } }

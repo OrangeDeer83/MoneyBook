@@ -81,6 +81,7 @@ import tw.moneybook.app.cardBillSpendingAfter
 import tw.moneybook.app.cardCycle
 import tw.moneybook.app.cardSpending
 import tw.moneybook.app.formatMoney
+import tw.moneybook.app.goalHeldLine
 import tw.moneybook.app.inMonth
 import tw.moneybook.app.limitInfo
 import tw.moneybook.app.transfersIn
@@ -238,6 +239,11 @@ fun AccountDetailScreen(
                             )
                         }
                         SoftIconButton("vec:pencil", "編輯", { editing = true })
+                    }
+                    // 存錢目標標記了這個帳戶的錢（使用者 12/12）：其中多少、可以自由用多少
+                    d.goalHeldLine(a.id, balance)?.let { gl ->
+                        Spacer(Modifier.height(4.dp))
+                        Text(gl.text, style = MaterialTheme.typography.bodySmall, color = if (gl.over) cute.expense else cute.income)
                     }
                     Spacer(Modifier.height(10.dp))
                     SoftButton("更新餘額", { adjusting = true }, Modifier.fillMaxWidth())

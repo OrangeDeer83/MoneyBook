@@ -9316,3 +9316,111 @@ def t_remind_skip_done():
     ns = d.shot("記了一筆之後到了提醒時間")
     d.check("今天記過了，不發提醒", not d.has(ns, "小鹿：今天還沒記帳喔"), [x.text for x in ns if x.text][:25])
     d.sh("cmd statusbar collapse")
+
+
+def goal_seed(saved=25000):
+    """存錢目標「新手機」$30,000，已經從測試銀行（$50,000）存了 saved"""
+    import json as _j
+    s = empty_seed()
+    o = _j.loads(s.json())
+    o["goals"] = [dict(id=900, name="新手機", emoji="img:ui_savings", color=2, target=30000, deadline=None, archived=False,
+                       createdDay=s.day(-3), moves=[dict(id=901, day=s.day(-3), accountId=S.BANK, amount=saved)])]
+    o["nextId"] = max(o.get("nextId", 1), 1000)
+    return _j.dumps(o, ensure_ascii=False)
+
+
+def goal_move(acc, amount, confirm):
+    """目標頁「存進去／拿出來」的視窗：選帳戶、填金額（小算盤），按確認"""
+    d.wait_text("從哪個帳戶存" if confirm == "存進去" else "從哪個帳戶拿出來", timeout=10)
+    if acc and not d.has(d.nodes(), acc, True):
+        pick = next((n for n in d.nodes() if n.text in ("現金", "選擇帳戶")), None)
+        if pick:
+            d.tap(pick)
+            d.time.sleep(1)
+            d.tap(d.wait(lambda n: n.text == acc, 10, acc))
+            d.time.sleep(1)
+    amt = next((n for n in d.edits() if d.is_amount(n)), None)
+    if amt:
+        d.fill(amt, str(amount))
+        d.time.sleep(0.6)
+    d.tap_text(confirm, exact=True, lowest=True)
+    d.time.sleep(1.2)
+
+
+@case(D, "存錢目標：我的 → 存錢目標新增「日本旅遊 $60,000」，從測試銀行存進去 $38,000；目標頁寫還差 $22,000、清單 63%，帳戶頁的測試銀行還是 $50,000，下面寫「其中存錢目標 $38,000・可以自由用 $12,000」", visual=True)
+def t_goal_create_save():
+    # 使用者 12/12：存錢目標（草圖 ci-out/goal_plan.png；使用者選：存進去的錢留在帳戶裡，只是標記）
+    d.fresh(empty_seed().json())
+    f.me_page("存錢目標")
+    d.wait_text("＋ 新增目標", timeout=10)
+    ns = d.shot("還沒有目標")
+    d.check("還沒有目標時有說明和「＋ 新增目標」", any("還沒有存錢目標" in n.text for n in ns), [n.text for n in ns if n.text][:20])
+    d.tap_text("＋ 新增目標", exact=True)
+    d.wait_text("目標金額", timeout=10)
+    d.tap_text("儲存", exact=True, lowest=True)
+    d.time.sleep(0.8)
+    ns = d.shot("沒填就按儲存")
+    d.check("沒填名稱按儲存：名稱亮紅「請輸入名稱」", d.has(ns, "請輸入名稱", True), [n.text for n in ns if n.text][:20])
+    name = next((n for n in d.edits() if not d.is_amount(n)), None)
+    d.fill(name, "日本旅遊")
+    d.hide_ime()
+    amt = next((n for n in d.edits() if d.is_amount(n)), None)
+    d.fill(amt, "60000")
+    d.time.sleep(0.6)
+    d.shot("填好名稱和金額")
+    d.tap_text("儲存", exact=True, lowest=True)
+    d.wait_text("存進去", timeout=10)
+    ns = d.shot("新目標")
+    d.check("存好打開目標頁：$0、目標 $60,000、還差 $60,000", d.has(ns, "目標 $60,000", True) and d.has(ns, "還差 $60,000", True), [n.text for n in ns if n.text][:25])
+    d.tap_text("存進去", exact=True)
+    goal_move("測試銀行", 38000, "存進去")
+    ns = d.shot("存進去 $38,000")
+    d.check("目標頁：$38,000、還差 $22,000、存在測試銀行", d.has(ns, "$38,000", True) and d.has(ns, "還差 $22,000", True) and d.has(ns, "測試銀行", True), [n.text for n in ns if n.text][:30])
+    d.tap_back()
+    d.time.sleep(1)
+    ns = d.shot("目標清單")
+    d.check("清單：日本旅遊 63%、$38,000 / $60,000", d.has(ns, "63%", True) and d.has(ns, "$38,000 / $60,000", True), [n.text for n in ns if n.text][:20])
+    d.tap_back()
+    d.time.sleep(1)
+    f.tab("帳戶")
+    d.time.sleep(1.5)
+    ns = d.shot("帳戶頁")
+    d.check("測試銀行還是 $50,000，下面寫「其中存錢目標 $38,000・可以自由用 $12,000」",
+            d.has(ns, "$50,000", True) and d.has(ns, "其中存錢目標 $38,000・可以自由用 $12,000", True), [n.text for n in ns if n.text][:30])
+
+
+@case(D, "存錢目標：存進去超過帳戶可以自由用的會亮紅；按「填剩下的」存滿就撒花、寫達成了；封存後帳戶不再寫其中存錢目標", visual=True)
+def t_goal_reach_archive():
+    d.fresh(goal_seed(25000))
+    f.me_page("存錢目標")
+    d.tap(d.wait(lambda n: n.text == "新手機", 10, "新手機"))
+    d.wait_text("存進去", timeout=10)
+    d.tap_text("存進去", exact=True)
+    goal_move("測試銀行", 30000, "存進去")
+    ns = d.shot("存太多")
+    d.check("超過可以自由用的：寫「測試銀行可以自由用的只剩 $25,000（其他的已經存給目標了）」",
+            d.has(ns, "測試銀行可以自由用的只剩 $25,000（其他的已經存給目標了）", True), [n.text for n in ns if n.text][:25])
+    fill_btn = d.first(ns, "填剩下的 $5,000", True)
+    d.check("有「填剩下的 $5,000」", fill_btn is not None)
+    if not fill_btn:
+        return
+    d.tap(fill_btn)
+    d.time.sleep(0.6)
+    d.tap_text("存進去", exact=True, lowest=True)
+    d.time.sleep(1.5)
+    ns = d.shot("存滿了")
+    d.check("達成：寫「達成了！一共存了 $30,000」", d.has(ns, "達成了！一共存了 $30,000", True), [n.text for n in ns if n.text][:25])
+    d.tap_text("封存", exact=True)
+    d.time.sleep(1)
+    ns = d.shot("問要不要封存")
+    d.check("問封存「新手機」？", d.has(ns, "封存「新手機」？", True), [n.text for n in ns if n.text][:20])
+    d.tap_text("封存", exact=True, lowest=True)
+    d.time.sleep(1.5)
+    ns = d.shot("封存後的清單")
+    d.check("清單收到「已封存的目標（1）」", d.has(ns, "已封存的目標（1）", True), [n.text for n in ns if n.text][:20])
+    d.tap_back()
+    d.time.sleep(1)
+    f.tab("帳戶")
+    d.time.sleep(1.5)
+    ns = d.shot("帳戶頁")
+    d.check("封存後測試銀行不再寫其中存錢目標", d.has(ns, "測試銀行", True) and not any("其中存錢目標" in n.text for n in ns), [n.text for n in ns if n.text][:30])

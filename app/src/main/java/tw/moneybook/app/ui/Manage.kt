@@ -81,6 +81,7 @@ import tw.moneybook.app.rateOf
 import tw.moneybook.app.twdValue
 import tw.moneybook.app.TxType
 import tw.moneybook.app.formatMoney
+import tw.moneybook.app.goalHeldLine
 import tw.moneybook.app.limitInfo
 import tw.moneybook.app.pendingReimb
 import tw.moneybook.app.ReimbItem
@@ -160,6 +161,11 @@ fun MeScreen(vm: MoneyViewModel, open: (String) -> Unit) {
                     val n = d.instLogGroups(System.currentTimeMillis()).size
                     if (n == 0) "整組重新編輯、結清、刪掉的分期，30 天內可以改回去" else "最近 30 天改過 $n 組"
                 }) { open("instlogs") }
+                MenuRow("vec:piggy", "存錢目標", run {
+                    val act = d.goals.filter { !it.archived }
+                    if (act.isEmpty()) "例如日本旅遊 $60,000，看還差多少、每月要存多少"
+                    else "${act.size} 個・已經存了 ${formatMoney(act.sumOf { it.saved })}"
+                }) { open("goals") }
                 MenuRow(
                     "vec:bell", "提醒記帳",
                     if (d.prefs.remind) "${tw.moneybook.app.remindDaysText(d.prefs.remindDays)}・${noticeTimeText(d.prefs.remindTime)}" else "每天提醒你記帳，今天記過就不吵",
@@ -514,6 +520,9 @@ fun AccountsScreen(vm: MoneyViewModel, onOpen: (Long) -> Unit, onAsset: () -> Un
                                     Text(a.name + if (a.hidden) "（已隱藏）" else "", style = MaterialTheme.typography.titleMedium, color = if (a.hidden) cute.sub else cute.ink)
                                     d.limitInfo(a, bal)?.let { info ->
                                         Text("可用 ${formatMoney(info.available)}", style = MaterialTheme.typography.bodySmall, color = cute.sub)
+                                    }
+                                    d.goalHeldLine(a.id, b)?.let { gl ->
+                                        Text(gl.text, style = MaterialTheme.typography.bodySmall, color = if (gl.over) cute.expense else cute.income)
                                     }
                                     if (a.isForeign) {
                                         val twdv = d.twdValue(a, b)

@@ -1366,7 +1366,68 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
             toast("至少要保留一個帳戶")
             return
         }
-        update { d -> d.copy(accounts = d.accounts.filter { it.id != id }) }
+        update { d -> d.copy(accounts = d.accounts.filter { it.id != id }).withGoalAccountGone(id) }
+    }
+
+    // ───── 存錢目標（見 Goal.kt） ─────
+
+    /** 新增或修改目標（id 是 null＝新增）；回傳目標的 id */
+    fun saveGoal(id: Long?, name: String, emoji: String, color: Int, target: Long, deadline: Long?): Long {
+        val nid = id ?: data.nextId
+        update { d ->
+            if (id == null) d.copy(
+                goals = d.goals + Goal(nid, name.trim(), emoji, color, target, deadline, createdDay = todayEpoch()),
+                nextId = d.nextId + 1,
+            ) else d.copy(goals = d.goals.map { if (it.id == id) it.copy(name = name.trim(), emoji = emoji, color = color, target = target, deadline = deadline) else it })
+        }
+        toast(if (id == null) "已新增存錢目標：${name.trim()}" else "已儲存")
+        return nid
+    }
+
+    /** 存進去：錢留在帳戶裡、標記給目標；剛好達成就撒花 */
+    fun goalSave(goalId: Long, accountId: Long, amount: Long, day: Long) {
+        val before = data.goals.firstOrNull { it.id == goalId } ?: return
+        val nd = data.withGoalSaved(goalId, accountId, amount, day) ?: return
+        val snap = data.goals
+        update { nd }
+        val after = data.goals.first { it.id == goalId }
+        val acc = data.accMap[accountId]?.name ?: ""
+        if (!before.reached && after.reached) {
+            if (data.prefs.celebrate) celebrateTick++
+            _messages.tryEmit(UiMsg("「${after.name}」達成了！存了 ${formatMoney(after.saved)}", "復原") { update { it.copy(goals = snap) } })
+        } else {
+            _messages.tryEmit(UiMsg("已從 $acc 存進去 ${formatMoney(amount)}", "復原") { update { it.copy(goals = snap) } })
+        }
+    }
+
+    /** 拿出來：取消一部分標記（帳戶的錢本來就在，不動） */
+    fun goalTake(goalId: Long, accountId: Long, amount: Long, day: Long) {
+        val nd = data.withGoalTaken(goalId, accountId, amount, day) ?: return
+        val snap = data.goals
+        update { nd }
+        val acc = data.accMap[accountId]?.name ?: ""
+        _messages.tryEmit(UiMsg("已從目標拿出 ${formatMoney(amount)}（$acc）", "復原") { update { it.copy(goals = snap) } })
+    }
+
+    fun goalMoveDelete(goalId: Long, moveId: Long) {
+        val snap = data.goals
+        update { it.withGoalMoveRemoved(goalId, moveId) }
+        _messages.tryEmit(UiMsg("已刪除這筆紀錄", "復原") { update { it.copy(goals = snap) } })
+    }
+
+    /** 封存（不再佔帳戶的錢）或拿回來 */
+    fun goalArchive(goalId: Long, archived: Boolean) {
+        val snap = data.goals
+        update { d -> d.copy(goals = d.goals.map { if (it.id == goalId) it.copy(archived = archived) else it }) }
+        val name = data.goals.firstOrNull { it.id == goalId }?.name ?: ""
+        _messages.tryEmit(UiMsg(if (archived) "已封存「$name」，帳戶不再標記它的錢" else "已把「$name」拿回來", "復原") { update { it.copy(goals = snap) } })
+    }
+
+    fun goalDelete(goalId: Long) {
+        val snap = data.goals
+        val name = data.goals.firstOrNull { it.id == goalId }?.name ?: ""
+        update { d -> d.copy(goals = d.goals.filter { it.id != goalId }) }
+        _messages.tryEmit(UiMsg("已刪除存錢目標：$name", "復原") { update { it.copy(goals = snap) } })
     }
 
     fun reorderAccounts(ids: List<Long>) {

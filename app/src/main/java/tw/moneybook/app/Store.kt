@@ -149,6 +149,7 @@ object Codec {
         })
         if (d.preorders.isNotEmpty()) root.put("preorders", PreorderCodec.toJson(d.preorders))
         if (d.widgetLayouts.isNotEmpty()) root.put("widgetLayouts", WLayoutCodec.toJson(d.widgetLayouts))
+        if (d.goals.isNotEmpty()) root.put("goals", GoalCodec.toJson(d.goals))
         root.put("rates", JSONArray().apply {
             d.rates.forEach { r -> put(JSONObject().put("code", r.code).put("rate", r.rate).put("day", r.day)) }
         })
@@ -366,7 +367,8 @@ object Codec {
         val preorders = PreorderCodec.fromJson(root.optJSONArray("preorders"), books.first().id)
         val widgetLayouts = WLayoutCodec.fromJson(root.optJSONArray("widgetLayouts"))
         val instLogs = InstLogCodec.fromJson(root.optJSONArray("instLogs"))
-        val maxId = (books.map { it.id } + accounts.map { it.id } + categories.map { it.id } +
+        val goals = GoalCodec.fromJson(root.optJSONArray("goals"))
+        val maxId = (listOf(GoalCodec.maxId(goals)) + books.map { it.id } + accounts.map { it.id } + categories.map { it.id } +
             txns.map { it.id } + templates.map { it.id } + trades.map { it.id } + settles.map { it.id } + waives.map { it.id } + subs.map { it.id } + preorders.map { it.id } + widgetLayouts.map { it.id } + instLogs.map { it.id }).maxOrNull() ?: 0L
         return AppData(
             books = books,
@@ -399,6 +401,7 @@ object Codec {
             preorders = preorders,
             widgetLayouts = widgetLayouts,
             instLogs = instLogs,
+            goals = goals,
         )
     }
 
