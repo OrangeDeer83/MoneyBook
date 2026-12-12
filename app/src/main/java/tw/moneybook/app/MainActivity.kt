@@ -78,7 +78,9 @@ class MainActivity : ComponentActivity() {
                     credLauncher.launch(i)
                 }
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            // 叫不出解鎖視窗（不要什麼都沒反應）
+            vm.toast("叫不出手機的解鎖視窗：${e.message ?: e.javaClass.simpleName}")
             done(false)
         }
     }
