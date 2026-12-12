@@ -9049,8 +9049,9 @@ def open_cake(amount):
     d.time.sleep(0.6)
 
 
-def open_cake_reimb():
-    f.chip_scroll("報銷", "標籤")
+def open_cake_reimb(label):
+    """點「已報銷 $500」或「待報銷 …」那顆"""
+    f.chip_scroll(label, "標籤")
     d.wait_text("這筆的報銷／欠款", timeout=10)
     d.time.sleep(0.6)
 
@@ -9060,7 +9061,7 @@ def t_reimb_del_giveup_pay():
     # 使用者 12/12：結清的帳記錯數字，從記一筆前往刪掉重記，刪掉之後還是改不了報銷金額、前往也沒有紀錄
     d.fresh(giveup_seed())
     open_cake("-$500")
-    open_cake_reimb()
+    open_cake_reimb("已報銷")
     ns = d.shot("報銷頁：Hua 已結案、鎖住")
     d.check("Hua 那一列鎖住：已收 $500・已結案、有「前往 ›」", d.has(ns, "已收 $500・已結案", True) and d.has(ns, "前往 ›", True),
             [n.text for n in ns if n.text][:30])
@@ -9081,7 +9082,7 @@ def t_reimb_del_giveup_pay():
     d.tap_back()
     d.wait(lambda n: n.text == "明細" and n.cy > 2000, 10, "回到主畫面")
     open_cake("-$200")
-    open_cake_reimb()
+    open_cake_reimb("待報銷")
     ns = d.shot("再打開報銷頁")
     d.check("沒有鎖住：沒有「已結案」、沒有「前往 ›」", not d.has(ns, "已結案", False) and not d.has(ns, "前往 ›", True),
             [n.text for n in ns if n.text][:30])
@@ -9092,7 +9093,7 @@ def t_reimb_del_giveup_pay():
 def t_reimb_stuck_reopen():
     d.fresh(giveup_seed(with_pay=False))
     open_cake("-$200")
-    open_cake_reimb()
+    open_cake_reimb("待報銷")
     ns = d.shot("報銷頁")
     d.check("沒有鎖住：沒有「已結案」、沒有「前往 ›」", not d.has(ns, "已結案", False) and not d.has(ns, "前往 ›", True),
             [n.text for n in ns if n.text][:30])
