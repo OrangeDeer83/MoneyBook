@@ -775,7 +775,7 @@ fun EditScreen(
         }
 
         // 分類或轉帳帳戶
-        Box((if (compact) Modifier.height(200.dp) else Modifier.weight(1f)).fillMaxWidth().needFrame(nv, "target", RoundedCornerShape(16.dp))) {
+        Box((if (compact) Modifier.height(140.dp) else Modifier.weight(1f)).fillMaxWidth().needFrame(nv, "target", RoundedCornerShape(16.dp))) {
             if (type == TxType.TRANSFER) {
                 // 買賣外幣時多一列「收到」的輸入，各列縮小一點；螢幕還是放不下就可以往下捲
                 val tight = (plan.mode == FxMode.BUY || plan.mode == FxMode.SELL) && fxAcc != null
