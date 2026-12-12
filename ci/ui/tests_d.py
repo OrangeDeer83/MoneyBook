@@ -10111,8 +10111,17 @@ def t_land_rail_right():
         d.tap(min([n for n in ns if n.text == "帳戶" and n.cx > 0.8 * w], key=lambda n: n.cy))
         d.wait_text("總資產", timeout=10)
         d.time.sleep(1)
-        # 「現金」是收起來的類別標題，點帳戶卡片「測試銀行」
-        d.tap_text("測試銀行")
+        # 「現金」是收起來的類別標題，點帳戶卡片「測試銀行」（橫拿時畫面矮，先往下捲到看得到）
+        bank = None
+        for _ in range(6):
+            ns = d.nodes()
+            hh = max(n.y2 for n in ns)
+            bank = next((n for n in ns if n.text == "測試銀行" and n.y2 < hh * 0.9), None)
+            if bank:
+                break
+            d.swipe(int(w * 0.45), int(hh * 0.75), int(w * 0.45), int(hh * 0.4))
+            d.time.sleep(0.6)
+        d.tap(bank if bank else d.wait_text("測試銀行", timeout=5))
         d.wait_text("更新餘額", timeout=10)
         d.time.sleep(1)
         ns = d.shot("帳戶明細有導覽列")
