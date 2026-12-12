@@ -9029,3 +9029,71 @@ def t_wipe_all():
     f.tab("我的")
     d.wait(lambda n: n.text.startswith("已經一起記了"), 15, "我的")
     d.check("重新打開還是 0 筆", any(n.text.startswith("已經一起記了 0 筆") for n in d.nodes()))
+
+
+# ───────────────────────── 刪掉「不追了」的收款 ─────────────────────────
+def giveup_seed(with_pay=True):
+    """蛋糕 1,000：Hua 要還我 800，收到 500 時選了「不追了」（with_pay=False：舊版刪掉收款後卡住的樣子，結案卻沒有收款）"""
+    s = empty_seed()
+    t = s.expense(0, 1000, S.C_FOOD, note="cake")
+    pays = [dict(day=s.day(0), accountId=S.CASH, amount=500, time=-1, fxAmount=0, offsetId=0)] if with_pay else []
+    t.update(reimb=2, reimbAmount=500 if with_pay else 0, reimbItems=[S.reimb_item("Hua", 800, True, pays)])
+    return s.json()
+
+
+def open_cake(amount):
+    """首頁點蛋糕那一筆（上面結餘卡片可能是一樣的金額，點下面那個）"""
+    d.wait(lambda n: n.text == amount, 15, "蛋糕那一筆 " + amount)
+    d.tap(max([n for n in d.nodes() if n.text == amount], key=lambda n: n.cy))
+    f.edit_open()
+    d.time.sleep(0.6)
+
+
+def open_cake_reimb():
+    f.chip_scroll("報銷", "標籤")
+    d.wait_text("這筆的報銷／欠款", timeout=10)
+    d.time.sleep(0.6)
+
+
+@case(D, "刪掉「不追了」的收款：記一筆的報銷鎖住時按前往、刪掉那筆收款，回來報銷金額就能改，Hua 變回欠我 $800", visual=True)
+def t_reimb_del_giveup_pay():
+    # 使用者 12/12：結清的帳記錯數字，從記一筆前往刪掉重記，刪掉之後還是改不了報銷金額、前往也沒有紀錄
+    d.fresh(giveup_seed())
+    open_cake("-$500")
+    open_cake_reimb()
+    ns = d.shot("報銷頁：Hua 已結案、鎖住")
+    d.check("Hua 那一列鎖住：已收 $500・已結案、有「前往 ›」", d.has(ns, "已收 $500・已結案", True) and d.has(ns, "前往 ›", True),
+            [n.text for n in ns if n.text][:30])
+    d.tap_text("前往 ›", exact=True)
+    f.person_page()
+    ns = d.shot("Hua 的紀錄")
+    d.check("紀錄裡有收到 $500", any("收到 $500" in n.text for n in ns), [n.text for n in ns if n.text][:20])
+    d.tap_text("⋯", exact=True)
+    d.tap_text("刪除", exact=True, timeout=6)
+    d.time.sleep(1)
+    ns = d.shot("刪掉收款")
+    d.check("跳「已刪除這筆收款」", d.has(ns, "已刪除這筆收款", True), [n.text for n in ns if n.text][:20])
+    f.person_tab("欠我")
+    ns = d.shot("欠我分頁")
+    d.check("Hua 變回欠我 $800（不是收在已收齊裡）", d.has(ns, "$800", False) and not any(n.text.startswith("已收齊的") for n in ns),
+            [n.text for n in ns if n.text][:20])
+    d.time.sleep(4)   # 等提示消失
+    d.tap_back()
+    d.wait(lambda n: n.text == "明細" and n.cy > 2000, 10, "回到主畫面")
+    open_cake("-$200")
+    open_cake_reimb()
+    ns = d.shot("再打開報銷頁")
+    d.check("沒有鎖住：沒有「已結案」、沒有「前往 ›」", not d.has(ns, "已結案", False) and not d.has(ns, "前往 ›", True),
+            [n.text for n in ns if n.text][:30])
+    d.check("Hua 的金額可以改（輸入框是 800）", any(n.text == "800" for n in d.edits()), [n.text for n in d.edits()])
+
+
+@case(D, "舊版卡住的報銷：結案卻沒有任何收款的那一項，打開 App 恢復成還沒收（Hua 欠我 $800），記一筆可以改金額", visual=True)
+def t_reimb_stuck_reopen():
+    d.fresh(giveup_seed(with_pay=False))
+    open_cake("-$200")
+    open_cake_reimb()
+    ns = d.shot("報銷頁")
+    d.check("沒有鎖住：沒有「已結案」、沒有「前往 ›」", not d.has(ns, "已結案", False) and not d.has(ns, "前往 ›", True),
+            [n.text for n in ns if n.text][:30])
+    d.check("Hua 的金額可以改（輸入框是 800）", any(n.text == "800" for n in d.edits()), [n.text for n in d.edits()])
