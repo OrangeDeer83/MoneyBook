@@ -29,6 +29,25 @@ object Codec {
 
     private fun nullable(v: Long?): Any = v ?: JSONObject.NULL
 
+    /** 一筆記錄 → JSON（存檔、分期紀錄的快照共用） */
+    fun txnToJson(t: Txn): JSONObject = JSONObject().put("id", t.id).put("bookId", t.bookId).put("type", t.type.name)
+            .put("amount", t.amount).put("categoryId", nullable(t.categoryId))
+            .put("accountId", nullable(t.accountId)).put("toAccountId", nullable(t.toAccountId))
+            .put("day", t.day).put("note", t.note).put("tags", JSONArray(t.tags))
+            .put("instGroup", nullable(t.instGroup)).put("instIndex", t.instIndex)
+            .put("instTotal", t.instTotal)
+            .apply { if (t.instTo > 0) put("instTo", t.instTo) }
+            .put("fee", t.fee).put("discount", t.discount).put("reimb", t.reimb)
+            .put("reimbAccountId", nullable(t.reimbAccountId)).put("reimbDay", nullable(t.reimbDay))
+            .put("reimbAmount", t.reimbAmount)
+            .put("reimbItems", ReimbCodec.toJson(t.reimbItems))
+            .put("adjust", t.adjust).put("time", t.time).put("fxAmount", t.fxAmount).put("billMonth", t.billMonth)
+            .put("fxSpendAmount", t.fxSpendAmount).put("fxSpendCur", t.fxSpendCur).put("fxPending", t.fxPending)
+            .put("debtItems", DebtCodec.itemsToJson(t.debtItems)).put("debtSelf", t.debtSelf).put("budgetOut", t.budgetOut)
+            .apply { t.noti?.let { put("noti", NotiSrcCodec.toJson(it)) } }
+            .apply { if (t.noIncome) put("noIncome", true); if (t.refundOf != 0L) put("refundOf", t.refundOf); if (t.est) put("est", true) }
+            .apply { if (t.shop.isNotEmpty()) put("shop", t.shop); if (t.bankShop.isNotEmpty()) put("bankShop", t.bankShop) }
+
     fun encode(d: AppData): String {
         val root = JSONObject()
         root.put("version", 2)
@@ -68,29 +87,7 @@ object Codec {
                 )
             }
         })
-        root.put("txns", JSONArray().apply {
-            d.txns.forEach { t ->
-                put(
-                    JSONObject().put("id", t.id).put("bookId", t.bookId).put("type", t.type.name)
-                        .put("amount", t.amount).put("categoryId", nullable(t.categoryId))
-                        .put("accountId", nullable(t.accountId)).put("toAccountId", nullable(t.toAccountId))
-                        .put("day", t.day).put("note", t.note).put("tags", JSONArray(t.tags))
-                        .put("instGroup", nullable(t.instGroup)).put("instIndex", t.instIndex)
-                        .put("instTotal", t.instTotal)
-                        .apply { if (t.instTo > 0) put("instTo", t.instTo) }
-                        .put("fee", t.fee).put("discount", t.discount).put("reimb", t.reimb)
-                        .put("reimbAccountId", nullable(t.reimbAccountId)).put("reimbDay", nullable(t.reimbDay))
-                        .put("reimbAmount", t.reimbAmount)
-                        .put("reimbItems", ReimbCodec.toJson(t.reimbItems))
-                        .put("adjust", t.adjust).put("time", t.time).put("fxAmount", t.fxAmount).put("billMonth", t.billMonth)
-                        .put("fxSpendAmount", t.fxSpendAmount).put("fxSpendCur", t.fxSpendCur).put("fxPending", t.fxPending)
-                        .put("debtItems", DebtCodec.itemsToJson(t.debtItems)).put("debtSelf", t.debtSelf).put("budgetOut", t.budgetOut)
-                        .apply { t.noti?.let { put("noti", NotiSrcCodec.toJson(it)) } }
-                        .apply { if (t.noIncome) put("noIncome", true); if (t.refundOf != 0L) put("refundOf", t.refundOf); if (t.est) put("est", true) }
-                        .apply { if (t.shop.isNotEmpty()) put("shop", t.shop); if (t.bankShop.isNotEmpty()) put("bankShop", t.bankShop) }
-                )
-            }
-        })
+        root.put("txns", JSONArray().apply { d.txns.forEach { t -> put(txnToJson(t)) } })
         root.put("templates", JSONArray().apply {
             d.templates.forEach { t ->
                 put(
@@ -105,6 +102,7 @@ object Codec {
         root.put("subs", SubCodec.toJson(d.subs))
         root.put("notiApps", NotiAppCodec.toJson(d.notiApps))
         if (d.notiTpls.isNotEmpty()) root.put("notiTpls", NotiTplCodec.toJson(d.notiTpls))
+        if (d.instLogs.isNotEmpty()) root.put("instLogs", InstLogCodec.toJson(d.instLogs))
         root.put("pics", JSONObject().apply {
             d.pics.forEach { (id, p) ->
                 val o = JSONObject().put("png", p.png).put("src", p.src)
@@ -173,6 +171,51 @@ object Codec {
         return root.toString()
     }
 
+    /** JSON → 一筆記錄（舊資料沒有的欄位用預設值） */
+    fun txnFromJson(o: JSONObject): Txn {
+        val t = Txn(
+            id = o.getLong("id"),
+            bookId = o.getLong("bookId"),
+            type = runCatching { TxType.valueOf(o.getString("type")) }.getOrDefault(TxType.EXPENSE),
+            amount = o.getLong("amount"),
+            categoryId = o.optLongOrNull("categoryId"),
+            accountId = o.optLongOrNull("accountId"),
+            toAccountId = o.optLongOrNull("toAccountId"),
+            day = o.getLong("day"),
+            note = o.optString("note", ""),
+            tags = strings(o.optJSONArray("tags")),
+            instGroup = o.optLongOrNull("instGroup"),
+            instIndex = o.optInt("instIndex", 0),
+            instTotal = o.optInt("instTotal", 0),
+            instTo = o.optInt("instTo", 0),
+            fee = o.optLong("fee", 0L),
+            discount = o.optLong("discount", 0L),
+            reimb = o.optInt("reimb", 0),
+            reimbAccountId = o.optLongOrNull("reimbAccountId"),
+            reimbDay = o.optLongOrNull("reimbDay"),
+            reimbAmount = o.optLong("reimbAmount", -1L),
+            reimbItems = ReimbCodec.fromJson(o.optJSONArray("reimbItems")),
+            adjust = o.optBoolean("adjust", false),
+            time = o.optInt("time", -1),
+            fxAmount = o.optLong("fxAmount", 0L),
+            billMonth = o.optInt("billMonth", 0),
+            fxSpendAmount = o.optLong("fxSpendAmount", 0L),
+            fxSpendCur = o.optString("fxSpendCur", ""),
+            fxPending = o.optBoolean("fxPending", false),
+            debtItems = DebtCodec.itemsFromJson(o.optJSONArray("debtItems")),
+            debtSelf = o.optLong("debtSelf", 0L),
+            budgetOut = o.optInt("budgetOut", 0),
+            noti = NotiSrcCodec.fromJson(o.optJSONObject("noti")),
+            noIncome = o.optBoolean("noIncome", false),
+            refundOf = o.optLong("refundOf", 0L),
+            est = o.optBoolean("est", false),
+            shop = o.optString("shop", ""),
+            bankShop = o.optString("bankShop", ""),
+        ).let { t0 -> DebtCodec.migrateV1(t0, o) }
+        // 舊資料沒有報銷金額時視為全額
+        return if (t.reimbAmount < 0) t.copy(reimbAmount = if (t.reimb != 0) t.paid else 0L) else t
+    }
+
     fun decode(text: String): AppData {
         val root = JSONObject(text)
         val books = objects(root.optJSONArray("books")) { o ->
@@ -223,49 +266,7 @@ object Codec {
                 noIncome = o.optBoolean("noIncome", false),
             )
         })
-        val txns = objects(root.optJSONArray("txns")) { o ->
-            val t = Txn(
-                id = o.getLong("id"),
-                bookId = o.getLong("bookId"),
-                type = runCatching { TxType.valueOf(o.getString("type")) }.getOrDefault(TxType.EXPENSE),
-                amount = o.getLong("amount"),
-                categoryId = o.optLongOrNull("categoryId"),
-                accountId = o.optLongOrNull("accountId"),
-                toAccountId = o.optLongOrNull("toAccountId"),
-                day = o.getLong("day"),
-                note = o.optString("note", ""),
-                tags = strings(o.optJSONArray("tags")),
-                instGroup = o.optLongOrNull("instGroup"),
-                instIndex = o.optInt("instIndex", 0),
-                instTotal = o.optInt("instTotal", 0),
-                instTo = o.optInt("instTo", 0),
-                fee = o.optLong("fee", 0L),
-                discount = o.optLong("discount", 0L),
-                reimb = o.optInt("reimb", 0),
-                reimbAccountId = o.optLongOrNull("reimbAccountId"),
-                reimbDay = o.optLongOrNull("reimbDay"),
-                reimbAmount = o.optLong("reimbAmount", -1L),
-                reimbItems = ReimbCodec.fromJson(o.optJSONArray("reimbItems")),
-                adjust = o.optBoolean("adjust", false),
-                time = o.optInt("time", -1),
-                fxAmount = o.optLong("fxAmount", 0L),
-                billMonth = o.optInt("billMonth", 0),
-                fxSpendAmount = o.optLong("fxSpendAmount", 0L),
-                fxSpendCur = o.optString("fxSpendCur", ""),
-                fxPending = o.optBoolean("fxPending", false),
-                debtItems = DebtCodec.itemsFromJson(o.optJSONArray("debtItems")),
-                debtSelf = o.optLong("debtSelf", 0L),
-                budgetOut = o.optInt("budgetOut", 0),
-                noti = NotiSrcCodec.fromJson(o.optJSONObject("noti")),
-                noIncome = o.optBoolean("noIncome", false),
-                refundOf = o.optLong("refundOf", 0L),
-                est = o.optBoolean("est", false),
-                shop = o.optString("shop", ""),
-                bankShop = o.optString("bankShop", ""),
-            ).let { t0 -> DebtCodec.migrateV1(t0, o) }
-            // 舊資料沒有報銷金額時視為全額
-            if (t.reimbAmount < 0) t.copy(reimbAmount = if (t.reimb != 0) t.paid else 0L) else t
-        }
+        val txns = objects(root.optJSONArray("txns")) { o -> txnFromJson(o) }
         val templates = objects(root.optJSONArray("templates")) { o ->
             Template(
                 id = o.getLong("id"),
@@ -357,8 +358,9 @@ object Codec {
         val subs = SubCodec.fromJson(root.optJSONArray("subs"), books.first().id)
         val preorders = PreorderCodec.fromJson(root.optJSONArray("preorders"), books.first().id)
         val widgetLayouts = WLayoutCodec.fromJson(root.optJSONArray("widgetLayouts"))
+        val instLogs = InstLogCodec.fromJson(root.optJSONArray("instLogs"))
         val maxId = (books.map { it.id } + accounts.map { it.id } + categories.map { it.id } +
-            txns.map { it.id } + templates.map { it.id } + trades.map { it.id } + settles.map { it.id } + waives.map { it.id } + subs.map { it.id } + preorders.map { it.id } + widgetLayouts.map { it.id }).maxOrNull() ?: 0L
+            txns.map { it.id } + templates.map { it.id } + trades.map { it.id } + settles.map { it.id } + waives.map { it.id } + subs.map { it.id } + preorders.map { it.id } + widgetLayouts.map { it.id } + instLogs.map { it.id }).maxOrNull() ?: 0L
         return AppData(
             books = books,
             accounts = accounts,
@@ -389,6 +391,7 @@ object Codec {
             subs = subs,
             preorders = preorders,
             widgetLayouts = widgetLayouts,
+            instLogs = instLogs,
         )
     }
 

@@ -343,6 +343,8 @@ data class AppData(
     val notiTpls: List<NotiTpl> = emptyList(),
     /** 自組桌面小工具的排版（見 WidgetLayout.kt）；跟著備份。舊資料沒有這個欄位 */
     val widgetLayouts: List<WLayout> = emptyList(),
+    /** 最近分期紀錄（見 InstLog.kt），留 30 天；跟著備份。舊資料沒有這個欄位 */
+    val instLogs: List<InstLog> = emptyList(),
 ) {
     val catMap: Map<Long, Category> by lazy { categories.associateBy { it.id } }
     val accMap: Map<Long, Account> by lazy { accounts.associateBy { it.id } }
