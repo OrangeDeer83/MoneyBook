@@ -9098,3 +9098,94 @@ def t_reimb_stuck_reopen():
     d.check("沒有鎖住：沒有「已結案」、沒有「前往 ›」", not d.has(ns, "已結案", False) and not d.has(ns, "前往 ›", True),
             [n.text for n in ns if n.text][:30])
     d.check("Hua 的金額可以改（輸入框是 800）", any(n.text == "800" for n in d.edits()), [n.text for n in d.edits()])
+
+
+# ───────────────────────── 收款、還款時一起扣掉另一邊 ─────────────────────────
+def mutual_seed():
+    """Hua 欠我蛋糕 $800（昨天，現金付）；我欠 Hua 計程車 $300（前天，Hua 先付）"""
+    s = empty_seed()
+    t = s.expense(-1, 800, S.C_FOOD, note="cake")
+    t.update(reimb=1, reimbAmount=800, reimbItems=[S.reimb_item("Hua", 800)])
+    t = s.expense(-2, 300, S.C_TRAFFIC, acc=None, note="taxi")
+    t.update(debtItems=[dict(who="Hua", amount=300, units=0, done=False, pays=[])], debtSelf=0)
+    return s.json()
+
+
+def find_or_scroll(pred, what, tries=4):
+    for _ in range(tries):
+        n = next((x for x in d.nodes() if pred(x)), None)
+        if n is not None:
+            return n
+        d.swipe(540, 1700, 540, 1000, 600)
+        d.time.sleep(0.8)
+    raise TimeoutError("找不到" + what)
+
+
+@case(D, "收款時勾「我欠 Hua」的帳：從這次收的錢扣掉，該收 $800 − $300 ＝ $500，確認後蛋糕收齊、計程車用抵的還清（預設不勾）", visual=True)
+def t_receive_minus_my_debt():
+    # 使用者 12/12：不用先免除再收款（草圖 ci-out/receive_with_debt.png，選互相抵銷、預設不勾、還款頁也要）
+    d.fresh(mutual_seed())
+    f.me_page("報銷／欠款")
+    d.wait_text("別人欠我", timeout=15)
+    f.to_receive("Hua")
+    head = find_or_scroll(lambda n: n.text == "我欠Hua（勾了就從這次收的錢扣掉）", "我欠Hua 那一區")
+    ns = d.shot("收款頁：下面有我欠Hua")
+    boxes = sorted([n for n in ns if n.checkable], key=lambda n: n.cy)
+    d.check("有「我欠Hua」那一區，計程車預設不勾", head is not None and len(boxes) == 2 and boxes[0].checked and not boxes[1].checked,
+            [(b.cy, b.checked) for b in boxes])
+    if len(boxes) < 2:
+        return
+    d.tap(boxes[1])
+    d.time.sleep(1)
+    ns = d.shot("勾了計程車")
+    d.check("寫抵 $300、計程車那列「抵 $300」", d.has(ns, "抵 $300", True), [n.text for n in ns if n.text][:40])
+    d.check("蛋糕寫「用我欠的抵掉 $300，還要收 $500」", d.has(ns, "用我欠的抵掉 $300，還要收 $500", True), [n.text for n in ns if n.text][:40])
+    d.check("收到的金額變成 500", "500" in [e.text for e in d.edits()], [e.text for e in d.edits()])
+    d.swipe(540, 900, 540, 1700, 600)
+    d.time.sleep(0.8)
+    ns = d.shot("上面的合計")
+    d.check("上面多「扣掉我欠Hua的 －$300」和「這次該收 $500」",
+            d.has(ns, "扣掉我欠Hua的", True) and d.has(ns, "－$300", True) and d.has(ns, "這次該收", True), [n.text for n in ns if n.text][:30])
+    d.check("按鈕寫「確認收款 $500（扣掉我欠的 $300）」", d.has(ns, "確認收款 $500（扣掉我欠的 $300）", True), [n.text for n in ns if "確認" in n.text])
+    d.tap_text("確認收款", exact=False)
+    d.time.sleep(1)
+    ns = d.shot("確認後")
+    d.check("跳「已收到 $500，和 Hua 互相抵銷 $300」", d.has(ns, "已收到 $500，和 Hua 互相抵銷 $300", True), [n.text for n in ns if n.text][:20])
+    d.time.sleep(4)
+    f.tap_person("Hua")
+    f.person_page()
+    f.person_tab("紀錄")
+    ns = d.shot("Hua 的紀錄")
+    d.check("紀錄有收到 $500 和互相抵銷", any("收到 $500" in n.text for n in ns) and any("互相抵銷" in n.text for n in ns), [n.text for n in ns if n.text][:20])
+
+
+@case(D, "還款時勾「Hua 欠我」的帳：從要還的錢扣掉，Hua 欠的 $800 比我欠的 $300 多就只抵 $300，按「確認抵銷」不用選帳戶（預設不勾）", visual=True)
+def t_repay_minus_their_claim():
+    d.fresh(mutual_seed())
+    f.me_page("報銷／欠款")
+    d.wait_text("別人欠我", timeout=15)
+    f.tap_person("Hua")
+    f.person_page()
+    d.tap_text("還款", exact=True, lowest=True)
+    d.wait_text("這次還了多少", timeout=15)
+    head = find_or_scroll(lambda n: n.text == "Hua欠我（勾了就從要還的錢扣掉）", "Hua欠我 那一區")
+    ns = d.shot("還款頁：下面有Hua欠我")
+    boxes = sorted([n for n in ns if n.checkable], key=lambda n: n.cy)
+    d.check("有「Hua欠我」那一區，蛋糕預設不勾", head is not None and len(boxes) >= 1 and not boxes[-1].checked, [(b.cy, b.checked) for b in boxes])
+    if not boxes:
+        return
+    d.tap(boxes[-1])
+    d.time.sleep(1)
+    ns = d.shot("勾了蛋糕")
+    d.check("蛋糕那列「抵 $300」，下面寫只抵 $300", d.has(ns, "抵 $300", True) and d.has(ns, "只抵 $300", False), [n.text for n in ns if n.text][:40])
+    d.check("按鈕變成「確認抵銷 $300」", d.has(ns, "確認抵銷 $300", True), [n.text for n in ns if "確認" in n.text])
+    d.swipe(540, 900, 540, 1700, 600)
+    d.time.sleep(0.8)
+    ns = d.shot("上面的合計")
+    d.check("台幣那區寫「扣掉Hua欠我的 －$300」「這次要還」、計程車寫全部抵掉",
+            d.has(ns, "扣掉Hua欠我的", True) and d.has(ns, "這次要還", True) and d.has(ns, "全部用Hua欠我的抵掉", True), [n.text for n in ns if n.text][:30])
+    d.tap_text("確認抵銷", exact=False)
+    d.time.sleep(1)
+    ns = d.shot("確認後")
+    d.check("跳「已和 Hua 互相抵銷 $300」", d.has(ns, "已和 Hua 互相抵銷 $300", True), [n.text for n in ns if n.text][:20])
+
