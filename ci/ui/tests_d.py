@@ -9349,7 +9349,7 @@ def goal_move(acc, amount, confirm):
     d.time.sleep(1.2)
 
 
-@case(D, "存錢目標：我的 → 存錢目標新增「日本旅遊 $60,000」，從測試銀行存進去 $38,000；目標頁寫還差 $22,000、清單 63%，帳戶頁的測試銀行還是 $50,000，下面寫「其中存錢目標 $38,000・可以自由用 $12,000」", visual=True)
+@case(D, "存錢目標：我的 → 存錢目標新增「Japan $60,000」，從測試銀行存進去 $38,000；目標頁寫還差 $22,000、清單 63%，帳戶頁的測試銀行還是 $50,000，下面寫「其中存錢目標 $38,000・可以自由用 $12,000」", visual=True)
 def t_goal_create_save():
     # 使用者 12/12：存錢目標（草圖 ci-out/goal_plan.png；使用者選：存進去的錢留在帳戶裡，只是標記）
     d.fresh(empty_seed().json())
@@ -9364,7 +9364,7 @@ def t_goal_create_save():
     ns = d.shot("沒填就按儲存")
     d.check("沒填名稱按儲存：名稱亮紅「請輸入名稱」", d.has(ns, "請輸入名稱", True), [n.text for n in ns if n.text][:20])
     name = next((n for n in d.edits() if not d.is_amount(n)), None)
-    d.fill(name, "日本旅遊")
+    d.fill(name, "Japan")  # 模擬器的 input text 打不了中文
     d.hide_ime()
     amt = next((n for n in d.edits() if d.is_amount(n)), None)
     d.fill(amt, "60000")
@@ -9381,7 +9381,7 @@ def t_goal_create_save():
     d.tap_back()
     d.time.sleep(1)
     ns = d.shot("目標清單")
-    d.check("清單：日本旅遊 63%、$38,000 / $60,000", d.has(ns, "63%", True) and d.has(ns, "$38,000 / $60,000", True), [n.text for n in ns if n.text][:20])
+    d.check("清單：Japan 63%、$38,000 / $60,000", d.has(ns, "63%", True) and d.has(ns, "$38,000 / $60,000", True), [n.text for n in ns if n.text][:20])
     d.tap_back()
     d.time.sleep(1)
     f.tab("帳戶")
