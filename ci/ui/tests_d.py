@@ -9756,3 +9756,196 @@ def t_year_review_hidden():
         review_swipe()
     ns = d.shot("金額蓋起來的結語")
     d.check("結語寫「今年存下了 $***」", d.has(ns, "今年存下了 $***"), [n.text for n in ns if n.text][:20])
+
+
+# ───────────────────────── 橫向版面（使用者 12/12，草圖 ci-out/plan_landscape.png） ─────────────────────────
+def land(on):
+    """轉成橫向（on=True）或轉回直的；關掉自動旋轉才不會被感應器轉回去"""
+    d.sh("settings put system accelerometer_rotation 0")
+    d.sh(f"settings put system user_rotation {1 if on else 0}")
+    d.time.sleep(3)
+
+
+def px_per_dp():
+    """模擬器 1dp 幾個像素（wm density / 160）"""
+    out = d.sh("wm density")
+    nums = [int(t) for t in out.replace(":", " ").split() if t.isdigit()]
+    return (nums[-1] if nums else 420) / 160.0
+
+
+def rail(ns, name):
+    """寬版左邊直排導覽列上的某一項（螢幕左邊那一個）"""
+    w = max([n.x2 for n in ns] + [1])
+    c = [n for n in ns if (n.text == name or n.desc == name) and n.cx < 0.2 * w]
+    return min(c, key=lambda n: n.cx) if c else None
+
+
+def land_seed():
+    """首頁兩欄用：每月預算 $20,000、這個月好幾天都有記錄（右邊明細要能捲）"""
+    s = S.base(f.today(), budget=20000)
+    for i in range(1, 12):
+        s.expense(-i, 50 + i, S.C_DRINK, note=f"drink{i}")
+    return s.json()
+
+
+@case(D, "橫向版面主畫面：手機橫拿時導覽列在左邊直排（明細、帳戶、＋記一筆、統計、我的），首頁左邊摘要（吉祥物、預算、本月支出）、右邊明細各自捲動；轉回直的導覽列回到下面、首頁一模一樣", visual=True)
+def t_land_home():
+    d.fresh(land_seed())
+    try:
+        ns = d.shot("直的首頁")
+        h0 = max([n.y2 for n in ns] + [1])
+        d.check("直的：導覽列在下面", any(n.text == "明細" and n.cy > 0.83 * h0 for n in ns))
+        land(True)
+        ns = d.shot("橫拿：首頁左摘要右明細")
+        w = max([n.x2 for n in ns] + [1])
+        tabs = [rail(ns, t) for t in ("明細", "帳戶", "記一筆", "統計", "我的")]
+        d.check("導覽列在左邊直排：明細、帳戶、＋記一筆、統計、我的由上到下", all(tabs) and [t.cy for t in tabs] == sorted(t.cy for t in tabs),
+                [(n.text or n.desc, n.cx, n.cy) for n in ns if n.cx < 0.2 * w][:12])
+        d.check("左邊沒有底部導覽列（下面沒有「明細」分頁）", not any(n.text == "明細" and n.cx > 0.2 * w for n in ns))
+        exp = d.first(ns, "本月支出")
+        bud = [n for n in ns if "月預算" in n.text or "預算" in n.text]
+        d.check("左欄：本月支出、預算在畫面左半邊", bool(exp) and exp.cx < 0.6 * w and bool(bud) and bud[0].cx < 0.6 * w,
+                [(n.text, n.cx) for n in ns if n.text][:20])
+        rows = [n for n in ns if "lunch" in n.text]
+        d.check("右欄：明細（lunch）在畫面右半邊、最上面", bool(rows) and rows[0].cx > 0.55 * w, [(n.text, n.cx, n.cy) for n in ns if n.text][:25])
+        # 右邊往下捲，左邊不動
+        hh = max([n.y2 for n in ns] + [1])
+        d.swipe(int(w * 0.78), int(hh * 0.8), int(w * 0.78), int(hh * 0.25))
+        d.swipe(int(w * 0.78), int(hh * 0.8), int(w * 0.78), int(hh * 0.25))
+        ns = d.shot("右邊明細往下捲")
+        d.check("右邊捲到較早的明細（drink）", any("drink" in n.text for n in ns), [n.text for n in ns if n.text][:25])
+        d.check("左邊摘要沒跟著捲（本月支出還在）", d.has(ns, "本月支出", True))
+        # 點左邊導覽列切分頁
+        d.tap(rail(ns, "帳戶"))
+        d.time.sleep(1.5)
+        ns = d.shot("橫拿：帳戶分頁")
+        d.check("點左邊的「帳戶」切到帳戶分頁", d.has(ns, "總資產"))
+        d.tap(rail(ns, "明細"))
+        d.time.sleep(1.5)
+    finally:
+        land(False)
+    ns = d.shot("轉回直的")
+    h0 = max([n.y2 for n in ns] + [1])
+    d.check("轉回直的：導覽列回到下面、首頁有本月支出", any(n.text == "明細" and n.cy > 0.83 * h0 for n in ns) and d.has(ns, "本月支出", True))
+
+
+@case(D, "橫向版面統計：橫拿時統計卡片一排放 2～3 張（本月重點和收支並排），左邊是導覽列；轉回直的照舊一排一張", visual=True)
+def t_land_stats():
+    d.fresh(land_seed())
+    try:
+        land(True)
+        ns = d.nodes()
+        d.tap(rail(ns, "統計"))
+        d.wait_text("收支", timeout=10)
+        d.time.sleep(1.5)
+        ns = d.shot("橫拿：統計一排多張")
+        w = max([n.x2 for n in ns] + [1])
+        titles = [n for n in ns if n.text in ("收支", "分類", "平日／週末", "時段", "每天熱度") or "重點" in n.text]
+        cols = sorted({round(n.x1 / (w * 0.1)) for n in titles})
+        d.check("卡片分成 2 欄以上（標題的左邊位置至少兩種）", len(cols) >= 2, [(n.text, n.x1, n.cy) for n in titles])
+        sumc = d.first(ns, "收支")
+        tip = [n for n in ns if "重點" in n.text]
+        d.check("「收支」和「本月重點」並排（一樣高、左右不同欄）", bool(sumc) and bool(tip) and abs(sumc.cy - tip[0].cy) < 0.15 * max(n.y2 for n in ns) and abs(sumc.cx - tip[0].cx) > 0.2 * w,
+                [(n.text, n.cx, n.cy) for n in titles])
+        d.scroll_down(2)
+        d.shot("統計往下捲")
+        d.tap_text("年", exact=True)
+        d.time.sleep(1.5)
+        d.shot("統計：年")
+    finally:
+        land(False)
+    ns = d.shot("轉回直的統計")
+    d.check("轉回直的統計頁正常", d.has(ns, "統計", True))
+
+
+@case(D, "橫向版面記一筆：橫拿時記一筆全螢幕、沒有導覽列，左邊類型、分類、日期、帳戶、備註，右邊金額和計算機鍵盤；填到一半轉方向（備註、金額）都還在，日期對話框左右排、按得到確定，記完回到首頁右邊明細", visual=True)
+def t_land_edit():
+    d.fresh(land_seed())
+    try:
+        land(True)
+        ns = d.nodes()
+        d.tap(rail(ns, "記一筆"))
+        d.wait_text("備註（選填）", timeout=15)
+        d.time.sleep(1)
+        ns = d.shot("橫拿：記一筆左右兩欄")
+        w = max([n.x2 for n in ns] + [1])
+        note = d.first(ns, "備註（選填）")
+        keys7 = [n for n in ns if n.text == "7"]
+        done = [n for n in ns if n.text == "完成"]
+        d.check("左邊是備註、支出／收入／轉帳", bool(note) and note.cx < 0.55 * w and d.has(ns, "支出", True) and d.first(ns, "支出").cx < 0.55 * w)
+        d.check("右邊是計算機鍵盤和完成，整個看得到", bool(keys7) and keys7[0].cx > 0.5 * w and bool(done) and done[0].y2 <= max(n.y2 for n in ns))
+        d.check("沒有導覽列（沒有「我的」）", not d.has(ns, "我的", True))
+        # 填到一半：備註打 rot、金額 250
+        d.tap(note)
+        d.type_text("rot")
+        d.hide_ime()
+        f.keypad("250")
+        ns = d.shot("填到一半")
+        d.check("金額 $250、備註 rot", d.has(ns, "$250", True) and d.has(ns, "rot"))
+        land(False)
+        ns = d.shot("轉成直的")
+        d.check("轉成直的：還在記一筆，金額 $250、備註 rot 都在", d.has(ns, "$250", True) and d.has(ns, "rot"), [n.text for n in ns if n.text][:20])
+        land(True)
+        ns = d.shot("再轉回橫的")
+        d.check("再轉回橫的：金額 $250、備註 rot 還在", d.has(ns, "$250", True) and d.has(ns, "rot"), [n.text for n in ns if n.text][:20])
+        # 日期對話框
+        day = [n for n in ns if n.text in ("今天",) or n.text.startswith("今天")]
+        if day:
+            d.tap(day[0])
+            d.wait_text("選擇日期", timeout=10)
+            d.time.sleep(1)
+            ns = d.shot("橫拿：日期對話框")
+            hh = max(n.y2 for n in ns)
+            ok = d.first(ns, "確定")
+            sat = d.first(ns, "六")
+            d.check("日期對話框：確定按鈕在畫面裡、月曆在右邊", bool(ok) and ok.y2 <= hh and bool(sat) and sat.cx > ok.cx - 0.05 * w,
+                    [(n.text, n.cx, n.cy) for n in ns if n.text][:30])
+            d.tap(ok)
+            d.time.sleep(1)
+        else:
+            d.check("找得到日期按鈕（今天）", False, [n.text for n in ns if n.text][:30])
+        ns = d.nodes()
+        d.tap(max([n for n in ns if n.text == "完成"], key=lambda n: n.cy))
+        d.wait(lambda n: n.desc == "記一筆", 15, "回到主畫面")
+        d.time.sleep(1.5)
+        ns = d.shot("記完回到首頁")
+        w = max([n.x2 for n in ns] + [1])
+        r = [n for n in ns if "rot" in n.text]
+        d.check("右邊明細多了 rot 那筆", bool(r) and r[0].cx > 0.5 * w, [(n.text, n.cx) for n in ns if n.text][:25])
+    finally:
+        land(False)
+
+
+@case(D, "橫向版面其他頁：我的、帳本管理等頁面在橫拿時置中、最寬 600dp，兩邊留白；轉方向後頁面堆疊還在，返回回到我的", visual=True)
+def t_land_pages():
+    d.fresh(land_seed())
+    try:
+        land(True)
+        ns = d.nodes()
+        d.tap(rail(ns, "我的"))
+        d.wait_text("帳本管理", timeout=10)
+        d.time.sleep(1)
+        ns = d.shot("橫拿：我的置中")
+        w = max([n.x2 for n in ns] + [1])
+        k = px_per_dp()
+        books = d.first(ns, "帳本管理")
+        lefts = [n.x1 for n in ns if n.text and n.cx > 0.2 * w]
+        rights = [n.x2 for n in ns if n.text and n.cx > 0.2 * w]
+        d.check("我的：內容最寬約 600dp（文字的左右範圍不超過 600dp）", bool(lefts) and max(rights) - min(lefts) <= 600 * k + 10,
+                f"寬 {max(rights) - min(lefts) if lefts else 0}px，600dp = {600 * k:.0f}px")
+        d.tap(books)
+        d.wait(lambda n: n.desc == "返回", 10, "帳本管理頁")
+        d.time.sleep(1)
+        ns = d.shot("橫拿：帳本管理置中")
+        back = [n for n in ns if n.desc == "返回"][0]
+        d.check("帳本管理：返回鈕不貼在最左邊（兩邊留白）", back.x1 > (w - 600 * k) / 2 - 80, f"返回 x1={back.x1}，螢幕寬 {w}")
+        land(False)
+        ns = d.shot("轉成直的")
+        d.check("轉成直的還在帳本管理", any(n.desc == "返回" for n in ns))
+        land(True)
+        d.tap_back()
+        d.time.sleep(1.2)
+        ns = d.shot("返回")
+        d.check("返回回到我的", d.has(ns, "帳本管理", True))
+    finally:
+        land(False)

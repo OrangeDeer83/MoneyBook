@@ -1,5 +1,6 @@
 package tw.moneybook.app.ui
 
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -84,7 +85,9 @@ fun MonthRangeDialog(initFrom: YearMonth, initTo: YearMonth, onPick: (YearMonth,
 
     Dialog(onDismissRequest = onDismiss) {
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.background).padding(18.dp),
+            // 橫拿時高度不夠：可以捲
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.background)
+                .verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(18.dp),
         ) {
             Text("自訂期間", style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(12.dp))

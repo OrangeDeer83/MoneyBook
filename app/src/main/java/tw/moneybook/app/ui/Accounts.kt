@@ -4,6 +4,7 @@ package tw.moneybook.app.ui
 
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -583,7 +584,9 @@ private fun AdjustBalanceDialog(vm: MoneyViewModel, acc: Account, isCard: Boolea
     }
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(cute.card).padding(20.dp),
+            // 橫拿時高度不夠：可以捲
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(cute.card)
+                .verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text("更新餘額・${acc.name}", style = MaterialTheme.typography.titleLarge, maxLines = 1)

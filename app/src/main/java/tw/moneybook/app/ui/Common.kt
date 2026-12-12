@@ -9,11 +9,13 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -540,14 +542,10 @@ fun CuteDatePickerDialog(
     var sel by remember { mutableStateOf(LocalDate.ofEpochDay(initial)) }
     var shown by remember { mutableStateOf(YearMonth.from(sel)) }
 
-    Dialog(onDismissRequest = onDismiss) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(28.dp))
-                .background(MaterialTheme.colorScheme.background)
-                .padding(18.dp),
-        ) {
+    // 寬版（橫拿）高度不夠：左邊日期和按鈕、右邊月曆；直的照舊上下排（放不下時可以捲）
+    val wide = isWide()
+    val head: @Composable () -> Unit = {
+        Column {
             Text(title, style = MaterialTheme.typography.labelLarge, color = cute.sub)
             Text(
                 "${sel.monthValue} 月 ${sel.dayOfMonth} 日・週${WEEKDAYS[sel.dayOfWeek.value - 1]}",
@@ -567,7 +565,9 @@ fun CuteDatePickerDialog(
                     })
                 }
             }
-            Spacer(Modifier.height(10.dp))
+        }
+    }
+    val calendar: @Composable () -> Unit = {
             Column(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(cute.card).padding(10.dp)
             ) {
@@ -646,11 +646,39 @@ fun CuteDatePickerDialog(
                     }
                 }
             }
-            Spacer(Modifier.height(12.dp))
+    }
+    val buttons: @Composable () -> Unit = {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = onDismiss) { Text("取消") }
                 Spacer(Modifier.width(4.dp))
                 androidx.compose.material3.Button(onClick = { onPick(sel.toEpochDay()) }) { Text("確定") }
+            }
+    }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(28.dp))
+                .background(MaterialTheme.colorScheme.background)
+                .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                .padding(18.dp),
+        ) {
+            if (wide) {
+                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Column(Modifier.weight(0.8f).fillMaxHeight()) {
+                        head()
+                        Spacer(Modifier.weight(1f))
+                        buttons()
+                    }
+                    Box(Modifier.weight(1f)) { calendar() }
+                }
+            } else {
+                head()
+                Spacer(Modifier.height(10.dp))
+                calendar()
+                Spacer(Modifier.height(12.dp))
+                buttons()
             }
         }
     }

@@ -20,9 +20,11 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -647,14 +649,9 @@ fun EditScreen(
         if (t != TxType.EXPENSE) inst = 1
     }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(horizontal = 14.dp),
-    ) {
+    // 寬版（橫拿、平板，見 Wide.kt）：左邊類型、分類、帳戶、日期、備註等欄位，右邊金額和計算機鍵盤一直看得到
+    val wide = isWide()
+    val editFields: @Composable ColumnScope.() -> Unit = {
         // 標題列
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { tryClose() }) { Icon(Icons.Filled.Close, contentDescription = "關閉") }
@@ -1010,6 +1007,8 @@ fun EditScreen(
             )
         }
 
+    }
+    val editKeys: @Composable ColumnScope.() -> Unit = {
         // 金額（貼在數字鍵盤正上方）
         Spacer(Modifier.height(8.dp))
         CuteCard(
@@ -1111,6 +1110,25 @@ fun EditScreen(
             },
             modifier = Modifier.padding(bottom = 10.dp),
         )
+    }
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 14.dp),
+    ) {
+        if (wide) {
+            Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Column(Modifier.weight(1.15f).fillMaxHeight()) { editFields() }
+                // 金額貼在鍵盤正上方，一起靠下
+                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Bottom) { editKeys() }
+            }
+        } else {
+            editFields()
+            editKeys()
+        }
     }
 
     // ───── 對話框 ─────
