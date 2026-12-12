@@ -76,6 +76,7 @@ import tw.moneybook.app.ClaimOutcome
 import tw.moneybook.app.ReceiptLine
 import tw.moneybook.app.allocateReceipt
 import tw.moneybook.app.spreadOldestFirst
+import tw.moneybook.app.editOneClaim
 import tw.moneybook.app.Account
 import tw.moneybook.app.SplitResult
 import tw.moneybook.app.splitAmounts
