@@ -9810,8 +9810,8 @@ def t_land_home():
         d.check("右欄：明細（lunch）在畫面右半邊、最上面", bool(rows) and rows[0].cx > 0.55 * w, [(n.text, n.cx, n.cy) for n in ns if n.text][:25])
         # 右邊往下捲，左邊不動
         hh = max([n.y2 for n in ns] + [1])
-        d.swipe(int(w * 0.78), int(hh * 0.8), int(w * 0.78), int(hh * 0.25))
-        d.swipe(int(w * 0.78), int(hh * 0.8), int(w * 0.78), int(hh * 0.25))
+        for _ in range(4):
+            d.swipe(int(w * 0.78), int(hh * 0.8), int(w * 0.78), int(hh * 0.25))
         ns = d.shot("右邊明細往下捲")
         d.check("右邊捲到較早的明細（drink）", any("drink" in n.text for n in ns), [n.text for n in ns if n.text][:25])
         d.check("左邊摘要沒跟著捲（本月支出還在）", d.has(ns, "本月支出", True))
@@ -9826,7 +9826,11 @@ def t_land_home():
         land(False)
     ns = d.shot("轉回直的")
     h0 = max([n.y2 for n in ns] + [1])
-    d.check("轉回直的：導覽列回到下面、首頁有本月支出", any(n.text == "明細" and n.cy > 0.83 * h0 for n in ns) and d.has(ns, "本月支出", True))
+    d.check("轉回直的：導覽列回到下面，明細停在橫的時候捲到的地方（drink）", any(n.text == "明細" and n.cy > 0.83 * h0 for n in ns) and any("drink" in n.text for n in ns),
+            [n.text for n in ns if n.text][:25])
+    d.scroll_up(8)
+    ns = d.shot("直的捲回最上面")
+    d.check("直的捲回最上面：本月支出、預算照舊在明細上面", d.has(ns, "本月支出", True) and d.has(ns, "月預算"))
 
 
 @case(D, "橫向版面統計：橫拿時統計卡片一排放 2～3 張（本月重點和收支並排），左邊是導覽列；轉回直的照舊一排一張", visual=True)
@@ -9847,11 +9851,11 @@ def t_land_stats():
         tip = [n for n in ns if "重點" in n.text]
         d.check("「收支」和「本月重點」並排（一樣高、左右不同欄）", bool(sumc) and bool(tip) and abs(sumc.cy - tip[0].cy) < 0.15 * max(n.y2 for n in ns) and abs(sumc.cx - tip[0].cx) > 0.2 * w,
                 [(n.text, n.cx, n.cy) for n in titles])
-        d.scroll_down(2)
-        d.shot("統計往下捲")
         d.tap_text("年", exact=True)
         d.time.sleep(1.5)
         d.shot("統計：年")
+        d.scroll_down(2)
+        d.shot("統計：年往下捲")
     finally:
         land(False)
     ns = d.shot("轉回直的統計")
@@ -9898,9 +9902,13 @@ def t_land_edit():
             hh = max(n.y2 for n in ns)
             ok = d.first(ns, "確定")
             sat = d.first(ns, "六")
-            d.check("日期對話框：確定按鈕在畫面裡、月曆在右邊", bool(ok) and ok.y2 <= hh and bool(sat) and sat.cx > ok.cx - 0.05 * w,
-                    [(n.text, n.cx, n.cy) for n in ns if n.text][:30])
-            d.tap(ok)
+            last = sorted([n for n in ns if n.text.isdigit() and int(n.text) >= 28], key=lambda n: -int(n.text))
+            d.check("日期對話框：確定、月曆最後一天（28～31）都在畫面裡，月曆在右邊", bool(ok) and ok.y2 <= hh and bool(last) and last[0].y2 <= hh and bool(sat) and sat.cx > ok.cx - 0.05 * w,
+                    [(n.text, n.cx, n.cy) for n in ns if n.text][:45])
+            if ok:
+                d.tap(ok)
+            else:
+                d.back()
             d.time.sleep(1)
         else:
             d.check("找得到日期按鈕（今天）", False, [n.text for n in ns if n.text][:30])

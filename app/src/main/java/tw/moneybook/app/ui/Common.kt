@@ -9,19 +9,19 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -542,8 +542,9 @@ fun CuteDatePickerDialog(
     var sel by remember { mutableStateOf(LocalDate.ofEpochDay(initial)) }
     var shown by remember { mutableStateOf(YearMonth.from(sel)) }
 
-    // 寬版（橫拿）高度不夠：左邊日期和按鈕、右邊月曆；直的照舊上下排（放不下時可以捲）
+    // 寬版（橫拿）高度不夠：左邊日期和按鈕、右邊月曆（每列矮一點）；直的照舊上下排（放不下時可以捲）
     val wide = isWide()
+    val tapSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val head: @Composable () -> Unit = {
         Column {
             Text(title, style = MaterialTheme.typography.labelLarge, color = cute.sub)
@@ -616,7 +617,7 @@ fun CuteDatePickerDialog(
                     Row(Modifier.fillMaxWidth()) {
                         for (c in 0 until 7) {
                             val n = w * 7 + c - lead + 1
-                            Box(Modifier.weight(1f).height(40.dp), contentAlignment = Alignment.Center) {
+                            Box(Modifier.weight(1f).height(if (wide) 36.dp else 40.dp), contentAlignment = Alignment.Center) {
                                 if (n in 1..days) {
                                     val date = shown.atDay(n)
                                     val isSel = date == sel
@@ -655,9 +656,15 @@ fun CuteDatePickerDialog(
             }
     }
 
-    Dialog(onDismissRequest = onDismiss) {
+    // 寬版：系統預設的對話框太窄，改成整個畫面、日期框置中最寬 600dp，點旁邊空白關掉
+    Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = !wide)) {
+        Box(
+            if (wide) Modifier.fillMaxSize().clickable(tapSrc, null, onClick = onDismiss).padding(24.dp) else Modifier,
+            contentAlignment = Alignment.Center,
+        ) {
         Column(
             Modifier
+                .then(if (wide) Modifier.widthIn(max = 600.dp).clickable(tapSrc, null) {} else Modifier)
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(28.dp))
                 .background(MaterialTheme.colorScheme.background)
@@ -665,10 +672,10 @@ fun CuteDatePickerDialog(
                 .padding(18.dp),
         ) {
             if (wide) {
-                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Column(Modifier.weight(0.8f).fillMaxHeight()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                    Column(Modifier.weight(0.9f)) {
                         head()
-                        Spacer(Modifier.weight(1f))
+                        Spacer(Modifier.height(16.dp))
                         buttons()
                     }
                     Box(Modifier.weight(1f)) { calendar() }
@@ -680,6 +687,7 @@ fun CuteDatePickerDialog(
                 Spacer(Modifier.height(12.dp))
                 buttons()
             }
+        }
         }
     }
 }
