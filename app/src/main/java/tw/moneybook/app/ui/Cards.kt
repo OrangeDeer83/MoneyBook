@@ -3,6 +3,7 @@ package tw.moneybook.app.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,12 +22,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -47,16 +51,23 @@ fun cardMod(half: Boolean): Modifier = if (half) Modifier.fillMaxWidth().fillMax
 /**
  * 依排版把卡片放進列表：整排一張一個項目；半排兩張並排（落單的那一邊空白），窄的螢幕改成上下排。
  * present 是這張卡片在目前的頁面有沒有東西（例如「每月收支」只有年才有）；全部卡片都隱藏時顯示一行提示。
+ * cols ≥ 2（寬版，見 Wide.kt）：照排版的順序一排放 cols 張（瀑布流，每張放到最矮的那一欄），一欄太窄時用半排的樣子。
  */
 fun LazyListScope.cardRows(
     layout: CardLayout,
     narrow: Boolean,
     present: (String) -> Boolean,
     onLayout: () -> Unit,
+    cols: Int = 1,
     card: @Composable (id: String, half: Boolean) -> Unit,
 ) {
     if (layout.rows.isEmpty()) {
         item(key = "card-none") { AllCardsHidden(onLayout) }
+        return
+    }
+    if (cols > 1) {
+        val ids = layout.rows.flatMap { listOfNotNull(it.left, it.right) }.filter(present)
+        if (ids.isNotEmpty()) item(key = "card-grid") { CardGrid(ids, cols, card) }
         return
     }
     for (r in layout.rows) {
@@ -71,6 +82,23 @@ fun LazyListScope.cardRows(
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.weight(1f).fillMaxHeight()) { if (l != null) card(l, true) }
                 Box(Modifier.weight(1f).fillMaxHeight()) { if (rt != null) card(rt, true) }
+            }
+        }
+    }
+}
+
+/** 寬版的卡片：cols 欄瀑布流，每張放到目前最矮的那一欄 */
+@Composable
+private fun CardGrid(ids: List<String>, cols: Int, card: @Composable (id: String, half: Boolean) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val half = statColumnWidth(maxWidth.value, cols) < STAT_COL_HALF_DP
+        Layout(content = { ids.forEach { id -> key(id) { Box { card(id, half) } } } }) { ms, c ->
+            val gap = 8.dp.roundToPx()
+            val cw = ((c.maxWidth - gap * (cols - 1)) / cols).coerceAtLeast(0)
+            val ps = ms.map { it.measure(Constraints(minWidth = cw, maxWidth = cw)) }
+            val (spots, total) = masonry(ps.map { it.height }, cols, gap)
+            layout(c.maxWidth, total) {
+                ps.forEachIndexed { i, p -> p.place(spots[i].col * (cw + gap), spots[i].y) }
             }
         }
     }

@@ -203,9 +203,11 @@ fun StatsScreen(vm: MoneyViewModel, onSearch: () -> Unit, onDrill: () -> Unit, o
     ChartPickArea(Modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             val narrow = isNarrow(maxWidth)
+            // 寬版（橫拿、平板）：卡片一排 2～3 張（照寬度）
+            val cols = if (isWide()) statColumns(maxWidth.value.coerceAtMost(WideCardMaxWidth.value)) else 1
             LazyColumn(
                 state = vm.statListState,
-                modifier = Modifier.fillMaxHeight().widthIn(max = CardMaxWidth).fillMaxWidth(),
+                modifier = Modifier.fillMaxHeight().widthIn(max = if (cols > 1) WideCardMaxWidth else CardMaxWidth).fillMaxWidth(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -241,7 +243,7 @@ fun StatsScreen(vm: MoneyViewModel, onSearch: () -> Unit, onDrill: () -> Unit, o
                         }
                     }
                     val t = TrendData(book, trendMonths, trendN)
-                    cardRows(layout, narrow, { true }, { onLayout(page.key) }) { id, half ->
+                    cardRows(layout, narrow, { true }, { onLayout(page.key) }, cols = cols) { id, half ->
                         when (id) {
                             "asset" -> AssetShortcutCard(vm, half, menu, onAsset)
                             "saved" -> SavedCard(t, half, menu)
@@ -258,7 +260,7 @@ fun StatsScreen(vm: MoneyViewModel, onSearch: () -> Unit, onDrill: () -> Unit, o
                     val scope = periodFilter(book, mode, vm)
                     // 預算內／外：有分類預設不算預算、或有一筆標了預算外才出現
                     val usesOut = d.categories.any { it.budgetMode == 1 } || book.any { it.budgetOut == 1 }
-                    cardRows(layout, narrow, { id -> (id != "yearBars" || mode == 1) && (id != "tips" || mode != 1) && (id != "inout" || usesOut) && (id != "heat" || mode == 0) }, { onLayout(page.key) }) { id, half ->
+                    cardRows(layout, narrow, { id -> (id != "yearBars" || mode == 1) && (id != "tips" || mode != 1) && (id != "inout" || usesOut) && (id != "heat" || mode == 0) }, { onLayout(page.key) }, cols = cols) { id, half ->
                         when (id) {
                             "tips" -> TipsCard(vm, mode, menu)
                             "sum" -> SumCard(vm, mode, scope, half, menu)
