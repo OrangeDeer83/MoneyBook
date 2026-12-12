@@ -9519,7 +9519,7 @@ def t_lock_unlock():
         d.launch()
         d.time.sleep(2)
         ns = d.shot("回到 App")
-        d.check("離開再回來：記帳本已上鎖，自動跳出解鎖", any(n.text == "記帳本已上鎖" for n in ns) or any("PIN" in n.text for n in ns), [n.text for n in ns if n.text][:20])
+        d.check("離開再回來：記帳本已上鎖，自動跳出手機的解鎖視窗「解鎖記帳本」（系統的 PIN 畫面不能截圖，是黑的）", any(n.text in ("記帳本已上鎖", "解鎖記帳本") for n in ns) or any("PIN" in n.text for n in ns), [n.text for n in ns if n.text][:20])
         enter_pin("解鎖記帳本")
         ns = d.shot("解鎖後")
         d.check("輸入 PIN 解鎖後回到 App（看得到隱私與安全）", d.has(ns, "隱私與安全", True) and not d.has(ns, "記帳本已上鎖", True), [n.text for n in ns if n.text][:20])
