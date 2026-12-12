@@ -1,5 +1,6 @@
 package tw.moneybook.app.ui
 
+import tw.moneybook.app.budgetTotal
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -70,7 +71,7 @@ fun BudgetRankDialog(
 ) {
     val d = vm.data
     val cute = LocalCute.current
-    val budget = d.currentBook.budgetFor(month)
+    val budget = d.budgetTotal(month)
     val spent = remember(d, list) { list.filter { d.countsInBudget(it) || d.refundInBudget(it) }.sumOf { it.spent } }
     AlertDialog(
         onDismissRequest = onDismiss,

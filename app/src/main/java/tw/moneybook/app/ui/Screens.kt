@@ -1,5 +1,7 @@
 package tw.moneybook.app.ui
 
+import tw.moneybook.app.budgetTotal
+import tw.moneybook.app.budgetCarry
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.animation.core.RepeatMode
@@ -634,7 +636,7 @@ fun HomeScreen(
     onDrill: () -> Unit = {},
     /** 刷卡待確認按「改一下」；試刷填了實際金額按「下一步」時第二個是那個金額 */
     onEditPend: (Long, Long?) -> Unit = { _, _ -> },
-    /** 「買好了嗎」卡片：po-buy:<id> 買了、po-later:<id> 延後 */
+    /** 打開某一頁：「買好了嗎」卡片 po-buy:<id> 買了、po-later:<id> 延後；預算卡 po-month:<月>、budgetroll（預算怎麼來的） */
     onPreorder: (String) -> Unit = {},
 ) {
     val d = vm.data
@@ -773,9 +775,13 @@ fun HomeScreen(
             "est" -> item(key = "estDue") { EstDueCard(vm, estDue) }
         }
 
-        val budget = book.budgetFor(month)
+        // 預算沒花完的留到下個月（見 BudgetRoll.kt）：預算＝基本預算＋前面留下的
+        val budgetBase = book.budgetFor(month)
+        val carry = d.budgetCarry(month)
+        val budgetAll = d.budgetTotal(month)
+        val budget = budgetAll.coerceAtLeast(1L) // 超支扣到不剩時避免除以 0
         item {
-            if (budget > 0) {
+            if (budgetBase > 0) {
                 // 預算只算「算預算」的支出；預算外的另外寫一行。預購預留的錢先扣掉（見 Preorder.kt），條上淡色那段
                 val inBudget = d.budgetSpent(list)
                 val reserved = d.preorderReserved(month)
@@ -837,12 +843,22 @@ fun HomeScreen(
                     RatioBar(inBudget.toFloat() / budget.toFloat(), color, thick = level > 0, reserved = reserved.toFloat() / budget.toFloat())
                     Spacer(Modifier.height(5.dp))
                     Text(
-                        if (frac > 1f) "超出 ${formatMoney(used - budget)}（預算 ${formatMoney(budget)}）"
-                        else "已花 ${formatMoney(inBudget)}・還剩 ${formatMoney(budget - used)}（預算 ${formatMoney(budget)}）",
+                        if (frac > 1f) "超出 ${formatMoney(used - budgetAll)}（預算 ${formatMoney(budgetAll)}）"
+                        else "已花 ${formatMoney(inBudget)}・還剩 ${formatMoney(budgetAll - used)}（預算 ${formatMoney(budgetAll)}）",
                         style = MaterialTheme.typography.bodySmall,
                         color = if (level == 2) cute.expense else cute.sub,
                         fontWeight = if (level == 2) FontWeight.SemiBold else FontWeight.Normal,
                     )
+                    if (carry != 0L) {
+                        val prev = month.minusMonths(1).monthValue
+                        Text(
+                            // 點了看每個月怎麼滾過來（草圖 ci-out/plan_budget_roll.png）
+                            (if (carry > 0) "含 $prev 月留下的 ${formatMoney(carry)}" else "已扣掉之前超支的 ${formatMoney(-carry)}") + "  ›",
+                            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(top = 3.dp).clip(RoundedCornerShape(6.dp))
+                                .clickable { onPreorder("budgetroll") },
+                        )
+                    }
                     if (reserved > 0) {
                         Text(
                             // 點了打開預購清單，只列這個月預留的（草圖 ci-out/budget_preorder_entry.png 甲）

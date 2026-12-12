@@ -1,5 +1,6 @@
 package tw.moneybook.app.ui
 
+import tw.moneybook.app.budgetTotal
 import tw.moneybook.app.budgetSpent
 import tw.moneybook.app.budgetUsed
 import androidx.compose.animation.core.RepeatMode
@@ -60,7 +61,7 @@ fun moodOf(d: AppData, today: LocalDate = LocalDate.now(), now: LocalTime = Loca
     val m = YearMonth.from(today)
     val list = d.bookTxns
     val spent = d.budgetUsed(list.inMonth(m), m)
-    val budget = book.budgetFor(m)
+    val budget = d.budgetTotal(m, m)
     if (budget > 0 && isBudgetWorried(spent, budget, today)) return Mood.WORRIED
     val todayEpoch = today.toEpochDay()
     val todays = list.filter { it.day == todayEpoch }
@@ -74,7 +75,7 @@ fun mascotLine(mood: Mood, d: AppData, today: LocalDate = LocalDate.now()): Stri
     val book = d.currentBook
     if (mood != Mood.WORRIED) {
         val spent = d.budgetUsed(d.bookTxns.inMonth(YearMonth.from(today)), YearMonth.from(today))
-        val budget = book.budgetFor(YearMonth.from(today))
+        val budget = d.budgetTotal(YearMonth.from(today), YearMonth.from(today))
         if (budget > 0 && spent * 10 >= budget * 8) return "這個月預算已經用了 ${spent * 100 / budget}% 囉，最後幾天穩穩收尾～"
     }
     return when (mood) {
@@ -99,7 +100,7 @@ fun mascotLine(mood: Mood, d: AppData, today: LocalDate = LocalDate.now()): Stri
         )[i % 2]
         Mood.WORRIED -> {
             val spent = d.budgetUsed(d.bookTxns.inMonth(YearMonth.from(today)), YearMonth.from(today))
-            val budget = book.budgetFor(YearMonth.from(today))
+            val budget = d.budgetTotal(YearMonth.from(today), YearMonth.from(today))
             if (budget in 1 until spent) "已經超過預算 ${tw.moneybook.app.formatMoney(spent - budget)} 了…這個月要節制一下 🥺"
             else "這個月花得有點快，剩下的日子省一點點喔"
         }

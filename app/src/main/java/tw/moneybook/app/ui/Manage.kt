@@ -1,5 +1,6 @@
 package tw.moneybook.app.ui
 
+import tw.moneybook.app.budgetRollList
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -38,6 +39,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
+import androidx.compose.ui.text.style.TextAlign
+import tw.moneybook.app.rollStart
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -174,7 +177,7 @@ fun MeScreen(vm: MoneyViewModel, open: (String) -> Unit) {
                 MenuRow("vec:receipt", "刷卡通知", if (d.notiApps.isEmpty()) "讀銀行的刷卡通知，自動幫你記（先收集通知）" else "讀 ${d.notiApps.size} 個 App 的通知") { open("cardnoti") }
                 MenuRow(
                     "vec:target", "每月預算",
-                    d.currentBook.budgetFor(vm.month).let { b -> if (b > 0) "${vm.month.monthValue} 月：${formatMoney(b)}" + (if (d.currentBook.monthBudgets.isNotEmpty()) "・有個別月份設定" else "") else "尚未設定" },
+                    d.currentBook.budgetFor(vm.month).let { b -> if (b > 0) "${vm.month.monthValue} 月：${formatMoney(b)}" + (if (d.currentBook.monthBudgets.isNotEmpty()) "・有個別月份設定" else "") + (if (d.currentBook.rollover) "・沒花完的留到下個月" else "") else "尚未設定" },
                 ) { budgetDialog = true }
             }
         }
@@ -218,6 +221,9 @@ fun BudgetDialog(vm: MoneyViewModel, month: java.time.YearMonth, onDismiss: () -
             (if (hasOverride) book.monthBudgets[month.toString()] ?: 0L else book.budget).takeIf { it > 0 }?.toString() ?: ""
         )
     }
+    // 沒花完的留到下個月（使用者 12/12，草圖 ci-out/plan_budget_roll.png）
+    var roll by remember { mutableStateOf(book.rollover) }
+    var rollNeg by remember { mutableStateOf(book.rolloverNeg) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("預算設定") },
@@ -237,6 +243,15 @@ fun BudgetDialog(vm: MoneyViewModel, month: java.time.YearMonth, onDismiss: () -
                     text, { text = it.filter { c -> c.isDigit() }.take(10) }, "不設定",
                     if (mode == 0) "每月預算" else "${month.monthValue} 月預算", Modifier.fillMaxWidth(), maxDigits = 10,
                 )
+                RollSwitch(
+                    "沒花完的留到下個月",
+                    if (book.rollover && roll) "從 ${book.rollStart()?.let { "${it.year} 年 ${it.monthValue} 月" } ?: "這個月"}開始算，沒花完的一直累積"
+                    else "例如這個月剩 \$3,200，下個月的預算就多 \$3,200（從這個月開始算）",
+                    roll,
+                ) { roll = it }
+                if (roll) {
+                    RollSwitch("超支的從下個月扣", if (rollNeg) "超支多少，下個月的預算就少多少" else "關掉的話超支就算了，下個月重新開始", rollNeg) { rollNeg = it }
+                }
                 val others = book.monthBudgets.entries.sortedByDescending { it.key }
                 if (others.isNotEmpty()) {
                     Text("個別設定的月份", style = MaterialTheme.typography.labelMedium, color = cute.sub)
@@ -255,12 +270,83 @@ fun BudgetDialog(vm: MoneyViewModel, month: java.time.YearMonth, onDismiss: () -
             TextButton(onClick = {
                 val v = text.toLongOrNull() ?: 0L
                 vm.setBudget(v, if (mode == 0) null else month)
+                if (roll != book.rollover || rollNeg != book.rolloverNeg) vm.setBudgetRoll(roll, roll && rollNeg)
                 vm.toast("預算已更新")
                 onDismiss()
             }) { Text("儲存") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
     )
+}
+
+@Composable
+private fun RollSwitch(title: String, sub: String, on: Boolean, onChange: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(sub, style = MaterialTheme.typography.bodySmall, color = LocalCute.current.sub)
+        }
+        Spacer(Modifier.width(8.dp))
+        Switch(checked = on, onCheckedChange = onChange, modifier = Modifier.semantics { contentDescription = title })
+    }
+}
+
+/** 預算怎麼來的：從開始的月份一路列到這個月（預算、花了、留下），草圖 ci-out/plan_budget_roll.png 第三張 */
+@Composable
+fun BudgetRollScreen(vm: MoneyViewModel, onBack: () -> Unit) {
+    val d = vm.data
+    val cute = LocalCute.current
+    val rows = remember(d) { d.budgetRollList() }
+    val book = d.currentBook
+    SubPage("預算怎麼來的", onBack) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item {
+                Text(
+                    "「${book.name}」沒花完的留到下個月" + (if (book.rolloverNeg) "，超支的從下個月扣" else "，超支的不扣") + "。",
+                    style = MaterialTheme.typography.bodySmall, color = cute.sub,
+                )
+            }
+            item {
+                Row(Modifier.padding(horizontal = 14.dp)) {
+                    listOf("月份" to 0.8f, "預算" to 1.2f, "花了" to 1.2f, "留下" to 1.2f).forEach { (t, w) ->
+                        Text(t, Modifier.weight(w), style = MaterialTheme.typography.labelMedium, color = cute.sub, textAlign = if (t == "留下") TextAlign.End else TextAlign.Start)
+                    }
+                }
+            }
+            val now = java.time.YearMonth.now()
+            items(rows.reversed(), key = { it.month.toString() }) { r ->
+                CuteCard(Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (r.month.year == now.year) "${r.month.monthValue} 月" else "${r.month.year % 100}/${r.month.monthValue}", Modifier.weight(0.8f), style = MaterialTheme.typography.bodyMedium)
+                        Column(Modifier.weight(1.2f)) {
+                            Text(if (r.base > 0) formatMoney(r.total) else "沒設", style = MaterialTheme.typography.bodyMedium)
+                            if (r.carryIn != 0L) Text(
+                                (if (r.carryIn > 0) "+" else "-") + formatMoney(kotlin.math.abs(r.carryIn)),
+                                style = MaterialTheme.typography.labelSmall, color = if (r.carryIn > 0) cute.income else cute.expense,
+                            )
+                        }
+                        Text(formatMoney(r.used), Modifier.weight(1.2f), style = MaterialTheme.typography.bodyMedium)
+                        val left = when {
+                            r.month == now -> "進行中"
+                            r.base <= 0 -> "—"
+                            r.left < 0 && !book.rolloverNeg -> "超支不扣"
+                            else -> (if (r.left >= 0) "+" else "-") + formatMoney(kotlin.math.abs(r.left))
+                        }
+                        Text(
+                            left, Modifier.weight(1.2f), textAlign = TextAlign.End, style = MaterialTheme.typography.bodyMedium,
+                            color = when { r.month == now || r.base <= 0 -> cute.sub; r.left >= 0 -> cute.income; else -> cute.expense },
+                        )
+                    }
+                }
+            }
+            item {
+                Text(
+                    "預算欄下面的小字是前一個月留下的（負的是扣掉的超支）；花了＝算預算的支出加上預購預留的。",
+                    style = MaterialTheme.typography.bodySmall, color = cute.sub,
+                )
+            }
+        }
+    }
 }
 
 // ───────────────────────── 帳本 ─────────────────────────

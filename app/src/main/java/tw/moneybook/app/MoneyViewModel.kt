@@ -1361,6 +1361,18 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** month = null 代表設定每個月的預設預算；v < 0 代表清除該月份的個別設定 */
+    /** 預算沒花完的留到下個月（見 BudgetRoll.kt）：打開時從這個月開始算（關掉再打開也重新開始） */
+    fun setBudgetRoll(on: Boolean, neg: Boolean) {
+        val bid = data.currentBook.id
+        val now = YearMonth.now().toString()
+        update { d ->
+            d.copy(books = d.books.map { b ->
+                if (b.id != bid) b
+                else b.copy(rollover = on, rolloverNeg = neg, rolloverFrom = if (on && (!b.rollover || b.rolloverFrom.isEmpty())) now else if (on) b.rolloverFrom else "")
+            })
+        }
+    }
+
     fun setBudget(v: Long, month: YearMonth?) {
         val bid = data.currentBook.id
         update { d ->

@@ -336,6 +336,8 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
                 "remind" -> RemindScreen(vm) { pop() }
                 // 隱私與安全：開 App 要解鎖、把金額蓋起來（使用者 12/12）
                 "privacy" -> PrivacyScreen(vm) { pop() }
+                // 預算沒花完的留到下個月：每個月怎麼滾過來（使用者 12/12）
+                "budgetroll" -> BudgetRollScreen(vm) { pop() }
                 // 存錢目標（使用者 12/12）：清單、goal:<id> 一個目標、goal:new 新增、goal:edit:<id> 修改
                 "goals" -> GoalsScreen(vm, onOpen = { push(Route.Page(if (it == null) "goal:new" else "goal:$it")) }) { pop() }
                 "goal:new" -> GoalEditScreen(vm, null, onSaved = { stack = stack.dropLast(1) + Route.Page("goal:$it") }) { pop() }

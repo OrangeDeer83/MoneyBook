@@ -59,7 +59,8 @@ object Codec {
             d.books.forEach { b ->
                 val mb = JSONObject()
                 b.monthBudgets.forEach { (k, v) -> mb.put(k, v) }
-                put(JSONObject().put("id", b.id).put("name", b.name).put("emoji", b.emoji).put("budget", b.budget).put("monthBudgets", mb))
+                put(JSONObject().put("id", b.id).put("name", b.name).put("emoji", b.emoji).put("budget", b.budget).put("monthBudgets", mb)
+                    .put("rollover", b.rollover).put("rolloverNeg", b.rolloverNeg).put("rolloverFrom", b.rolloverFrom))
             }
         })
         root.put("accounts", JSONArray().apply {
@@ -233,7 +234,10 @@ object Codec {
                     mb[k] = mbo.optLong(k, 0L)
                 }
             }
-            Book(o.getLong("id"), o.getString("name"), o.optString("emoji", "img:ui_ledger"), o.optLong("budget", 0L), mb)
+            Book(
+                o.getLong("id"), o.getString("name"), o.optString("emoji", "img:ui_ledger"), o.optLong("budget", 0L), mb,
+                rollover = o.optBoolean("rollover", false), rolloverNeg = o.optBoolean("rolloverNeg", false), rolloverFrom = o.optString("rolloverFrom", ""),
+            )
         }
         val accounts = objects(root.optJSONArray("accounts")) { o ->
             Account(

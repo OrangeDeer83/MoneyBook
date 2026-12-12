@@ -26,6 +26,12 @@ data class Book(
     val budget: Long = 0L,
     /** 個別月份的預算（key 是 "2026-09"），會蓋過預設值 */
     val monthBudgets: Map<String, Long> = emptyMap(),
+    /** 沒花完的留到下個月（見 BudgetRoll.kt） */
+    val rollover: Boolean = false,
+    /** 超支的從下個月扣 */
+    val rolloverNeg: Boolean = false,
+    /** 從哪個月開始算（"2026-12"，打開「留到下個月」的那個月） */
+    val rolloverFrom: String = "",
 ) {
     fun budgetFor(m: YearMonth): Long = monthBudgets[m.toString()] ?: budget
 }

@@ -9536,3 +9536,53 @@ def t_lock_unlock():
         d.check("離開記一筆：又是記帳本已上鎖（不自動跳解鎖）", d.has(ns, "記帳本已上鎖", True) and d.has(ns, "解鎖", True), [n.text for n in ns if n.text][:20])
     finally:
         d.sh("locksettings clear --old 1234")
+
+
+@case(D, "預算沒花完的留到下個月：每月 $20,000、上個月花 $15,000，打開後這個月的預算卡寫「含 N 月留下的 $5,000」、預算 $25,000；點進去是預算怎麼來的；預算設定關掉後回到 $20,000", visual=True)
+def t_budget_rollover():
+    # 使用者 12/12：一直累積、超支要不要扣另外一個開關（草圖 ci-out/plan_budget_roll.png）
+    import json as _j
+    import datetime as _dt
+    s = empty_seed(budget=20000)
+    t = f.today()
+    prev = (t.replace(day=1) - _dt.timedelta(days=1)).replace(day=5)
+    s.expense((prev - t).days, 15000, S.C_FOOD, note="last month")
+    s.expense(0, 2000, S.C_FOOD, note="today")
+    o = _j.loads(s.json())
+    o["books"][0].update(rollover=True, rolloverNeg=False, rolloverFrom=f"{prev.year}-{prev.month:02d}")
+    d.fresh(_j.dumps(o, ensure_ascii=False))
+    f.tab("明細")
+    d.time.sleep(1)
+    ns = d.shot("首頁預算")
+    d.check(f"預算卡寫「含 {prev.month} 月留下的 $5,000」，預算 $25,000、還剩 $23,000",
+            d.has(ns, f"含 {prev.month} 月留下的 $5,000") and d.has(ns, "還剩 $23,000（預算 $25,000）"), [n.text for n in ns if "$" in n.text][:12])
+    line = next((n for n in ns if f"含 {prev.month} 月留下的" in n.text), None)
+    if not line:
+        return
+    d.tap(line)
+    d.wait_text("預算怎麼來的", timeout=10)
+    d.time.sleep(0.8)
+    ns = d.shot("預算怎麼來的")
+    d.check(f"列出 {prev.month} 月（預算 $20,000、花了 $15,000、+$5,000）和這個月（$25,000、+$5,000、進行中）",
+            d.has(ns, "+$5,000", True) and d.has(ns, "$25,000", True) and d.has(ns, "$15,000", True) and d.has(ns, "進行中", True), [n.text for n in ns if n.text][:30])
+    d.tap_back()
+    d.time.sleep(1)
+    f.me_page("每月預算")
+    d.time.sleep(0.8)
+    ns = d.shot("預算設定")
+    sw = next((n for n in ns if n.desc == "沒花完的留到下個月" and n.checkable), None)
+    neg = next((n for n in ns if n.desc == "超支的從下個月扣" and n.checkable), None)
+    d.check("預算設定有「沒花完的留到下個月」（開著）和「超支的從下個月扣」（關著）",
+            sw is not None and sw.checked and neg is not None and not neg.checked, [n.text or n.desc for n in ns][:30])
+    if not sw:
+        return
+    d.tap(sw)
+    d.time.sleep(0.5)
+    ns = d.nodes()
+    d.check("關掉後「超支的從下個月扣」收起來", not any(n.desc == "超支的從下個月扣" for n in ns))
+    d.tap_text("儲存", exact=True)
+    d.time.sleep(1)
+    f.tab("明細")
+    d.time.sleep(1)
+    ns = d.shot("關掉之後")
+    d.check("關掉後預算回到 $20,000，沒有「留下的」", d.has(ns, "還剩 $18,000（預算 $20,000）") and not d.has(ns, "留下的"), [n.text for n in ns if "$" in n.text][:12])

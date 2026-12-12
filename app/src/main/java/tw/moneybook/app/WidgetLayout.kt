@@ -247,7 +247,7 @@ fun AppData.forWidget(l: WLayout): AppData =
 fun AppData.widgetNum(id: String, today: LocalDate, pendN: Int): WNum? {
     val m = YearMonth.from(today)
     val list = bookTxns.inMonth(m)
-    val budget = currentBook.budgetFor(m)
+    val budget = budgetTotal(m, m)
     val used = budgetUsed(list, m)
     val daysLeft = m.lengthOfMonth() - today.dayOfMonth + 1
     return when (id) {
@@ -306,7 +306,7 @@ data class WBar(val used: Float, val reserved: Float, val over: Boolean, val lab
 
 fun AppData.widgetBar(today: LocalDate): WBar? {
     val m = YearMonth.from(today)
-    val budget = currentBook.budgetFor(m)
+    val budget = budgetTotal(m, m)
     if (budget <= 0L) return null
     val list = bookTxns.inMonth(m)
     val used = budgetUsed(list, m)
