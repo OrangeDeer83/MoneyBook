@@ -9862,7 +9862,7 @@ def t_land_stats():
     d.check("轉回直的統計頁正常", d.has(ns, "統計", True))
 
 
-@case(D, "橫向版面記一筆：橫拿時記一筆全螢幕、沒有導覽列，左邊類型、分類、日期、帳戶、備註，右邊金額和計算機鍵盤；填到一半轉方向（備註、金額）都還在，日期對話框左右排、按得到確定，記完回到首頁右邊明細", visual=True)
+@case(D, "橫向版面記一筆：橫拿時按 ＋，記一筆從最右邊滑出一條跟直的一樣排法的面板（備註在上、計算機鍵盤在下），左邊留著導覽列和明細、摘要收起來；填到一半轉方向（備註、金額）都還在，面板裡往上捲找得到日期、日期對話框按得到確定，記完面板收起來、明細多一筆", visual=True)
 def t_land_edit():
     d.fresh(land_seed())
     try:
@@ -9870,15 +9870,21 @@ def t_land_edit():
         ns = d.nodes()
         d.tap(rail(ns, "記一筆"))
         d.wait_text("備註（選填）", timeout=15)
-        d.time.sleep(1)
-        ns = d.shot("橫拿：記一筆左右兩欄")
+        d.time.sleep(1.2)
+        ns = d.shot("橫拿：記一筆面板在右邊")
         w = max([n.x2 for n in ns] + [1])
+        hh = max([n.y2 for n in ns] + [1])
         note = d.first(ns, "備註（選填）")
         keys7 = [n for n in ns if n.text == "7"]
         done = [n for n in ns if n.text == "完成"]
-        d.check("左邊是備註、支出／收入／轉帳", bool(note) and note.cx < 0.55 * w and d.has(ns, "支出", True) and d.first(ns, "支出").cx < 0.55 * w)
-        d.check("右邊是計算機鍵盤和完成，整個看得到", bool(keys7) and keys7[0].cx > 0.5 * w and bool(done) and done[0].y2 <= max(n.y2 for n in ns))
-        d.check("沒有導覽列（沒有「我的」）", not d.has(ns, "我的", True))
+        d.check("面板在右邊：備註、支出、計算機鍵盤都在畫面右半邊", bool(note) and note.cx > 0.5 * w and d.has(ns, "支出", True) and d.first(ns, "支出").cx > 0.5 * w
+                and bool(keys7) and keys7[0].cx > 0.5 * w, [(n.text, n.cx) for n in ns if n.text][:30])
+        d.check("跟直的一樣：備註在上、鍵盤在下，完成鍵整個看得到", bool(note) and bool(keys7) and note.cy < keys7[0].cy and bool(done) and done[0].y2 <= hh,
+                [(n.text, n.cy, n.y2) for n in ns if n.text in ("備註（選填）", "7", "完成")])
+        d.check("左邊留著導覽列（我的）和明細（drink），摘要收起來（看不到本月支出）",
+                bool(rail(ns, "我的")) and any("drink" in n.text and n.cx < 0.5 * w for n in ns)
+                and not any(n.text == "本月支出" and n.x2 - n.x1 > 20 for n in ns),
+                [(n.text, n.cx, n.x2 - n.x1) for n in ns if n.text][:30])
         # 填到一半：備註打 rot、金額 250
         d.tap(note)
         d.type_text("rot")
@@ -9888,22 +9894,33 @@ def t_land_edit():
         d.check("金額 $250、備註 rot", d.has(ns, "$250", True) and d.has(ns, "rot"))
         land(False)
         ns = d.shot("轉成直的")
-        d.check("轉成直的：還在記一筆，金額 $250、備註 rot 都在", d.has(ns, "$250", True) and d.has(ns, "rot"), [n.text for n in ns if n.text][:20])
+        d.check("轉成直的：還在記一筆（全螢幕），金額 $250、備註 rot 都在", d.has(ns, "$250", True) and d.has(ns, "rot"), [n.text for n in ns if n.text][:20])
         land(True)
         ns = d.shot("再轉回橫的")
-        d.check("再轉回橫的：金額 $250、備註 rot 還在", d.has(ns, "$250", True) and d.has(ns, "rot"), [n.text for n in ns if n.text][:20])
-        # 日期對話框
-        day = [n for n in ns if n.text in ("今天",) or n.text.startswith("今天")]
+        w = max([n.x2 for n in ns] + [1])
+        d.check("再轉回橫的：面板在右邊，金額 $250、備註 rot 還在", d.has(ns, "$250", True) and d.has(ns, "rot") and d.first(ns, "$250").cx > 0.5 * w,
+                [n.text for n in ns if n.text][:20])
+        # 日期：面板矮，往上捲才看得到
+        day = []
+        for _ in range(5):
+            ns = d.nodes()
+            day = [n for n in ns if n.text.startswith("今天") and n.cx > 0.5 * w]
+            if day:
+                break
+            nt = d.first(ns, "rot") or d.first(ns, "支出")
+            y0 = int(nt.cy) if nt else int(hh * 0.3)
+            d.swipe(int(w * 0.75), y0 + 60, int(w * 0.75), max(y0 - 140, 10))
+            d.time.sleep(0.8)
+        d.shot("面板往上捲：日期、帳戶")
         if day:
             d.tap(day[0])
             d.wait_text("選擇日期", timeout=10)
             d.time.sleep(1)
             ns = d.shot("橫拿：日期對話框")
-            hh = max(n.y2 for n in ns)
+            hh2 = max(n.y2 for n in ns)
             ok = d.first(ns, "確定")
-            sat = d.first(ns, "六")
             last = sorted([n for n in ns if n.text.isdigit() and int(n.text) >= 28], key=lambda n: -int(n.text))
-            d.check("日期對話框：確定、月曆最後一天（28～31）都在畫面裡，月曆在右邊", bool(ok) and ok.y2 <= hh and bool(last) and last[0].y2 <= hh and bool(sat) and sat.cx > ok.cx - 0.05 * w,
+            d.check("日期對話框：確定、月曆最後一天（28～31）都在畫面裡", bool(ok) and ok.y2 <= hh2 and bool(last) and last[0].y2 <= hh2,
                     [(n.text, n.cx, n.cy) for n in ns if n.text][:45])
             if ok:
                 d.tap(ok)
@@ -9911,14 +9928,15 @@ def t_land_edit():
                 d.back()
             d.time.sleep(1)
         else:
-            d.check("找得到日期按鈕（今天）", False, [n.text for n in ns if n.text][:30])
+            d.check("面板往上捲找得到日期按鈕（今天）", False, [n.text for n in d.nodes() if n.text][:30])
         ns = d.nodes()
         d.tap(max([n for n in ns if n.text == "完成"], key=lambda n: n.cy))
-        d.wait(lambda n: n.desc == "記一筆", 15, "回到主畫面")
+        d.gone("備註", timeout=10)
         d.time.sleep(1.5)
-        ns = d.shot("記完回到首頁")
+        ns = d.shot("記完：面板收起來")
         w = max([n.x2 for n in ns] + [1])
         r = [n for n in ns if "rot" in n.text]
+        d.check("面板收起來（沒有計算機鍵盤）、摘要回來（本月支出）", not any(n.text == "完成" for n in ns) and d.has(ns, "本月支出", True))
         d.check("右邊明細多了 rot 那筆", bool(r) and r[0].cx > 0.5 * w, [(n.text, n.cx) for n in ns if n.text][:25])
     finally:
         land(False)
@@ -9955,5 +9973,148 @@ def t_land_pages():
         d.time.sleep(1.2)
         ns = d.shot("返回")
         d.check("返回回到我的", d.has(ns, "帳本管理", True))
+    finally:
+        land(False)
+
+
+@case(D, "橫向版面點明細換一筆：記一筆面板開著時點左邊明細的另一筆，沒改過就直接換成那一筆；改了金額再點別筆先問「這一筆改過還沒存」，繼續改留著、放棄並換過去才換；改過時點導覽列也先問", visual=True)
+def t_land_switch():
+    d.fresh(land_seed())
+    try:
+        land(True)
+        ns = d.nodes()
+        w = max([n.x2 for n in ns] + [1])
+
+        def row(name):
+            ns = d.nodes()
+            c = [n for n in ns if n.text == name and n.cx < 0.5 * w]
+            if not c:
+                for _ in range(3):
+                    d.swipe(int(w * 0.3), int(max(n.y2 for n in ns) * 0.75), int(w * 0.3), int(max(n.y2 for n in ns) * 0.35))
+                    d.time.sleep(0.8)
+                    ns = d.nodes()
+                    c = [n for n in ns if n.text == name and n.cx < 0.5 * w]
+                    if c:
+                        break
+            return c[0] if c else None
+
+        def editing_note():
+            ns = d.nodes()
+            return [n.text for n in ns if n.text.startswith("drink") and n.cx > 0.5 * w]
+
+        # 點 drink2：面板打開，明細移到左邊
+        ns = d.nodes()
+        r2 = [n for n in ns if n.text == "drink2"]
+        d.tap(r2[0])
+        f.edit_open()
+        d.time.sleep(1.2)
+        ns = d.shot("點 drink2：面板打開")
+        d.check("面板是 drink2 的修改（右邊備註 drink2、有刪除鈕）", editing_note() == ["drink2"] and any(n.desc == "刪除" and n.cx > 0.5 * w for n in ns), editing_note())
+        # 沒改過：點 drink3 直接換
+        r3 = row("drink3")
+        d.check("左邊明細看得到 drink3", bool(r3))
+        if r3:
+            d.tap(r3)
+            d.time.sleep(1.2)
+        ns = d.shot("沒改過：直接換成 drink3")
+        d.check("沒改過：直接換成 drink3（沒有問）", editing_note() == ["drink3"] and not d.has(ns, "這一筆改過還沒存", True), editing_note())
+        # 改金額，再點 drink4：先問
+        f.keypad("9")
+        r4 = row("drink4")
+        if r4:
+            d.tap(r4)
+        d.time.sleep(1)
+        ns = d.shot("改過：先問")
+        d.check("改過再點 drink4：問「這一筆改過還沒存」，有繼續改、放棄並換過去", d.has(ns, "這一筆改過還沒存", True) and d.has(ns, "繼續改", True) and d.has(ns, "放棄並換過去", True))
+        d.tap_text("繼續改")
+        d.time.sleep(1)
+        d.check("按繼續改：還是 drink3", editing_note() == ["drink3"], editing_note())
+        r4 = row("drink4")
+        if r4:
+            d.tap(r4)
+        d.time.sleep(1)
+        d.tap_text("放棄並換過去")
+        d.time.sleep(1.2)
+        ns = d.shot("放棄並換過去：換成 drink4")
+        d.check("放棄並換過去：換成 drink4", editing_note() == ["drink4"], editing_note())
+        d.check("drink3 沒有被改（明細還是 -$53）", any(n.text == "-$53" for n in ns) or any("53" in n.text and n.cx < 0.5 * w for n in ns), [(n.text, n.cx) for n in ns if "$" in n.text][:20])
+        # 改過時點導覽列也先問
+        f.keypad("9")
+        d.tap(rail(d.nodes(), "帳戶"))
+        d.time.sleep(1)
+        ns = d.shot("改過點導覽列：先問")
+        d.check("改過點導覽列「帳戶」：問「要放棄修改嗎？」", d.has(ns, "這一筆改過還沒存", True) and d.has(ns, "放棄修改", True))
+        d.tap_text("放棄修改")
+        d.wait_text("總資產", timeout=10)
+        d.time.sleep(1)
+        ns = d.shot("放棄後到帳戶分頁")
+        d.check("放棄後面板收起來、到帳戶分頁", d.has(ns, "總資產") and not any(n.text == "完成" for n in ns))
+    finally:
+        land(False)
+
+
+@case(D, "橫拿時選單放右邊：我的 → 外觀與吉祥物最下面選「右邊」，導覽列移到右邊、首頁明細在左；按 ＋ 記一筆從最左邊滑出來；帳戶明細頁也有導覽列，按 ＋ 帳戶明細收到右邊、記一筆在左邊", visual=True)
+def t_land_rail_right():
+    d.fresh(land_seed())
+    try:
+        land(True)
+        ns = d.nodes()
+        d.tap(rail(ns, "我的"))
+        d.wait_text("外觀與吉祥物", timeout=10)
+        d.tap_text("外觀與吉祥物")
+        d.wait_text("配色", timeout=10)
+        for _ in range(8):
+            if d.has(d.nodes(), "橫拿時選單放在", True):
+                break
+            d.scroll_down(1)
+        d.scroll_down(1)
+        ns = d.shot("外觀：橫拿時選單放在")
+        d.check("外觀與吉祥物最下面有「橫拿時選單放在 左邊／右邊」", d.has(ns, "橫拿時選單放在", True) and d.has(ns, "右邊", True))
+        d.tap_text("右邊")
+        d.time.sleep(1.2)
+        ns = d.shot("選了右邊")
+        w = max([n.x2 for n in ns] + [1])
+        me = [n for n in ns if n.text == "我的" and n.cx > 0.8 * w]
+        d.check("導覽列移到右邊", bool(me), [(n.text, n.cx) for n in ns if n.text in ("明細", "帳戶", "統計", "我的")])
+        d.tap(me[0] if me else rail(ns, "我的"))
+        d.time.sleep(0.5)
+        ns = d.nodes()
+        d.tap(min([n for n in ns if n.text == "明細" and n.cx > 0.8 * w] or [n for n in ns if n.text == "明細"], key=lambda n: n.cy))
+        d.time.sleep(1.5)
+        ns = d.shot("首頁：明細在左、摘要在右")
+        exp = d.first(ns, "本月支出")
+        rows = [n for n in ns if "drink" in n.text or "lunch" in n.text]
+        d.check("首頁：明細在左邊、摘要（本月支出）在右邊", bool(rows) and bool(exp) and rows[0].cx < exp.cx and rows[0].cx < 0.5 * w,
+                [(n.text, n.cx) for n in ns if n.text][:25])
+        plus = [n for n in ns if n.desc == "記一筆" and n.cx > 0.8 * w]
+        d.tap(plus[0])
+        d.wait_text("備註（選填）", timeout=15)
+        d.time.sleep(1.2)
+        ns = d.shot("記一筆從左邊出來")
+        note = d.first(ns, "備註（選填）")
+        rows = [n for n in ns if "drink" in n.text or "lunch" in n.text]
+        d.check("記一筆面板在左邊，明細在面板和導覽列中間", bool(note) and note.cx < 0.5 * w and bool(rows) and rows[0].cx > note.cx and rows[0].cx < 0.9 * w,
+                [(n.text, n.cx) for n in ns if n.text][:25])
+        d.back()
+        d.time.sleep(1.2)
+        # 帳戶明細頁也有導覽列
+        ns = d.nodes()
+        d.tap(min([n for n in ns if n.text == "帳戶" and n.cx > 0.8 * w], key=lambda n: n.cy))
+        d.wait_text("總資產", timeout=10)
+        d.time.sleep(1)
+        d.tap_text("現金")
+        d.wait_text("更新餘額", timeout=10)
+        d.time.sleep(1)
+        ns = d.shot("帳戶明細有導覽列")
+        d.check("帳戶明細頁也有導覽列（右邊的我的）", any(n.text == "我的" and n.cx > 0.8 * w for n in ns))
+        plus = [n for n in ns if n.desc == "記一筆" and n.cx > 0.8 * w]
+        d.tap(plus[0])
+        d.wait_text("備註（選填）", timeout=15)
+        d.time.sleep(1.2)
+        ns = d.shot("帳戶明細按 ＋")
+        note = d.first(ns, "備註（選填）")
+        upd = d.first(ns, "更新餘額")
+        d.check("記一筆在左邊，帳戶明細收到右邊（更新餘額還看得到）", bool(note) and note.cx < 0.5 * w and bool(upd) and upd.cx > note.cx,
+                [(n.text, n.cx) for n in ns if n.text][:25])
     finally:
         land(False)

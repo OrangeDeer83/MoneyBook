@@ -1499,6 +1499,18 @@ fun AppearanceScreen(vm: MoneyViewModel, onBack: () -> Unit) {
                 }
                 }
             }
+            // 寬版（橫拿、平板）導覽列放哪邊；記一筆開在另一邊（使用者 12/13，草圖 ci-out/land_edit_panel.png ③）
+            item {
+                Column {
+                    SectionTitle("橫拿時選單放在")
+                    PillSegment(listOf("左邊", "右邊"), if (p.railRight) 1 else 0, { vm.setRailRight(it == 1) })
+                    Text(
+                        "記一筆會從另一邊滑出來。直拿時選單在下面，不受影響",
+                        style = MaterialTheme.typography.bodySmall, color = cute.sub,
+                        modifier = Modifier.padding(start = 4.dp, top = 6.dp),
+                    )
+                }
+            }
         }
     }
 }

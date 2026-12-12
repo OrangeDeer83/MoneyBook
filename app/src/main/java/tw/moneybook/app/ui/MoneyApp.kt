@@ -1,6 +1,12 @@
 package tw.moneybook.app.ui
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -219,9 +225,35 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
         stack = stack.dropLast(1)
     }
 
+    // 寬版（手機橫拿、平板，見 Wide.kt）：只換 Modifier、不換組合結構，轉方向時各頁記住的東西才不會不見
+    val wide = isWide()
+
+    // 寬版的記一筆是旁邊的面板（使用者 12/13）：面板開著時還能點底下那一頁。
+    // 改過還沒存就先問（editDirty：每一個記一筆回報的，key 是 encodeRoute）
+    val editDirty = remember { HashMap<String, Boolean>() }
+    var leaveAsk by remember { mutableStateOf<Pair<Boolean, () -> Unit>?>(null) }
+    fun guard(switching: Boolean, action: () -> Unit) {
+        val e = stack.lastOrNull() as? Route.Edit
+        if (e != null && editDirty[encodeRoute(e)] == true) leaveAsk = switching to action else action()
+    }
+    // 打開記一筆：面板已經開著就換成這一筆（同一筆就不動）
+    fun openEdit(r: Route.Edit) {
+        val top = stack.lastOrNull()
+        if (wide && top is Route.Edit) {
+            if (top != r) guard(true) { stack = stack.dropLast(1) + r }
+        } else push(r)
+    }
+    // 底下那一頁要開別頁、或按返回：面板開著就先關掉面板
+    fun pushBase(r: Route) {
+        if (wide && stack.lastOrNull() is Route.Edit) guard(false) { stack = stack.dropLast(1) + r } else push(r)
+    }
+    fun popBase() {
+        if (wide && stack.lastOrNull() is Route.Edit) guard(false) { stack = stack.dropLast(2) } else pop()
+    }
+
     // 點某一筆記錄修改：買賣連動的轉帳不能直接改（要到投資帳戶改那一筆買賣），先彈出提示
     fun editTxn(id: Long) {
-        if (vm.linkedTradeOf(id) != null) vm.linkedEditAsk = id else push(Route.Edit(id))
+        if (vm.linkedTradeOf(id) != null) vm.linkedEditAsk = id else openEdit(Route.Edit(id))
     }
 
     // 每一頁的狀態（捲動位置、輸入的字…）記在這裡：點進下一頁再返回時還原，不會跳回最上面；
@@ -230,7 +262,7 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
     val liveKeys = remember { HashSet<String>() }
     LaunchedEffect(stack) {
         val now = stack.map { encodeRoute(it) }.toSet()
-        (liveKeys - now).forEach { pageStates.removeState(it) }
+        (liveKeys - now).forEach { pageStates.removeState(it); editDirty.remove(it) }
         liveKeys.clear()
         liveKeys.addAll(now)
     }
@@ -238,27 +270,49 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
     // 把金額蓋起來（首頁的眼睛）：記一筆畫面照常顯示；鎖著從小工具記一筆時，選帳戶看到的餘額也蓋起來
     val topNow = stack.lastOrNull()
     tw.moneybook.app.Money.hidden = if (vm.locked) true else vm.data.prefs.hideAmounts && topNow !is Route.Edit
-    // 寬版（手機橫拿、平板，見 Wide.kt）：只換 Modifier、不換組合結構，轉方向時各頁記住的東西才不會不見
-    val wide = isWide()
+
+    // 記一筆放在 AppFrame 的 panel 那一格（直的蓋住整個畫面、寬版是旁邊的面板），底下那一頁放 base 那一格
+    val editTop = topNow as? Route.Edit
+    val baseTop = if (editTop != null) stack.dropLast(1).lastOrNull { it !is Route.Edit } else topNow
+    val railRight = wide && vm.data.prefs.railRight
+    val panelAnim = animateFloatAsState(if (editTop != null) 1f else 0f, tween(if (wide) 340 else 260), label = "panel")
+    // 關掉時還要畫著滑出去：記住最後一個
+    val lastEdit = remember { mutableStateOf<Route.Edit?>(null) }
+    if (editTop != null && lastEdit.value != editTop) lastEdit.value = editTop
+    val panelShown by remember { derivedStateOf { panelAnim.value > 0f } }
+    val shownEdit = editTop ?: lastEdit.value?.takeIf { panelShown }
+    // 直的：記一筆完全蓋住之後底下那一頁先拿掉（不用跟著重畫；記住的東西由 pageStates 存著，回來時還原）
+    val wideNow by rememberUpdatedState(wide)
+    val openNow by rememberUpdatedState(editTop != null)
+    val baseCovered by remember { derivedStateOf { !wideNow && openNow && panelAnim.value >= 1f } }
+    val panelP = remember { { if (wideNow) panelAnim.value else 0f } }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        AnimatedContent(
-            targetState = stack.lastOrNull(),
-            modifier = Modifier.fillMaxSize().wideSideInsets(wide),
+        CompositionLocalProvider(
+            LocalPanelP provides panelP,
+            LocalEditingId provides (if (wide) editTop?.id else null),
+            LocalRailRight provides railRight,
+        ) {
+        AppFrame(
+            wide = wide,
+            right = railRight,
+            p = { panelAnim.value },
+            modifier = Modifier.wideSideInsets(wide),
+            base = {
+        if (!baseCovered) AnimatedContent(
+            targetState = baseTop,
+            modifier = Modifier.fillMaxSize(),
             transitionSpec = {
-                // 返回（原本那頁已不在堆疊裡）往右退場；進記一筆／編輯從下方滑上來；其他頁從右邊滑入
+                // 返回（原本那頁已不在堆疊裡）往右退場；其他頁從右邊滑入（記一筆在 panel 那一格，有自己的動畫）
                 val popping = initialState != null && initialState !in stack
-                when {
-                    popping -> (fadeIn(tween(200)) + slideInHorizontally(tween(240)) { -it / 8 }) togetherWith
-                        (fadeOut(tween(160)) + (if (initialState is Route.Edit) slideOutVertically(tween(220)) { it / 8 } else slideOutHorizontally(tween(220)) { it / 8 }))
-                    targetState is Route.Edit -> (fadeIn(tween(220)) + slideInVertically(tween(260)) { it / 8 }) togetherWith fadeOut(tween(160))
-                    else -> (fadeIn(tween(200)) + slideInHorizontally(tween(240)) { it / 8 }) togetherWith fadeOut(tween(160))
-                }
+                if (popping) (fadeIn(tween(200)) + slideInHorizontally(tween(240)) { -it / 8 }) togetherWith
+                    (fadeOut(tween(160)) + slideOutHorizontally(tween(220)) { it / 8 })
+                else (fadeIn(tween(200)) + slideInHorizontally(tween(240)) { it / 8 }) togetherWith fadeOut(tween(160))
             },
             label = "route",
         ) { top ->
         pageStates.SaveableStateProvider(top?.let { encodeRoute(it) } ?: "tabs") {
-        // 寬版：一般頁面置中、最寬 600dp（主畫面、記一筆用整個寬度）
+        // 寬版：一般頁面置中、最寬 600dp（主畫面用整個寬度）
         Box(Modifier.fillMaxSize(), contentAlignment = if (wide) Alignment.TopCenter else Alignment.TopStart) {
         Box(Modifier.fillMaxHeight().pageMax(wide && top is Route.Page).fillMaxWidth()) {
         when (top) {
@@ -268,7 +322,7 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
                 // 已經在「明細」分頁時再點一下「明細」：切換列表和日曆
                 onTab = { if (it == tab && it == 0) vm.homeCalendar = !vm.homeCalendar else tab = it },
                 // 在日曆上選了日期再按記一筆，就預設那一天
-                onAdd = { push(Route.Edit(null, presetDay = if (tab == 0 && vm.homeCalendar) vm.calSelected else null)) },
+                onAdd = { openEdit(Route.Edit(null, presetDay = if (tab == 0 && vm.homeCalendar) vm.calSelected else null)) },
                 onEdit = { editTxn(it) },
                 // 「我的 → 帳戶管理」直接切到帳戶分頁
                 open = {
@@ -277,19 +331,142 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
                         // 刷卡待確認的「改一下」：打開記一筆，內容帶好
                         // 試刷填了實際金額：pend:<id>:<金額>，記一筆的金額帶那個
                         it.startsWith("pend:") -> it.removePrefix("pend:").split(":").let { p ->
-                            push(Route.Edit(null, presetAmount = p.getOrNull(1)?.toLongOrNull(), pendId = p[0].toLongOrNull()))
+                            openEdit(Route.Edit(null, presetAmount = p.getOrNull(1)?.toLongOrNull(), pendId = p[0].toLongOrNull()))
                         }
                         // 首頁「買好了嗎」：買了 → 記一筆帶好那筆預購；延後 → 預購清單選日期
-                        it.startsWith("po-buy:") -> push(Route.Edit(null, preorder = "buy:" + it.removePrefix("po-buy:")))
-                        it.startsWith("po-later:") -> { vm.preorderLater = it.removePrefix("po-later:").toLongOrNull(); push(Route.Page("preorders")) }
+                        it.startsWith("po-buy:") -> openEdit(Route.Edit(null, preorder = "buy:" + it.removePrefix("po-buy:")))
+                        it.startsWith("po-later:") -> { vm.preorderLater = it.removePrefix("po-later:").toLongOrNull(); pushBase(Route.Page("preorders")) }
                         // 首頁預算「其中預留給預購」：預購清單只列那個月；從「我的」進去看全部
-                        it.startsWith("po-month:") -> { vm.preorderMonth = runCatching { java.time.YearMonth.parse(it.removePrefix("po-month:")) }.getOrNull(); push(Route.Page("preorders")) }
-                        it == "preorders" -> { vm.preorderMonth = null; push(Route.Page("preorders")) }
-                        else -> push(Route.Page(it))
+                        it.startsWith("po-month:") -> { vm.preorderMonth = runCatching { java.time.YearMonth.parse(it.removePrefix("po-month:")) }.getOrNull(); pushBase(Route.Page("preorders")) }
+                        it == "preorders" -> { vm.preorderMonth = null; pushBase(Route.Page("preorders")) }
+                        else -> pushBase(Route.Page(it))
                     }
                 },
             )
-            is Route.Edit -> EditScreen(
+            // 記一筆不會在這一格（在 panel 那一格）
+            is Route.Edit -> {}
+            is Route.Page -> when (top.name) {
+                "books" -> BooksScreen(vm) { popBase() }
+                "categories" -> CategoriesScreen(vm) { popBase() }
+                "templates" -> TemplatesScreen(vm, onOpen = { openEdit(Route.Edit(null, tplMode = true, tplId = it)) }) { popBase() }
+                "appearance" -> AppearanceScreen(vm) { popBase() }
+                "data" -> DataScreen(vm) { popBase() }
+                "about" -> AboutScreen(vm) { popBase() }
+                "reimb" -> ReimbScreen(vm, onEdit = { editTxn(it) }) { popBase() }
+                "fxpending" -> FxPendingScreen(vm) { popBase() }
+                "cardnoti" -> CardNotifyScreen(vm) { popBase() }
+                "preorders" -> PreorderScreen(
+                    vm,
+                    onNew = { openEdit(Route.Edit(null, preorder = "new")) },
+                    onEdit = { openEdit(Route.Edit(null, preorder = "edit:$it")) },
+                    onBuy = { openEdit(Route.Edit(null, preorder = "buy:$it")) },
+                    onOpenTxn = { editTxn(it) },
+                ) { popBase() }
+                "subs" -> SubsScreen(vm, onOpen = { id ->
+                    // 貸款每月還款用自己的設定頁（見 LoanUi.kt）
+                    val loanAcc = id?.let { i -> vm.data.subs.firstOrNull { it.id == i }?.loanAcc }
+                    pushBase(Route.Page(if (loanAcc != null) "loan:$loanAcc" else if (id == null) "sub:new" else "sub:$id"))
+                }) { popBase() }
+                "search" -> SearchScreen(vm, onEdit = { editTxn(it) }) { popBase() }
+                "drill" -> DrillScreen(vm, onEdit = { editTxn(it) }) { popBase() }
+                "asset" -> AssetScreen(vm, onLayout = { pushBase(Route.Page("layout:$it")) }) { popBase() }
+                "widgets" -> WidgetLayoutsScreen(vm, onOpen = { pushBase(Route.Page("wlayout:$it")) }) { popBase() }
+                "invest" -> InvestAllScreen(vm, onOpen = { vm.accMonths.remove(it); pushBase(Route.Page("account:$it")) }) { popBase() }
+                // 最近分期紀錄（使用者 12/12）：全部（一組一列）、instlog:<分組 id> 那組的紀錄
+                // 每天提醒記帳（使用者 12/12）
+                "remind" -> RemindScreen(vm) { popBase() }
+                // 隱私與安全：開 App 要解鎖、把金額蓋起來（使用者 12/12）
+                "privacy" -> PrivacyScreen(vm) { popBase() }
+                // 預算沒花完的留到下個月：每個月怎麼滾過來（使用者 12/12）
+                "budgetroll" -> BudgetRollScreen(vm) { popBase() }
+                // 存錢目標（使用者 12/12）：清單、goal:<id> 一個目標、goal:new 新增、goal:edit:<id> 修改
+                "goals" -> GoalsScreen(vm, onOpen = { pushBase(Route.Page(if (it == null) "goal:new" else "goal:$it")) }) { popBase() }
+                "goal:new" -> GoalEditScreen(vm, null, onSaved = { g -> stack = stack.map { r -> if (r == Route.Page("goal:new")) Route.Page("goal:$g") else r } }) { popBase() }
+                "instlogs" -> InstLogScreen(vm, null, onOpen = { pushBase(Route.Page("instlog:$it")) }) { popBase() }
+                else -> {
+                    // 調整卡片排版：layout:<CardPage.key>
+                    val cardPage = if (top.name.startsWith("layout:")) tw.moneybook.app.CardPages.of(top.name.removePrefix("layout:")) else null
+                    if (cardPage != null) CardLayoutScreen(vm, cardPage) { popBase() }
+                    // 那一天的明細（統計的每天熱度點進來）：day:<epochDay>
+                    val dayEp = top.name.removePrefix("day:").toLongOrNull()
+                    if (top.name.startsWith("day:") && dayEp != null) DayScreen(vm, dayEp, onEdit = { editTxn(it) }) { popBase() }
+                    // 年度回顧（使用者 12/12）：review:<年>
+                    if (top.name.startsWith("review:")) top.name.removePrefix("review:").toIntOrNull()?.let { y ->
+                        YearReviewScreen(vm, y) { popBase() }
+                    }
+                    // 存錢目標：goal:<id>、goal:edit:<id>
+                    if (top.name.startsWith("goal:edit:")) top.name.removePrefix("goal:edit:").toLongOrNull()?.let { gid ->
+                        GoalEditScreen(vm, gid, onSaved = { popBase() }) { popBase() }
+                    } else if (top.name.startsWith("goal:")) top.name.removePrefix("goal:").toLongOrNull()?.let { gid ->
+                        GoalScreen(vm, gid, onEdit = { pushBase(Route.Page("goal:edit:$it")) }) { popBase() }
+                    }
+                    // 訂閱：sub:new 新增、sub:<id> 修改、sub:from:<記錄 id> 用那筆記錄新增
+                    if (top.name.startsWith("sub:")) {
+                        val rest = top.name.removePrefix("sub:")
+                        SubEditScreen(vm, rest.toLongOrNull(), rest.removePrefix("from:").takeIf { rest.startsWith("from:") }?.toLongOrNull()) { popBase() }
+                    }
+                    // 貸款每月還款：loan:<貸款帳戶 id>
+                    if (top.name.startsWith("loan:")) top.name.removePrefix("loan:").toLongOrNull()?.let { LoanPlanScreen(vm, it) { popBase() } }
+                    // 那組的最近分期紀錄：instlog:<分組 id>
+                    if (top.name.startsWith("instlog:")) top.name.removePrefix("instlog:").toLongOrNull()?.let { InstLogScreen(vm, it, onOpen = {}) { popBase() } }
+                    val accId = top.name.removePrefix("account:").toLongOrNull()
+                    if (cardPage == null && top.name.startsWith("account:") && accId != null) {
+                        AccountDetailScreen(
+                            vm, accId,
+                            onEdit = { editTxn(it) },
+                            onAdd = { acc -> openEdit(Route.Edit(null, presetAcc = acc)) },
+                            onPayCard = { acc, amt -> openEdit(Route.Edit(null, presetTo = acc, presetAmount = amt)) },
+                            onFxTrade = { acc, buy -> openEdit(if (buy) Route.Edit(null, presetTo = acc) else Route.Edit(null, presetFrom = acc)) },
+                            onFxPending = { pushBase(Route.Page("fxpending")) },
+                            onHolding = { acc, sym -> pushBase(Route.Page("holding:$acc:$sym")) },
+                            onLoanPlan = { acc -> pushBase(Route.Page("loan:$acc")) },
+                        ) { popBase() }
+                    }
+                    // 一檔持股：holding:<帳戶 id>:<代號>
+                    // 自組小工具的排版頁：wlayout:<排版 id>[:寬:高]（從桌面上的小工具打開時帶那個小工具的大小）
+                    if (top.name.startsWith("wlayout:")) {
+                        val parts = top.name.split(":")
+                        parts.getOrNull(1)?.toLongOrNull()?.let { wid ->
+                            WidgetEditScreen(vm, wid, parts.getOrNull(2)?.toIntOrNull(), parts.getOrNull(3)?.toIntOrNull()) { popBase() }
+                        }
+                    }
+                    if (top.name.startsWith("holding:")) {
+                        val parts = top.name.split(":", limit = 3)
+                        val hAcc = parts.getOrNull(1)?.toLongOrNull()
+                        if (hAcc != null && parts.size == 3) HoldingScreen(vm, hAcc, parts[2]) { popBase() }
+                    }
+                }
+            }
+        }
+        }
+        }
+        }
+        }
+            },
+            panel = {
+                if (shownEdit != null) Box(
+                    Modifier.fillMaxSize()
+                        // 直的：從下面滑上來、淡入；寬版的滑動在 AppFrame 排版時做
+                        .graphicsLayer {
+                            if (!wideNow) {
+                                val v = panelAnim.value
+                                alpha = v
+                                translationY = (1f - v) * size.height / 8f
+                            }
+                        }
+                        .then(if (wide) Modifier.shadow(10.dp) else Modifier)
+                        .background(MaterialTheme.colorScheme.background)
+                        // 擋住點擊，不要穿到底下那一頁
+                        .pointerInput(Unit) {},
+                ) {
+                    // 面板開著時換一筆：淡出淡入
+                    AnimatedContent(
+                        targetState = shownEdit,
+                        transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(120)) },
+                        label = "edit",
+                    ) { top ->
+                    pageStates.SaveableStateProvider(encodeRoute(top)) {
+            EditScreen(
                 vm, top.id, top.presetTo, top.presetAmount, top.tplMode, top.tplId, presetDay = top.presetDay, presetFrom = top.presetFrom, presetAcc = top.presetAcc, pendId = top.pendId,
                 preorder = top.preorder,
                 presetType = top.presetType,
@@ -308,104 +485,46 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
                     val rest = stack.dropLast(1)
                     stack = if (rest.lastOrNull() == Route.Page("reimb")) rest else rest + Route.Page("reimb")
                 },
+                reportDirty = { editDirty[encodeRoute(top)] = it },
                 onClose = { pop() },
             )
-            is Route.Page -> when (top.name) {
-                "books" -> BooksScreen(vm) { pop() }
-                "categories" -> CategoriesScreen(vm) { pop() }
-                "templates" -> TemplatesScreen(vm, onOpen = { push(Route.Edit(null, tplMode = true, tplId = it)) }) { pop() }
-                "appearance" -> AppearanceScreen(vm) { pop() }
-                "data" -> DataScreen(vm) { pop() }
-                "about" -> AboutScreen(vm) { pop() }
-                "reimb" -> ReimbScreen(vm, onEdit = { editTxn(it) }) { pop() }
-                "fxpending" -> FxPendingScreen(vm) { pop() }
-                "cardnoti" -> CardNotifyScreen(vm) { pop() }
-                "preorders" -> PreorderScreen(
-                    vm,
-                    onNew = { push(Route.Edit(null, preorder = "new")) },
-                    onEdit = { push(Route.Edit(null, preorder = "edit:$it")) },
-                    onBuy = { push(Route.Edit(null, preorder = "buy:$it")) },
-                    onOpenTxn = { editTxn(it) },
-                ) { pop() }
-                "subs" -> SubsScreen(vm, onOpen = { id ->
-                    // 貸款每月還款用自己的設定頁（見 LoanUi.kt）
-                    val loanAcc = id?.let { i -> vm.data.subs.firstOrNull { it.id == i }?.loanAcc }
-                    push(Route.Page(if (loanAcc != null) "loan:$loanAcc" else if (id == null) "sub:new" else "sub:$id"))
-                }) { pop() }
-                "search" -> SearchScreen(vm, onEdit = { editTxn(it) }) { pop() }
-                "drill" -> DrillScreen(vm, onEdit = { editTxn(it) }) { pop() }
-                "asset" -> AssetScreen(vm, onLayout = { push(Route.Page("layout:$it")) }) { pop() }
-                "widgets" -> WidgetLayoutsScreen(vm, onOpen = { push(Route.Page("wlayout:$it")) }) { pop() }
-                "invest" -> InvestAllScreen(vm, onOpen = { vm.accMonths.remove(it); push(Route.Page("account:$it")) }) { pop() }
-                // 最近分期紀錄（使用者 12/12）：全部（一組一列）、instlog:<分組 id> 那組的紀錄
-                // 每天提醒記帳（使用者 12/12）
-                "remind" -> RemindScreen(vm) { pop() }
-                // 隱私與安全：開 App 要解鎖、把金額蓋起來（使用者 12/12）
-                "privacy" -> PrivacyScreen(vm) { pop() }
-                // 預算沒花完的留到下個月：每個月怎麼滾過來（使用者 12/12）
-                "budgetroll" -> BudgetRollScreen(vm) { pop() }
-                // 存錢目標（使用者 12/12）：清單、goal:<id> 一個目標、goal:new 新增、goal:edit:<id> 修改
-                "goals" -> GoalsScreen(vm, onOpen = { push(Route.Page(if (it == null) "goal:new" else "goal:$it")) }) { pop() }
-                "goal:new" -> GoalEditScreen(vm, null, onSaved = { stack = stack.dropLast(1) + Route.Page("goal:$it") }) { pop() }
-                "instlogs" -> InstLogScreen(vm, null, onOpen = { push(Route.Page("instlog:$it")) }) { pop() }
-                else -> {
-                    // 調整卡片排版：layout:<CardPage.key>
-                    val cardPage = if (top.name.startsWith("layout:")) tw.moneybook.app.CardPages.of(top.name.removePrefix("layout:")) else null
-                    if (cardPage != null) CardLayoutScreen(vm, cardPage) { pop() }
-                    // 那一天的明細（統計的每天熱度點進來）：day:<epochDay>
-                    val dayEp = top.name.removePrefix("day:").toLongOrNull()
-                    if (top.name.startsWith("day:") && dayEp != null) DayScreen(vm, dayEp, onEdit = { editTxn(it) }) { pop() }
-                    // 年度回顧（使用者 12/12）：review:<年>
-                    if (top.name.startsWith("review:")) top.name.removePrefix("review:").toIntOrNull()?.let { y ->
-                        YearReviewScreen(vm, y) { pop() }
                     }
-                    // 存錢目標：goal:<id>、goal:edit:<id>
-                    if (top.name.startsWith("goal:edit:")) top.name.removePrefix("goal:edit:").toLongOrNull()?.let { gid ->
-                        GoalEditScreen(vm, gid, onSaved = { pop() }) { pop() }
-                    } else if (top.name.startsWith("goal:")) top.name.removePrefix("goal:").toLongOrNull()?.let { gid ->
-                        GoalScreen(vm, gid, onEdit = { push(Route.Page("goal:edit:$it")) }) { pop() }
-                    }
-                    // 訂閱：sub:new 新增、sub:<id> 修改、sub:from:<記錄 id> 用那筆記錄新增
-                    if (top.name.startsWith("sub:")) {
-                        val rest = top.name.removePrefix("sub:")
-                        SubEditScreen(vm, rest.toLongOrNull(), rest.removePrefix("from:").takeIf { rest.startsWith("from:") }?.toLongOrNull()) { pop() }
-                    }
-                    // 貸款每月還款：loan:<貸款帳戶 id>
-                    if (top.name.startsWith("loan:")) top.name.removePrefix("loan:").toLongOrNull()?.let { LoanPlanScreen(vm, it) { pop() } }
-                    // 那組的最近分期紀錄：instlog:<分組 id>
-                    if (top.name.startsWith("instlog:")) top.name.removePrefix("instlog:").toLongOrNull()?.let { InstLogScreen(vm, it, onOpen = {}) { pop() } }
-                    val accId = top.name.removePrefix("account:").toLongOrNull()
-                    if (cardPage == null && top.name.startsWith("account:") && accId != null) {
-                        AccountDetailScreen(
-                            vm, accId,
-                            onEdit = { editTxn(it) },
-                            onAdd = { acc -> push(Route.Edit(null, presetAcc = acc)) },
-                            onPayCard = { acc, amt -> push(Route.Edit(null, presetTo = acc, presetAmount = amt)) },
-                            onFxTrade = { acc, buy -> push(if (buy) Route.Edit(null, presetTo = acc) else Route.Edit(null, presetFrom = acc)) },
-                            onFxPending = { push(Route.Page("fxpending")) },
-                            onHolding = { acc, sym -> push(Route.Page("holding:$acc:$sym")) },
-                            onLoanPlan = { acc -> push(Route.Page("loan:$acc")) },
-                        ) { pop() }
-                    }
-                    // 一檔持股：holding:<帳戶 id>:<代號>
-                    // 自組小工具的排版頁：wlayout:<排版 id>[:寬:高]（從桌面上的小工具打開時帶那個小工具的大小）
-                    if (top.name.startsWith("wlayout:")) {
-                        val parts = top.name.split(":")
-                        parts.getOrNull(1)?.toLongOrNull()?.let { wid ->
-                            WidgetEditScreen(vm, wid, parts.getOrNull(2)?.toIntOrNull(), parts.getOrNull(3)?.toIntOrNull()) { pop() }
-                        }
-                    }
-                    if (top.name.startsWith("holding:")) {
-                        val parts = top.name.split(":", limit = 3)
-                        val hAcc = parts.getOrNull(1)?.toLongOrNull()
-                        if (hAcc != null && parts.size == 3) HoldingScreen(vm, hAcc, parts[2]) { pop() }
                     }
                 }
-            }
+            },
+            rail = {
+                if (wide) SideRail(
+                    tab,
+                    onTab = { i ->
+                        guard(false) {
+                            // 已經在「明細」分頁時再點一下「明細」：切換列表和日曆
+                            if (stack.isEmpty() && i == tab && i == 0) vm.homeCalendar = !vm.homeCalendar
+                            else { stack = emptyList(); tab = i }
+                        }
+                    },
+                    // 在日曆上選了日期再按記一筆，就預設那一天
+                    onAdd = {
+                        val onTabs = stack.none { it !is Route.Edit }
+                        openEdit(Route.Edit(null, presetDay = if (onTabs && tab == 0 && vm.homeCalendar) vm.calSelected else null))
+                    },
+                    right = railRight,
+                )
+            },
+        )
         }
-        }
-        }
-        }
+        // 寬版面板開著時點明細的另一筆、點導覽列：改過還沒存先問（使用者 12/13，草圖 ci-out/land_edit_anim.png ②）
+        leaveAsk?.let { (switching, act) ->
+            AlertDialog(
+                onDismissRequest = { leaveAsk = null },
+                title = { Text("這一筆改過還沒存") },
+                text = { Text(if (switching) "要放棄修改、換成那一筆嗎？" else "要放棄修改嗎？") },
+                confirmButton = {
+                    TextButton(onClick = { leaveAsk = null; act() }) {
+                        Text(if (switching) "放棄並換過去" else "放棄修改", color = LocalCute.current.expense)
+                    }
+                },
+                dismissButton = { TextButton(onClick = { leaveAsk = null }) { Text("繼續改") } },
+            )
         }
         // 買賣連動的轉帳：點進去改 → 提示去改買賣；左滑刪除 → 問要不要連買賣一起刪
         vm.linkedEditAsk?.let { tid ->
@@ -425,7 +544,9 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
                             vm.openTradeEdit = tr.id
                             // 已經在那個投資帳戶的頁面就不用再開一層
                             val route = Route.Page("account:${tr.accountId}")
-                            if (stack.lastOrNull() != route) push(route)
+                            // 寬版記一筆面板開著：先關掉面板
+                            if (stack.lastOrNull { it !is Route.Edit } != route) pushBase(route)
+                            else if (stack.lastOrNull() is Route.Edit) guard(false) { stack = stack.dropLast(1) }
                         }) { Text("前往修改") }
                     },
                     dismissButton = { TextButton(onClick = { vm.linkedEditAsk = null }) { Text("取消") } },
@@ -479,7 +600,7 @@ private fun MainTabs(
     onEdit: (Long) -> Unit,
     open: (String) -> Unit,
 ) {
-    // 寬版：導覽列在左邊；帳戶、我的、日曆置中最寬 600dp，首頁（左摘要右明細）、統計（一排 2～3 張）用整個寬度
+    // 寬版：導覽列在旁邊（App 最外面）；帳戶、我的、日曆置中最寬 600dp，首頁（左摘要右明細）、統計（一排 2～3 張）用整個寬度
     val wide = isWide()
     val center = wide && (tab == 1 || tab == 3 || (tab == 0 && vm.homeCalendar))
     NavFrame(wide, content = {
@@ -505,7 +626,8 @@ private fun MainTabs(
             }
         }
     }, bar = {
-        if (wide) SideRail(tab, onTab, onAdd) else BottomBar(tab, onTab, onAdd)
+        // 寬版的導覽列在 App 最外面（每一頁都有，見 MoneyApp 的 AppFrame）
+        if (!wide) BottomBar(tab, onTab, onAdd)
     })
 }
 

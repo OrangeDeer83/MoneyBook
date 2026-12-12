@@ -51,6 +51,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -497,6 +498,12 @@ fun TxnRow(d: AppData, t: Txn, signedFor: Long? = null, balance: Long? = null, h
                                     cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.5.dp.toPx()),
                                 )
                             }
+                    } else Modifier
+                )
+                // 寬版記一筆面板正在改這一筆：主色外框（使用者 12/13，草圖 ci-out/land_edit_anim.png ②）
+                .then(
+                    if (!highlight && LocalEditingId.current == t.id) {
+                        Modifier.border(2.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(20.dp)).semantics { stateDescription = "正在修改" }
                     } else Modifier
                 )
                 .clickable(onClick = onClick)
@@ -977,7 +984,7 @@ fun HomeScreen(
     // 明細：照日期分組（寬版在右欄）
     val homeList: LazyListScope.() -> Unit = {
         if (homeEntries.isEmpty()) {
-            item { EmptyHint(mascot, if (wide) "這個月還沒有記錄\n按左邊的 ＋ 記下第一筆吧" else "這個月還沒有記錄\n按下方的 ＋ 記下第一筆吧") }
+            item { EmptyHint(mascot, if (wide) "這個月還沒有記錄\n按${if (LocalRailRight.current) "右" else "左"}邊的 ＋ 記下第一筆吧" else "這個月還沒有記錄\n按下方的 ＋ 記下第一筆吧") }
         }
         homeGroups.forEach { (day, dayList) ->
             item(key = "d$day") { DayHeader(day, dayList.mapNotNull { it.txn }) }
@@ -995,25 +1002,36 @@ fun HomeScreen(
         }
     }
     // 寬版左右兩欄放在同一個 Row，直的只有右邊那一欄（同一個位置，記住的東西不會不見）
-    Row(Modifier.fillMaxSize()) {
-        if (wide) {
-            LazyColumn(
-                state = vm.homeLeftState,
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-                contentPadding = PaddingValues(start = 16.dp, end = 8.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) { homeHead() }
-        }
+    // 寬版：記一筆面板打開時摘要往下沉、讓出位置，明細滑過去（HomeColumns）；導覽列在右邊時明細放左邊（靠記一筆那邊）
+    val listFirst = LocalRailRight.current
+    val listCol: @Composable () -> Unit = {
         LazyColumn(
             state = if (wide) vm.homeWideState else vm.homeListState,
-            modifier = Modifier.weight(if (wide) 1.15f else 1f).fillMaxHeight(),
-            contentPadding = PaddingValues(start = if (wide) 8.dp else 16.dp, end = 16.dp, top = if (wide) 8.dp else 0.dp, bottom = 24.dp),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = if (wide && !listFirst) 8.dp else 16.dp, end = if (wide && listFirst) 8.dp else 16.dp,
+                top = if (wide) 8.dp else 0.dp, bottom = 24.dp,
+            ),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (!wide) homeHead()
             homeList()
         }
     }
+    if (wide) {
+        HomeColumns(
+            listFirst = listFirst,
+            summary = {
+                LazyColumn(
+                    state = vm.homeLeftState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = if (listFirst) 8.dp else 16.dp, end = if (listFirst) 16.dp else 8.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) { homeHead() }
+            },
+            list = listCol,
+        )
+    } else listCol()
 
     if (showBudget) BudgetDialog(vm, month) { showBudget = false }
     if (showRank) {

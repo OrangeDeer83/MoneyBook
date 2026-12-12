@@ -168,7 +168,7 @@ object Codec {
                 .put("trendCats", JSONArray(p.trendCats))
                 .put("subNotify", p.subNotify).put("subNotifyTime", p.subNotifyTime)
                 .put("subNotifyRepeat", p.subNotifyRepeat).put("subNotifyAhead", p.subNotifyAhead).put("preorderNotify", p.preorderNotify)
-                .put("cardNotify", p.cardNotify).put("shopOpen", p.shopOpen)
+                .put("cardNotify", p.cardNotify).put("shopOpen", p.shopOpen).put("railRight", p.railRight)
                 .put("remind", p.remind).put("remindTime", p.remindTime).put("remindDays", p.remindDays)
                 .put("remindSkipDone", p.remindSkipDone).put("remindQuietDay", p.remindQuietDay)
                 .put("lockOn", p.lockOn).put("lockAfter", p.lockAfter).put("lockSecure", p.lockSecure)
@@ -339,6 +339,7 @@ object Codec {
             preorderNotify = po.optBoolean("preorderNotify", true),
             cardNotify = po.optBoolean("cardNotify", true),
             shopOpen = po.optBoolean("shopOpen", true),
+            railRight = po.optBoolean("railRight", false),
             remind = po.optBoolean("remind", false),
             remindTime = po.optInt("remindTime", 22 * 60).coerceIn(0, 24 * 60 - 1),
             remindDays = po.optInt("remindDays", REMIND_ALL_DAYS) and REMIND_ALL_DAYS,

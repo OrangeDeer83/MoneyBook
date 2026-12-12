@@ -172,6 +172,11 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
     var accShowHidden by mutableStateOf(false)
 
     /** 記一筆的店家格打開或收起來；存在設定裡，重開 App 後保留 */
+    /** 寬版導覽列放右邊（記一筆開在左邊）；false＝左邊 */
+    fun setRailRight(right: Boolean) {
+        if (data.prefs.railRight != right) update { d -> d.copy(prefs = d.prefs.copy(railRight = right)) }
+    }
+
     fun setShopOpen(open: Boolean) {
         if (data.prefs.shopOpen != open) update { d -> d.copy(prefs = d.prefs.copy(shopOpen = open)) }
     }

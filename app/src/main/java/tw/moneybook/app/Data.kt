@@ -316,6 +316,8 @@ data class Prefs(
     val cardNotify: Boolean = true,
     /** 記一筆的店家格打開（true）或收起來；記一筆、修改、常用記帳共用，重開 App 後保留 */
     val shopOpen: Boolean = true,
+    /** 寬版（橫拿、平板）導覽列放右邊（使用者 12/13）；記一筆的面板開在另一邊。預設左邊 */
+    val railRight: Boolean = false,
     /**
      * 每天提醒記帳（使用者 12/12，草圖 ci-out/remind_plan.png，見 Remind.kt）：開關、幾點（一天中的第幾分鐘）、
      * 哪幾天（位元：週一＝1、週二＝2…週日＝64）、今天已經記過就不提醒、按了「今天沒花錢」的那天（epoch day）

@@ -740,7 +740,11 @@ private val OP_KEYS = setOf("+", "-", "*", "/", "⌫", "C")
  * 傳給 onKey 的乘除是 * 和 /。
  */
 @Composable
-fun Keypad(onKey: (String) -> Unit, doneLabel: String, doneEnabled: Boolean, onDone: () -> Unit, modifier: Modifier = Modifier) {
+fun Keypad(
+    onKey: (String) -> Unit, doneLabel: String, doneEnabled: Boolean, onDone: () -> Unit, modifier: Modifier = Modifier,
+    /** 一顆鍵多高、鍵之間的間隔（橫拿時記一筆面板矮，用小一點的） */
+    keyH: androidx.compose.ui.unit.Dp = 50.dp, gap: androidx.compose.ui.unit.Dp = 8.dp,
+) {
     val cute = LocalCute.current
     val primary = MaterialTheme.colorScheme.primary
     val haptic = LocalHapticFeedback.current
@@ -751,9 +755,9 @@ fun Keypad(onKey: (String) -> Unit, doneLabel: String, doneEnabled: Boolean, onD
         listOf("/", "*", "-", "+"),
         listOf("⌫", "C", "OK"),
     )
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
         cols.forEach { c ->
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(gap)) {
                 c.forEach { k ->
                     val isOk = k == "OK"
                     val isOp = k in OP_KEYS
@@ -777,7 +781,7 @@ fun Keypad(onKey: (String) -> Unit, doneLabel: String, doneEnabled: Boolean, onD
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(if (isOk) 108.dp else 50.dp)
+                            .height(if (isOk) keyH * 2 + gap else keyH)
                             .clip(RoundedCornerShape(16.dp))
                             .background(bg)
                             .clickable {

@@ -28,10 +28,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
@@ -45,7 +48,9 @@ import androidx.compose.ui.unit.sp
  * - 主畫面：導覽列移到左邊直排（＋記一筆在中間），內容在右邊
  * - 首頁：左邊摘要卡片、右邊明細，各自捲動
  * - 統計：卡片一排 2～3 張
- * - 記一筆：左邊欄位、右邊金額和計算機鍵盤
+ * - 記一筆（使用者 12/13 改，草圖 ci-out/land_edit_panel.png ②③、land_edit_anim.png）：不再整個畫面切兩半，
+ *   改成從離選單遠的那一邊滑出一條跟直拿一樣排法的面板，旁邊留著原本那一頁（首頁只留明細）
+ * - 每一頁都有導覽列（帳戶明細、搜尋…也有）；導覽列可以放左邊或右邊（我的 → 外觀與吉祥物）
  * - 其他頁：內容置中、最寬 600dp
  * 注意：寬窄兩種版面的「組合結構」要盡量一樣（只換 Modifier，或用 NavFrame 這種固定順序的版面），
  * 轉方向時 Activity 重建，rememberSaveable 才找得回原本的值（記一筆填到一半的內容）。
@@ -153,13 +158,13 @@ internal fun NavFrame(wide: Boolean, content: @Composable () -> Unit, bar: @Comp
     }
 }
 
-/** 寬版的導覽列：左邊直排（明細、帳戶、＋記一筆、統計、我的），選中的樣子跟底部導覽列一樣 */
+/** 寬版的導覽列：直排（明細、帳戶、＋記一筆、統計、我的），選中的樣子跟底部導覽列一樣；right＝放在右邊 */
 @Composable
-internal fun SideRail(tab: Int, onTab: (Int) -> Unit, onAdd: () -> Unit) {
+internal fun SideRail(tab: Int, onTab: (Int) -> Unit, onAdd: () -> Unit, right: Boolean = false) {
     val cute = LocalCute.current
     val primary = MaterialTheme.colorScheme.primary
     val shape = RoundedCornerShape(28.dp)
-    Box(Modifier.fillMaxHeight().statusBarsPadding().navigationBarsPadding().padding(start = 8.dp, top = 8.dp, bottom = 8.dp)) {
+    Box(Modifier.fillMaxHeight().statusBarsPadding().navigationBarsPadding().padding(start = if (right) 0.dp else 8.dp, end = if (right) 8.dp else 0.dp, top = 8.dp, bottom = 8.dp)) {
         Column(
             Modifier.fillMaxHeight().width(80.dp)
                 .shadow(8.dp, shape, clip = false)
@@ -203,3 +208,110 @@ internal fun SideRail(tab: Int, onTab: (Int) -> Unit, onAdd: () -> Unit) {
         }
     }
 }
+
+// ───────────────────────── 記一筆面板（使用者 12/13） ─────────────────────────
+
+/** 記一筆面板打開的程度（0＝關、1＝全開），給首頁收起摘要用；在排版、繪製階段讀，不會每一格都重組 */
+val LocalPanelP = compositionLocalOf<() -> Float> { { 0f } }
+
+/** 記一筆面板正在改的那一筆（明細裡框起來）；沒有＝null */
+val LocalEditingId = compositionLocalOf<Long?> { null }
+
+/** 導覽列在右邊（寬版）：首頁的明細也放到靠記一筆那邊 */
+val LocalRailRight = compositionLocalOf { false }
+
+/** 記一筆面板多寬（dp）：導覽列以外的一半，最窄 340、最寬 440 */
+fun panelWidthDp(availDp: Float): Float = (availDp * 0.5f).coerceIn(340f, 440f)
+
+/** 寬版外框裡各塊放哪裡（px）：底下那一頁的 x 和寬度、面板的 x */
+data class FrameSpots(val baseX: Int, val baseW: Int, val panelX: Int)
+
+/**
+ * w＝整個寬、rw＝導覽列寬、pw＝面板寬、p＝面板打開的程度（0～1）、right＝導覽列在右邊。
+ * 面板從離導覽列最遠的那一邊滑進來，底下那一頁跟著讓出位置。
+ */
+fun frameSpots(w: Int, rw: Int, pw: Int, p: Float, right: Boolean): FrameSpots {
+    val shown = (pw * p.coerceIn(0f, 1f)).toInt()
+    val baseW = (w - rw - shown).coerceAtLeast(0)
+    return if (!right) FrameSpots(baseX = rw, baseW = baseW, panelX = w - shown)
+    else FrameSpots(baseX = shown, baseW = baseW, panelX = shown - pw)
+}
+
+/**
+ * App 最外面的版面：base（底下那一頁）、panel（記一筆）、rail（導覽列）。三塊的順序永遠一樣，
+ * 轉方向時記一筆填到一半的內容才找得回來（記一筆直的、寬的都放在 panel 這一格）。
+ * - 直的：base 和 panel 都是整個畫面，panel 疊在上面（動畫在 panel 自己的 graphicsLayer）
+ * - 寬版：導覽列一邊、面板從另一邊滑進來（p 在排版時讀，動畫時只重新排版）
+ */
+@Composable
+internal fun AppFrame(
+    wide: Boolean,
+    right: Boolean,
+    p: () -> Float,
+    base: @Composable () -> Unit,
+    panel: @Composable () -> Unit,
+    rail: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Layout(contents = listOf(base, panel, rail), modifier = modifier.fillMaxSize()) { (bm, pm, rm), c ->
+        val w = c.maxWidth
+        val h = c.maxHeight
+        if (!wide) {
+            val bp = bm.map { it.measure(Constraints.fixed(w, h)) }
+            val pp = pm.map { it.measure(Constraints.fixed(w, h)) }
+            layout(w, h) {
+                bp.forEach { it.place(0, 0) }
+                pp.forEach { it.place(0, 0) }
+            }
+        } else {
+            val rp = rm.map { it.measure(Constraints(maxWidth = w, minHeight = h, maxHeight = h)) }
+            val rw = rp.maxOfOrNull { it.width } ?: 0
+            val pw = panelWidthDp((w - rw).toDp().value).dp.roundToPx().coerceAtMost(w - rw)
+            val s = frameSpots(w, rw, pw, p(), right)
+            val bp = bm.map { it.measure(Constraints.fixed(s.baseW, h)) }
+            val pp = pm.map { it.measure(Constraints.fixed(pw, h)) }
+            layout(w, h) {
+                bp.forEach { it.place(s.baseX, 0) }
+                pp.forEach { it.place(s.panelX, 0) }
+                rp.forEach { it.place(if (right) w - rw else 0, 0) }
+            }
+        }
+    }
+}
+
+/**
+ * 首頁寬版的兩欄：summary（摘要）和 list（明細）。記一筆面板打開時摘要往下沉、變淡、讓出寬度，明細滑過去佔滿。
+ * listFirst＝明細放前面（導覽列在右邊時，明細要靠記一筆那邊）。
+ */
+@Composable
+internal fun HomeColumns(listFirst: Boolean, summary: @Composable () -> Unit, list: @Composable () -> Unit) {
+    val p = LocalPanelP.current
+    Layout(
+        contents = listOf(
+            { Box(Modifier.graphicsLayer { val v = p(); alpha = 1f - v; translationY = v * 120.dp.toPx() }) { summary() } },
+            list,
+        ),
+        modifier = Modifier.fillMaxSize().clipToBounds(),
+    ) { (sm, lm), c ->
+        val w = c.maxWidth
+        val h = c.maxHeight
+        val v = p().coerceIn(0f, 1f)
+        // 平常摘要：明細＝1：1.15
+        val sw = (w * (1f / 2.15f) * (1f - v)).toInt()
+        val lw = w - sw
+        val sp = sm.map { it.measure(Constraints.fixed((w / 2.15f).toInt(), h)) }
+        val lp = lm.map { it.measure(Constraints.fixed(lw, h)) }
+        layout(w, h) {
+            if (listFirst) {
+                lp.forEach { it.place(0, 0) }
+                // 摘要從右邊收進去：固定寬度、往右邊滑出去（被畫面外框切掉）
+                sp.forEach { it.place(lw, 0) }
+            } else {
+                // 摘要往左收：右邊緣貼著明細
+                sp.forEach { it.place(sw - (w / 2.15f).toInt(), 0) }
+                lp.forEach { it.place(sw, 0) }
+            }
+        }
+    }
+}
+

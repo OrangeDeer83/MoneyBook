@@ -19,6 +19,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -67,6 +68,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
@@ -178,6 +180,8 @@ fun EditScreen(
     onRegroup: (Long) -> Unit = {},
     /** 修改頁選了「這組的紀錄」：換成那組的最近分期紀錄（傳分組 id） */
     onInstLog: (Long) -> Unit = {},
+    /** 有沒有改過還沒存（寬版點明細換一筆、點導覽列之前要先問；使用者 12/13） */
+    reportDirty: (Boolean) -> Unit = {},
     onClose: () -> Unit,
 ) {
     val d = vm.data
@@ -629,6 +633,7 @@ fun EditScreen(
     }
 
     BackHandler { tryClose() }
+    SideEffect { reportDirty(dirty && !saved) }
 
     // 買賣外幣：另一邊的金額沒有手動改過，就依匯率帶入（有輸入付出金額、也有匯率時）
     LaunchedEffect(plan.mode, keyVal, rate) {
@@ -649,11 +654,11 @@ fun EditScreen(
         if (t != TxType.EXPENSE) inst = 1
     }
 
-    // 寬版（橫拿、平板，見 Wide.kt）：左邊類型、分類、帳戶、日期、備註等欄位，右邊金額和計算機鍵盤一直看得到
-    val wide = isWide()
-    val editFields: @Composable ColumnScope.() -> Unit = {
+    // 版面：直拿照舊（欄位在上、金額和計算機鍵盤在下）。寬版時記一筆是旁邊的一條面板（見 Wide.kt），
+    // 也是同樣的排法；面板矮（橫拿的手機）時鍵盤矮一點，上面的欄位放不下就往上捲（使用者 12/13，草圖 ci-out/land_edit_panel.png ②）
+    val editHeader: @Composable ColumnScope.(Boolean) -> Unit = { compact ->
         // 標題列
-        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(vertical = if (compact) 0.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { tryClose() }) { Icon(Icons.Filled.Close, contentDescription = "關閉") }
             Spacer(Modifier.weight(1f))
             // 整組重新編輯：只能是分期的支出，不能換類型
@@ -694,7 +699,8 @@ fun EditScreen(
                 Spacer(Modifier.width(8.dp))
             }
         }
-
+    }
+    val editFields: @Composable ColumnScope.(Boolean) -> Unit = { compact ->
         // 整組重新編輯：說明整組會換掉、金額是分期總額（草圖 ci-out/inst_manage.png ②）
         if (rgFirst != null) {
             val a = rgList.minOf { it.instIndex }
@@ -769,7 +775,7 @@ fun EditScreen(
         }
 
         // 分類或轉帳帳戶
-        Box(Modifier.weight(1f).fillMaxWidth().needFrame(nv, "target", RoundedCornerShape(16.dp))) {
+        Box((if (compact) Modifier.height(200.dp) else Modifier.weight(1f)).fillMaxWidth().needFrame(nv, "target", RoundedCornerShape(16.dp))) {
             if (type == TxType.TRANSFER) {
                 // 買賣外幣時多一列「收到」的輸入，各列縮小一點；螢幕還是放不下就可以往下捲
                 val tight = (plan.mode == FxMode.BUY || plan.mode == FxMode.SELL) && fxAcc != null
@@ -1008,12 +1014,12 @@ fun EditScreen(
         }
 
     }
-    val editKeys: @Composable ColumnScope.() -> Unit = {
+    val editKeys: @Composable ColumnScope.(Boolean) -> Unit = { compact ->
         // 金額（貼在數字鍵盤正上方）
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(if (compact) 4.dp else 8.dp))
         CuteCard(
             Modifier.fillMaxWidth().needFrame(nv, "amount", RoundedCornerShape(24.dp)).needFrame(nv, "rate", RoundedCornerShape(24.dp)),
-            padding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            padding = PaddingValues(horizontal = 16.dp, vertical = if (compact) 4.dp else 12.dp),
         ) {
             if (pending || fxsOn || (cat == null && type != TxType.TRANSFER)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1031,7 +1037,7 @@ fun EditScreen(
             }
             Text(
                 (if (keyIsFx && fxAcc != null) fxAcc.cur.symbol.trim() else tw.moneybook.app.Money.twd) + (if (expr.isEmpty()) "0" else Calc.pretty(expr)),
-                style = MaterialTheme.typography.displaySmall,
+                style = if (compact) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.displaySmall,
                 color = when (type) {
                     TxType.EXPENSE -> cute.expense
                     TxType.INCOME -> cute.income
@@ -1093,7 +1099,7 @@ fun EditScreen(
             }
         } else nv.Message("amount")
         nv.Message("rate")
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(if (compact) 4.dp else 8.dp))
 
         Keypad(
             onKey = { k -> expr = Calc.press(expr, k, if (keyIsFx) dec else 0) },
@@ -1108,9 +1114,14 @@ fun EditScreen(
                     doSave()
                 }
             },
-            modifier = Modifier.padding(bottom = 10.dp),
+            modifier = Modifier.padding(bottom = if (compact) 4.dp else 10.dp),
+            keyH = if (compact) 36.dp else 50.dp,
+            gap = if (compact) 4.dp else 8.dp,
         )
     }
+    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    // 面板放不下直拿的排法（橫拿的手機）：精簡
+    val compact = maxHeight < 560.dp
     Column(
         Modifier
             .fillMaxSize()
@@ -1119,16 +1130,14 @@ fun EditScreen(
             .navigationBarsPadding()
             .padding(horizontal = 14.dp),
     ) {
-        if (wide) {
-            Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Column(Modifier.weight(1.15f).fillMaxHeight()) { editFields() }
-                // 金額貼在鍵盤正上方，一起靠下
-                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Bottom) { editKeys() }
-            }
+        editHeader(compact)
+        if (compact) {
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) { editFields(true) }
         } else {
-            editFields()
-            editKeys()
+            editFields(false)
         }
+        editKeys(compact)
+    }
     }
 
     // ───── 對話框 ─────
