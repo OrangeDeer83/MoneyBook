@@ -355,6 +355,10 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
                     // 那一天的明細（統計的每天熱度點進來）：day:<epochDay>
                     val dayEp = top.name.removePrefix("day:").toLongOrNull()
                     if (top.name.startsWith("day:") && dayEp != null) DayScreen(vm, dayEp, onEdit = { editTxn(it) }) { pop() }
+                    // 年度回顧（使用者 12/12）：review:<年>
+                    if (top.name.startsWith("review:")) top.name.removePrefix("review:").toIntOrNull()?.let { y ->
+                        YearReviewScreen(vm, y) { pop() }
+                    }
                     // 存錢目標：goal:<id>、goal:edit:<id>
                     if (top.name.startsWith("goal:edit:")) top.name.removePrefix("goal:edit:").toLongOrNull()?.let { gid ->
                         GoalEditScreen(vm, gid, onSaved = { pop() }) { pop() }
@@ -495,7 +499,7 @@ private fun MainTabs(
                     onPreorder = { open(it) },
                 )
                 1 -> AccountsScreen(vm, onOpen = { vm.accMonths.remove(it); open("account:$it") }, onAsset = { open("asset") }, onInvest = { open("invest") })
-                2 -> StatsScreen(vm, onSearch = { open("search") }, onDrill = { open("drill") }, onLayout = { open("layout:$it") }, onAsset = { open("asset") }, onDay = { open("day:$it") })
+                2 -> StatsScreen(vm, onSearch = { open("search") }, onDrill = { open("drill") }, onLayout = { open("layout:$it") }, onAsset = { open("asset") }, onDay = { open("day:$it") }, onReview = { open("review:$it") })
                 else -> MeScreen(vm, open)
             }
             }

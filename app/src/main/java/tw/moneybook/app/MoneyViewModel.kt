@@ -320,6 +320,9 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
     /** 把金額蓋起來（首頁的眼睛、隱私與安全） */
     fun setHideAmounts(on: Boolean) = update { it.copy(prefs = it.prefs.copy(hideAmounts = on)) }
 
+    /** 年度回顧的首頁泡泡：點了或關掉，這一年就不再冒 */
+    fun setReviewSeen(year: Int) { if (data.prefs.reviewSeen < year) update { it.copy(prefs = it.prefs.copy(reviewSeen = year)) } }
+
     private val _messages = MutableSharedFlow<UiMsg>(extraBufferCapacity = 8)
     val messages: SharedFlow<UiMsg> = _messages
 

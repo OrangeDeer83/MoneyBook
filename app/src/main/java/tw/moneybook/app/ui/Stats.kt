@@ -184,7 +184,7 @@ fun RangeBar(vm: MoneyViewModel) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun StatsScreen(vm: MoneyViewModel, onSearch: () -> Unit, onDrill: () -> Unit, onLayout: (String) -> Unit, onAsset: () -> Unit, onDay: (Long) -> Unit) {
+fun StatsScreen(vm: MoneyViewModel, onSearch: () -> Unit, onDrill: () -> Unit, onLayout: (String) -> Unit, onAsset: () -> Unit, onDay: (Long) -> Unit, onReview: (Int) -> Unit = {}) {
     val d = vm.data
     val mode = vm.statMode
     var trendN by vm::statTrendN
@@ -253,6 +253,8 @@ fun StatsScreen(vm: MoneyViewModel, onSearch: () -> Unit, onDrill: () -> Unit, o
                     }
                 } else {
                     item { PeriodBar(vm, mode) }
+                    // 年度回顧的入口（使用者 12/12）：跟著上面選的年份，可以看以前每一年
+                    if (mode == 1) item(key = "yearReview") { YearReviewEntry(vm, vm.statYear, onReview) }
                     val scope = periodFilter(book, mode, vm)
                     // 預算內／外：有分類預設不算預算、或有一筆標了預算外才出現
                     val usesOut = d.categories.any { it.budgetMode == 1 } || book.any { it.budgetOut == 1 }

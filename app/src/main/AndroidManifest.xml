@@ -144,6 +144,16 @@
         <receiver
             android:name=".notify.CardPendReceiver"
             android:exported="false" />
+        <!-- 年度回顧「存成圖片分享」：把畫好的卡片（App 暫存資料夾裡的 PNG）交給使用者選的 App，只給那一次讀取權限、不對外開放 -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.share"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/share_paths" />
+        </provider>
         <!-- 開機、App 更新後重排檢查時間 -->
         <receiver
             android:name=".notify.SubBootReceiver"

@@ -1,5 +1,6 @@
 package tw.moneybook.app.ui
 
+import tw.moneybook.app.reviewBubble
 import tw.moneybook.app.budgetTotal
 import tw.moneybook.app.budgetCarry
 import androidx.compose.material3.LocalContentColor
@@ -767,6 +768,12 @@ fun HomeScreen(
         } else if (reminds.isNotEmpty()) {
             // 關掉吉祥物：只有一排膠囊
             item { remindChips() }
+        }
+        // 年度回顧的小泡泡（使用者 12/12）：12/15～1/31 冒在吉祥物旁邊，點了或關掉就不再出現
+        if (d.reviewBubble() != null) {
+            item(key = "reviewBubble") {
+                YearReviewBubble(vm, Modifier.padding(start = if (mascot != "none") 76.dp else 0.dp)) { onPreorder("review:$it") }
+            }
         }
         when (openKind) {
             "subs" -> item(key = "subsDue") { SubDueCard(vm, subsDue) }

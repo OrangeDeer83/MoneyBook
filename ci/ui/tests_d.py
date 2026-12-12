@@ -9586,3 +9586,173 @@ def t_budget_rollover():
     d.time.sleep(1)
     ns = d.shot("關掉之後")
     d.check("關掉後預算回到 $20,000，沒有「留下的」", d.has(ns, "還剩 $18,000（預算 $20,000）") and not d.has(ns, "留下的"), [n.text for n in ns if "$" in n.text][:12])
+
+
+# ───────────────────────── 年度回顧（使用者 12/12，草圖 ci-out/plan_review.png）─────────────────────────
+def review_seed(hide=False):
+    """今年（模擬器設成 12/20）：薪水 2 筆 $100,000、支出 15 筆 $29,900（7-ELEVEN 3 次、全聯 2 次、3/1～3/5 連續 5 天早餐、7/12 機票 $18,900）；
+    去年同期花 $40,000；存錢目標「新手機」$20,000 今年 3/1 存滿"""
+    import json as _j
+    import datetime as _dt
+    t = f.today()
+    y = t.year
+    s = empty_seed()
+
+    def off(m, dd, yy=y):
+        return (_dt.date(yy, m, dd) - t).days
+    s.income(off(1, 5), 50000)
+    s.income(off(6, 5), 50000)
+    for dd, amt in ((10, 85), (11, 65), (12, 50)):
+        s.expense(off(1, dd), amt, S.C_FOOD)["shop"] = "7-ELEVEN"
+    s.expense(off(2, 3), 300, S.C_FOOD)["shop"] = "全聯"
+    s.expense(off(2, 4), 200, S.C_FOOD)["shop"] = "全聯"
+    for dd in range(1, 6):
+        s.expense(off(3, dd), 60, S.C_BREAKFAST)
+    s.expense(off(4, 8), 1200, S.C_METRO)
+    s.expense(off(7, 12), 18900, S.C_HSR, note="機票")
+    s.expense(off(7, 20), 3000, S.C_SHOP)
+    s.expense(off(9, 1), 5000, S.C_3C)
+    s.expense(off(11, 2), 800, S.C_FOOD)
+    s.expense(off(7, 1, y - 1), 40000, S.C_FOOD, note="last year")
+    o = _j.loads(s.json())
+    o["goals"] = [dict(id=900, name="新手機", emoji="img:ui_savings", color=2, target=20000, deadline=None, archived=False,
+                       createdDay=s.day(off(2, 1)), moves=[dict(id=901, day=s.day(off(3, 1)), accountId=S.BANK, amount=20000)])]
+    o["nextId"] = max(o.get("nextId", 1), 1000)
+    if hide:
+        o["prefs"]["hideAmounts"] = True
+    return _j.dumps(o, ensure_ascii=False)
+
+
+def review_swipe():
+    """年度回顧往下一張（往左滑）"""
+    ns = d.nodes()
+    w = max([n.x2 for n in ns] + [1080])
+    h = max([n.y2 for n in ns] + [2400])
+    d.swipe(int(w * 0.85), int(h * 0.45), int(w * 0.12), int(h * 0.45))
+    d.time.sleep(1)
+
+
+def review_open_stats():
+    """統計 → 年，點今年的年度回顧卡"""
+    y = f.today().year
+    f.tab("統計")
+    d.tap_text("年", exact=True)
+    d.time.sleep(1.5)
+    d.wait_text(f"{y} 年度回顧", timeout=10)
+
+
+@case(D, "年度回顧：統計 → 年最上面有「今年年度回顧」卡（小鹿幫你整理了這一年），點進去左右滑 7 張：筆數／天數／最長連續、收入支出存下來＋比去年同期、花最多的前三分類、最常去的店、最省的月份＋單筆最大、存錢目標、結語；按「存成圖片分享」叫出分享；也能看去年", visual=True, time_at=(12, 20, 10, 0))
+def t_year_review():
+    y = f.today().year
+    d.fresh(review_seed())
+    review_open_stats()
+    ns = d.shot("統計年的入口卡")
+    d.check(f"統計 → 年最上面是「{y} 年度回顧」卡，寫「小鹿幫你整理了這一年 ›」",
+            d.has(ns, f"{y} 年度回顧") and d.has(ns, "小鹿幫你整理了這一年"), [n.text for n in ns if n.text][:20])
+    d.tap_text(f"{y} 年度回顧", exact=True)
+    d.wait_text(f"{y} 年，你記了", timeout=10)
+    d.time.sleep(1)
+    ns = d.shot("第 1 張：記了幾筆")
+    d.check("第 1 張：17 筆、有記帳的日子 17 天、最長連續記了 5 天，下面是第 1 張（共 7 張）",
+            d.has(ns, "17 筆") and d.has(ns, "有記帳的日子 17 天") and d.has(ns, "最長連續記了 5 天") and d.has(ns, "第 1 張，共 7 張"),
+            [n.text or n.desc for n in ns][:25])
+    review_swipe()
+    ns = d.shot("第 2 張：一整年")
+    d.check(f"第 2 張：收入 $100,000、支出 $29,900、存下來 $70,100，比 {y - 1} 年同期少花 $10,100（-25%）",
+            d.has(ns, "$100,000") and d.has(ns, "$29,900") and d.has(ns, "$70,100") and d.has(ns, f"比 {y - 1} 年同期少花 $10,100（-25%）"),
+            [n.text for n in ns if n.text][:25])
+    review_swipe()
+    ns = d.shot("第 3 張：花到哪裡")
+    d.check("第 3 張：錢都花到哪裡去了：1. 交通 $20,100、2. 購物 $8,000、3. 餐飲 $1,800",
+            d.has(ns, "錢都花到哪裡去了") and d.has(ns, "1. 交通") and d.has(ns, "$20,100") and d.has(ns, "2. 購物") and d.has(ns, "3. 餐飲") and d.has(ns, "$1,800"),
+            [n.text for n in ns if n.text][:25])
+    review_swipe()
+    ns = d.shot("第 4 張：最常去的店")
+    d.check("第 4 張：最常去的店 7-ELEVEN 去了 3 次，一共 $200、平均一次 $66，第二名全聯 2 次",
+            d.has(ns, "7-ELEVEN") and d.has(ns, "去了 3 次") and d.has(ns, "一共 $200，平均一次 $66") and d.has(ns, "第二名 全聯 2 次"),
+            [n.text for n in ns if n.text][:25])
+    review_swipe()
+    ns = d.shot("第 5 張：月份")
+    d.check("第 5 張：最省的月份 1 月只花了 $200、花最多 7 月 $21,900（機票）、單筆最大 7/12 機票 $18,900",
+            d.has(ns, "1 月：只花了 $200") and d.has(ns, "花最多：7 月 $21,900（機票）") and d.has(ns, "單筆最大：7/12 機票 $18,900"),
+            [n.text for n in ns if n.text][:25])
+    review_swipe()
+    ns = d.shot("第 6 張：存錢目標")
+    d.check("第 6 張：今年存進目標 $20,000，達成了：新手機",
+            d.has(ns, "今年存進目標 $20,000") and d.has(ns, "達成了：新手機"), [n.text for n in ns if n.text][:25])
+    review_swipe()
+    ns = d.shot("第 7 張：結語")
+    d.check(f"第 7 張：「{y} 辛苦了！」、結語寫存下 $70,100 和「新手機」目標達成，有「存成圖片分享」，是第 7 張（共 7 張）",
+            d.has(ns, f"{y} 辛苦了！") and d.has(ns, "今年存下了 $70,100，「新手機」目標也達成了") and d.has(ns, "存成圖片分享") and d.has(ns, "第 7 張，共 7 張"),
+            [n.text or n.desc for n in ns][:25])
+    d.tap_text("存成圖片分享", exact=True)
+    d.time.sleep(3)
+    act = d.sh("dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' | head -3")
+    ns = d.shot("分享")
+    d.check("按「存成圖片分享」叫出 Android 的分享選單（不上傳）", "hooser" in act or "esolver" in act or d.has(ns, "分享年度回顧"), act.strip()[:300])
+    d.tap_back()
+    d.time.sleep(1.5)
+    ns = d.nodes()
+    d.check("關掉分享選單回到年度回顧", d.has(ns, "存成圖片分享"), [n.text for n in ns if n.text][:15])
+    # 回到統計，看去年
+    d.tap_back()
+    d.time.sleep(1.5)
+    d.tap(d.wait(lambda n: n.desc == "前一年", 10, "前一年"))
+    d.time.sleep(1.5)
+    ns = d.shot("去年的入口卡")
+    d.check(f"切到 {y - 1} 年：入口卡變成「{y - 1} 年度回顧」", d.has(ns, f"{y - 1} 年度回顧") and not d.has(ns, f"{y} 年度回顧", True), [n.text for n in ns if n.text][:20])
+    d.tap_text(f"{y - 1} 年度回顧", exact=True)
+    d.wait_text(f"{y - 1} 年，你記了", timeout=10)
+    ns = d.shot("去年第 1 張")
+    d.check(f"{y - 1} 年：記了 1 筆", d.has(ns, "1 筆", True), [n.text for n in ns if n.text][:20])
+
+
+@case(D, "年度回顧首頁泡泡：12/20 首頁吉祥物旁邊冒「今年年度回顧」泡泡，點了打開年度回顧、回來泡泡不見；重新開 App 也不再出現；另一份資料按 × 關掉也不再出現", visual=True, time_at=(12, 20, 10, 0))
+def t_year_review_bubble():
+    y = f.today().year
+    d.fresh(review_seed())
+    f.tab("明細")
+    b = d.wait(lambda n: n.desc == f"打開 {y} 年度回顧", 10, "年度回顧泡泡")
+    ns = d.shot("首頁泡泡")
+    d.check(f"首頁吉祥物旁邊冒「{y} 年度回顧 ›」泡泡，有關掉的 ×", d.has(ns, f"打開 {y} 年度回顧", True) and d.has(ns, "關掉年度回顧泡泡", True))
+    d.tap(b)
+    d.wait_text(f"{y} 年，你記了", timeout=10)
+    d.shot("點泡泡打開年度回顧")
+    d.tap_back()
+    d.time.sleep(1.5)
+    ns = d.shot("回到首頁")
+    d.check("回到首頁泡泡不見了", not d.has(ns, f"打開 {y} 年度回顧", True), [n.text or n.desc for n in ns][:20])
+    d.restart()
+    f.tab("明細")
+    d.time.sleep(1.5)
+    d.check("重新開 App 也不再出現", not d.has(d.nodes(), f"打開 {y} 年度回顧", True))
+    # 按 × 關掉
+    d.fresh(review_seed())
+    f.tab("明細")
+    x = d.wait(lambda n: n.desc == "關掉年度回顧泡泡", 10, "關掉泡泡")
+    d.tap(x)
+    d.time.sleep(1)
+    d.restart()
+    f.tab("明細")
+    d.time.sleep(1.5)
+    ns = d.shot("按 × 之後重開")
+    d.check("按 × 關掉後重開 App 不再出現", not d.has(ns, f"打開 {y} 年度回顧", True))
+
+
+@case(D, "年度回顧金額蓋起來：首頁的眼睛把金額蓋起來時，年度回顧的收入、支出、存下來和結語都顯示 $***（筆數照常）", visual=True, time_at=(12, 20, 10, 0))
+def t_year_review_hidden():
+    y = f.today().year
+    d.fresh(review_seed(hide=True))
+    review_open_stats()
+    d.tap_text(f"{y} 年度回顧", exact=True)
+    d.wait_text(f"{y} 年，你記了", timeout=10)
+    ns = d.nodes()
+    d.check("筆數照常顯示 17 筆", d.has(ns, "17 筆"))
+    review_swipe()
+    ns = d.shot("金額蓋起來的第 2 張")
+    d.check("收入、支出、存下來都是 $***，沒有 $100,000", sum(1 for n in ns if "$***" in n.text) >= 3 and not d.has(ns, "$100,000"),
+            [n.text for n in ns if n.text][:20])
+    for _ in range(5):
+        review_swipe()
+    ns = d.shot("金額蓋起來的結語")
+    d.check("結語寫「今年存下了 $***」", d.has(ns, "今年存下了 $***"), [n.text for n in ns if n.text][:20])

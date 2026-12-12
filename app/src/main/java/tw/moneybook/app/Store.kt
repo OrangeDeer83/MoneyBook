@@ -173,6 +173,7 @@ object Codec {
                 .put("remindSkipDone", p.remindSkipDone).put("remindQuietDay", p.remindQuietDay)
                 .put("lockOn", p.lockOn).put("lockAfter", p.lockAfter).put("lockSecure", p.lockSecure)
                 .put("lockWidgets", p.lockWidgets).put("hideAmounts", p.hideAmounts)
+                .put("reviewSeen", p.reviewSeen)
         )
         return root.toString()
     }
@@ -348,6 +349,7 @@ object Codec {
             lockSecure = po.optBoolean("lockSecure", true),
             lockWidgets = po.optBoolean("lockWidgets", false),
             hideAmounts = po.optBoolean("hideAmounts", false),
+            reviewSeen = po.optInt("reviewSeen", 0),
         )
         val settles = objects(root.optJSONArray("settles")) { o ->
             Settle(

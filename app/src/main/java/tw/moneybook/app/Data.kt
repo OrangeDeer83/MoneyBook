@@ -335,6 +335,8 @@ data class Prefs(
     val lockSecure: Boolean = true,
     val lockWidgets: Boolean = false,
     val hideAmounts: Boolean = false,
+    /** 年度回顧（見 YearReview.kt）：首頁的泡泡點過或關掉的是哪一年（0＝都還沒），那一年就不再冒 */
+    val reviewSeen: Int = 0,
 )
 
 data class AppData(
