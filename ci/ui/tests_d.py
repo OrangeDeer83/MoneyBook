@@ -9289,6 +9289,8 @@ def t_remind_skip_done():
     o = _j.loads(S.Seed(f.today()).json())
     o.setdefault("prefs", {})["remind"] = True
     d.fresh(_j.dumps(o, ensure_ascii=False))
+    # 資料裡已經打開提醒（沒經過開關），先給通知權限
+    d.sh(f"pm grant {d.PKG} android.permission.POST_NOTIFICATIONS")
     # 先試試看：不管今天記過沒有都會發，點通知打開記一筆
     f.me_page("提醒記帳")
     d.tap_text("先送一則試試看", exact=True)
