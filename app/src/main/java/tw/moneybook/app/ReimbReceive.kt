@@ -68,3 +68,65 @@ fun allocateReceipt(
     }
     return claims.indices.map { ClaimOutcome(claims[it].key, claims[it].remaining, parts[it]) }
 }
+
+/** 一次抵掉的錢由舊到新分：items 是每一筆還剩多少（照日期排好），x 是要抵的合計；回傳每一筆分到多少 */
+fun spreadOldestFirst(items: List<Long>, x: Long): LongArray {
+    val out = LongArray(items.size)
+    var left = x
+    for (i in items.indices) {
+        if (left <= 0L) break
+        val a = minOf(items[i].coerceAtLeast(0L), left)
+        out[i] = a
+        left -= a
+    }
+    return out
+}
+
+/**
+ * 收到報銷款：每一筆收款對應一個報銷對象；收齊自動結案，沒收齊時看 chase 決定繼續追或結案不追。
+ * 同一個對象可以一次收好幾種幣別（好幾筆 ReimbReceipt），全部記完再判斷收齊沒有；
+ * ReimbReceipt.accountId 沒填就用 accountId。已經結案的跳過。
+ */
+fun AppData.withReimbReceived(list: List<ReimbReceipt>, accountId: Long?, day: Long, time: Int = -1): AppData =
+    copy(txns = txns.map { t ->
+        val mine = list.filter { it.txnId == t.id }
+        if (mine.isEmpty()) t
+        else {
+            val items = t.items.toMutableList()
+            for ((idx, rs) in mine.groupBy { it.index }) {
+                val cur = items.getOrNull(idx) ?: continue
+                if (cur.closed) continue
+                val add = rs.filter { it.amount > 0L }.map { ReimbPay(day, it.accountId ?: accountId, it.amount, time, it.fx) }
+                val pays = cur.pays + add
+                items[idx] = cur.copy(pays = pays, closed = pays.sumOf { it.amount } >= cur.amount || !rs.first().chase)
+            }
+            t.withItems(items)
+        }
+    })
+
+/**
+ * 收款時一起扣掉我欠他的（使用者 12/12：不用先抵銷或免除再收款）：先把勾的報銷 claimKeys 和勾的欠款 debtKeys 互相抵銷
+ * （見 withOffset，抵兩邊比較小的、由舊到新），再照實際收到的錢收款（list 要照抵完之後還剩的分）。
+ * 沒勾欠款就是一般收款；抵不了、或什麼都沒做回傳 null。
+ */
+fun AppData.withReceiveAndOffset(
+    who: String, list: List<ReimbReceipt>, accountId: Long?, day: Long, time: Int,
+    claimKeys: Set<Pair<Long, Int>>, debtKeys: Set<Pair<Long, Int>>,
+): AppData? {
+    val base = if (debtKeys.isEmpty()) this else withOffset(who, claimKeys, debtKeys, day, time) ?: return null
+    if (debtKeys.isEmpty() && list.none { it.amount > 0L }) return null
+    return base.withReimbReceived(list, accountId, day, time)
+}
+
+/**
+ * 還款時一起扣掉他欠我的（使用者 12/12）：先把勾的報銷 claimKeys 和要還的欠款 debtKeys 互相抵銷（見 withOffset），
+ * 再照實際還的錢還款（parts 要照抵完之後還欠的算，見 withDebtsRepaid）。只抵不還時 parts 是空的。抵不了、或什麼都沒做回傳 null。
+ */
+fun AppData.withRepayAndOffset(
+    who: String, parts: List<DebtRepayPart>, day: Long, time: Int,
+    claimKeys: Set<Pair<Long, Int>>, debtKeys: Set<Pair<Long, Int>>,
+): AppData? {
+    val base = if (claimKeys.isEmpty()) this else withOffset(who, claimKeys, debtKeys, day, time) ?: return null
+    if (parts.isEmpty()) return if (claimKeys.isEmpty()) null else base
+    return base.withDebtsRepaid(who, parts, day, time)
+}

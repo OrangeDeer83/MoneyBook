@@ -736,15 +736,25 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** 還欠款，一次可以還好幾種幣別（見 withDebtsRepaid），一起復原；成功回傳 true */
-    fun repayDebts(who: String, parts: List<DebtRepayPart>, day: Long, time: Int): Boolean {
+    fun repayDebts(
+        who: String, parts: List<DebtRepayPart>, day: Long, time: Int,
+        claimKeys: Set<Pair<Long, Int>> = emptySet(), debtKeys: Set<Pair<Long, Int>> = emptySet(),
+    ): Boolean {
         val d = data
-        val after = d.withDebtsRepaid(who, parts, day, time) ?: run {
+        // 勾了他欠我的：先互相抵銷再還（見 withRepayAndOffset）
+        val after = d.withRepayAndOffset(who, parts, day, time, claimKeys, debtKeys) ?: run {
             toast("還款的金額或帳戶不對")
             return false
         }
         val before = d.txns.filter { t -> after.txns.any { it.id == t.id && it != t } }.associateBy { it.id }
         commit(after)
-        _messages.tryEmit(UiMsg("已還款給 $who", "復原") {
+        val off = offsetTotal(d, after)
+        val text = when {
+            parts.isEmpty() -> "已和 $who 互相抵銷 ${formatMoney(off)}"
+            off > 0L -> "已還款給 $who，互相抵銷 ${formatMoney(off)}"
+            else -> "已還款給 $who"
+        }
+        _messages.tryEmit(UiMsg(text, "復原") {
             val now = data
             commit(now.copy(txns = now.txns.map { before[it.id] ?: it }))
         })
@@ -1202,30 +1212,40 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
     // ───────── 報銷 ─────────
 
     /**
-     * 收到報銷款：每一筆收款對應一個報銷對象；收齊自動結案，沒收齊時看 chase 決定繼續追或結案不追。
-     * 同一個對象可以一次收好幾種幣別（好幾筆 ReimbReceipt），全部記完再判斷收齊沒有；
-     * ReimbReceipt.accountId 沒填就用 accountId。
+     * 收到報銷款（見 withReimbReceived）；debtKeys 有勾我欠他的就先和 claimKeys 互相抵銷（見 withReceiveAndOffset）。
+     * 有抵銷時可以復原。成功回傳 true
      */
-    fun receiveReimb(list: List<ReimbReceipt>, accountId: Long?, day: Long, time: Int = -1) {
-        update { d ->
-            d.copy(txns = d.txns.map { t ->
-                val mine = list.filter { it.txnId == t.id }
-                if (mine.isEmpty()) t
-                else {
-                    val items = t.items.toMutableList()
-                    for ((idx, rs) in mine.groupBy { it.index }) {
-                        val cur = items.getOrNull(idx) ?: continue
-                        if (cur.closed) continue
-                        val add = rs.filter { it.amount > 0L }.map { ReimbPay(day, it.accountId ?: accountId, it.amount, time, it.fx) }
-                        val pays = cur.pays + add
-                        items[idx] = cur.copy(pays = pays, closed = pays.sumOf { it.amount } >= cur.amount || !rs.first().chase)
-                    }
-                    t.withItems(items)
-                }
-            })
+    fun receiveReimb(
+        list: List<ReimbReceipt>, accountId: Long?, day: Long, time: Int = -1,
+        who: String = "", claimKeys: Set<Pair<Long, Int>> = emptySet(), debtKeys: Set<Pair<Long, Int>> = emptySet(),
+    ): Boolean {
+        val d = data
+        val after = d.withReceiveAndOffset(who, list, accountId, day, time, claimKeys, debtKeys) ?: run {
+            toast("收不了：勾的帳可能已經結清了")
+            return false
         }
-        toast("已收到 ${list.filter { it.amount > 0L }.map { it.txnId to it.index }.distinct().size} 筆報銷，共 ${formatMoney(list.sumOf { it.amount })}")
+        commit(after)
+        val off = offsetTotal(d, after)
+        val got = list.filter { it.amount > 0L }
+        val text = when {
+            got.isEmpty() -> "已和 $who 互相抵銷 ${formatMoney(off)}"
+            off > 0L -> "已收到 ${formatMoney(got.sumOf { it.amount })}，和 $who 互相抵銷 ${formatMoney(off)}"
+            else -> "已收到 ${got.map { it.txnId to it.index }.distinct().size} 筆報銷，共 ${formatMoney(got.sumOf { it.amount })}"
+        }
+        if (off > 0L) {
+            val before = d.txns.filter { t -> after.txns.any { it.id == t.id && it != t } }.associateBy { it.id }
+            _messages.tryEmit(UiMsg(text, "復原") {
+                val now = data
+                commit(now.copy(txns = now.txns.map { before[it.id] ?: it }))
+            })
+        } else toast(text)
+        return true
     }
+
+    /** 這次新增的互相抵銷抵了多少台幣（報銷那邊；編號從 before 的 nextId 起） */
+    private fun offsetTotal(before: AppData, after: AppData): Long =
+        if (after.nextId == before.nextId) 0L
+        else after.txns.sumOf { t -> t.items.sumOf { i -> i.pays.filter { it.offsetId >= before.nextId }.sumOf { it.amount } } }
 
     /** 修改一筆收款（金額、帳戶、日期） */
     fun editReimbPay(txnId: Long, itemIndex: Int, payIndex: Int, pay: ReimbPay) {

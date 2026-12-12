@@ -75,6 +75,7 @@ import tw.moneybook.app.ClaimInput
 import tw.moneybook.app.ClaimOutcome
 import tw.moneybook.app.ReceiptLine
 import tw.moneybook.app.allocateReceipt
+import tw.moneybook.app.spreadOldestFirst
 import tw.moneybook.app.Account
 import tw.moneybook.app.SplitResult
 import tw.moneybook.app.splitAmounts
@@ -1278,6 +1279,21 @@ private fun ReimbReceivePage(vm: MoneyViewModel, who: String, onBack: () -> Unit
     fun isOn(c: Claim) = selected[c.key] != false
     val active = claims.filter { isOn(it) }
     val selTotal = active.sumOf { it.item.remaining }
+    // 我欠他的（台幣欠款）：勾了就先互相抵銷，從這次要收的扣掉（使用者 12/12，草圖 ci-out/receive_with_debt.png；預設不勾）。
+    // 抵兩邊比較小的、由舊到新，和 withOffset 一樣；外幣欠款要決定抵多少外幣，請用「抵銷」
+    val allGroups = d.debtGroups().filter { it.who == who }
+    val myDebts = allGroups.filter { it.currency.isEmpty() }.flatMap { it.refs }
+    val hasFxDebt = allGroups.any { it.currency.isNotEmpty() }
+    val debtPick = remember { mutableStateMapOf<Pair<Long, Int>, Boolean>() }
+    val activeDebts = myDebts.filter { debtPick[it.key] == true }
+    val debtSel = activeDebts.sumOf { it.item.remainingTwd }
+    val offX = minOf(selTotal, debtSel)
+    val offMap = spreadOldestFirst(active.map { it.item.remaining }, offX).let { a -> active.indices.associate { active[it].key to a[it] } }
+    val offDebt = spreadOldestFirst(activeDebts.map { it.item.remainingTwd }, offX).let { a -> activeDebts.indices.associate { activeDebts[it].key to a[it] } }
+    fun offOf(c: Claim): Long = offMap[c.key] ?: 0L
+    fun restOf(c: Claim): Long = c.item.remaining - offOf(c)
+    // 抵完之後這次該收多少
+    val toGet = selTotal - offX
     // 使用者自己改過收到的金額，就不再隨勾選自動更新
     var amountTouched by remember { mutableStateOf(false) }
 
@@ -1288,8 +1304,8 @@ private fun ReimbReceivePage(vm: MoneyViewModel, who: String, onBack: () -> Unit
     fun claimCur(t: Txn): String = d.fxAccountOf(t)?.currency ?: ""
     fun unitText(cur: String, u: Long) = if (cur.isNotEmpty()) formatFx(u, cur) else formatMoney(u)
     fun defaultText(a: Account?): String =
-        if (a != null && a.isForeign) fxExpr(active.filter { claimCur(it.txn) == a.currency }.sumOf { it.txn.twdToFxAt(it.item.remaining) }, a.cur.decimals)
-        else selTotal.toString()
+        if (a != null && a.isForeign) fxExpr(active.filter { claimCur(it.txn) == a.currency }.sumOf { it.txn.twdToFxAt(restOf(it)) }, a.cur.decimals)
+        else toGet.toString()
 
     val parsed = lines.map { ReceiptLine(it.accId, curOf(it), parseLine(it)) }
     // 只有一種幣別時才開放逐筆改金額；多種幣別一起收時由系統自動分配
@@ -1297,12 +1313,13 @@ private fun ReimbReceivePage(vm: MoneyViewModel, who: String, onBack: () -> Unit
         val l = lines[0]
         overrides.mapNotNull { (k, v) -> (if (curOf(l).isNotEmpty()) parseFx(v, decOf(l)) else v.toLongOrNull())?.let { k to it } }.toMap()
     }
-    val activeOut = allocateReceipt(active.map { ClaimInput(it.key, it.txn, it.item.remaining) }, parsed, ::claimCur, overrideAmounts)
+    // 收到的錢分給抵完還剩的（全部抵掉的不分）
+    val activeOut = allocateReceipt(active.filter { restOf(it) > 0L }.map { ClaimInput(it.key, it.txn, restOf(it)) }, parsed, ::claimCur, overrideAmounts)
     // 沒勾選的帳這次不收：給一個空的結果，位置和 claims 對齊
-    val outcomes = claims.map { c -> activeOut.firstOrNull { it.key == c.key } ?: ClaimOutcome(c.key, c.item.remaining, emptyList()) }
+    val outcomes = claims.map { c -> activeOut.firstOrNull { it.key == c.key } ?: ClaimOutcome(c.key, restOf(c), emptyList()) }
     val sumCredit = outcomes.sumOf { it.credit }
     // 勾選變了，收到的金額預設跟著變成勾選的合計（逐筆改的金額和追款選擇都重來）
-    val selKey = active.joinToString(",") { it.key }
+    val selKey = active.joinToString(",") { it.key } + "|" + activeDebts.joinToString(",") { "${it.key}" }
     LaunchedEffect(selKey) {
         overrides.clear()
         chase.clear()
@@ -1311,7 +1328,7 @@ private fun ReimbReceivePage(vm: MoneyViewModel, who: String, onBack: () -> Unit
     // 必填：什麼都沒收到不能確認；標出第一個還沒填金額的那一種幣別
     val tries = rememberNeedTries()
     val need = when {
-        sumCredit > 0L -> null
+        sumCredit > 0L || offX > 0L -> null
         active.isEmpty() -> Need("line0", "請先勾選對方已經給的帳")
         else -> Need("line${parsed.indexOfFirst { it.amount <= 0L }.coerceAtLeast(0)}", "請輸入這次收到的金額")
     }
@@ -1326,8 +1343,12 @@ private fun ReimbReceivePage(vm: MoneyViewModel, who: String, onBack: () -> Unit
                 list.add(ReimbReceipt(claims[i].txn.id, claims[i].index, p.credit, chase[claims[i].key] != false, if (ln.currency.isNotEmpty()) p.units else 0L, ln.accountId))
             }
         }
-        vm.receiveReimb(list, lines.firstOrNull()?.accId, day, timeMin)
-        onDone()
+        val ok = vm.receiveReimb(
+            list, lines.firstOrNull()?.accId, day, timeMin, who,
+            if (offX > 0L) active.map { it.txn.id to it.index }.toSet() else emptySet(),
+            if (offX > 0L) activeDebts.map { it.key }.toSet() else emptySet(),
+        )
+        if (ok) onDone()
     }
 
     // 可以選的收款帳戶：台幣帳戶，加上「有外幣帳可以用它收」的外幣帳戶
@@ -1368,6 +1389,16 @@ private fun ReimbReceivePage(vm: MoneyViewModel, who: String, onBack: () -> Unit
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("這次勾選 ${active.size} 筆，合計", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                         Text(formatMoney(selTotal), style = MaterialTheme.typography.titleLarge, color = cute.income)
+                    }
+                    if (offX > 0L) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("扣掉我欠${ownerLabel(who)}的", style = MaterialTheme.typography.bodyLarge, color = cute.sub, modifier = Modifier.weight(1f))
+                            Text("－" + formatMoney(offX), style = MaterialTheme.typography.titleMedium, color = cute.sub)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("這次該收", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                            Text(formatMoney(toGet), style = MaterialTheme.typography.titleLarge, color = cute.income)
+                        }
                     }
                     if (!multi && curOf(l0).isNotEmpty()) {
                         val selFx = active.filter { claimCur(it.txn) == curOf(l0) }.sumOf { it.txn.twdToFxAt(it.item.remaining) }
@@ -1448,7 +1479,7 @@ private fun ReimbReceivePage(vm: MoneyViewModel, who: String, onBack: () -> Unit
                     val cur0 = curOf(l0)
                     val eligible0 = cur0.isEmpty() || claimCur(c.txn) == cur0
                     val part0 = o.parts.firstOrNull { it.line == 0 }
-                    val remU0 = if (cur0.isEmpty()) c.item.remaining else if (eligible0) c.txn.twdToFxAt(c.item.remaining) else 0L
+                    val remU0 = if (cur0.isEmpty()) restOf(c) else if (eligible0) c.txn.twdToFxAt(restOf(c)) else 0L
                     CuteCard(Modifier.fillMaxWidth().alpha(if (isOn(c)) 1f else 0.55f)) {
                       Row(verticalAlignment = Alignment.Top) {
                         androidx.compose.material3.Checkbox(checked = isOn(c), onCheckedChange = { selected[c.key] = it })
@@ -1467,14 +1498,20 @@ private fun ReimbReceivePage(vm: MoneyViewModel, who: String, onBack: () -> Unit
                                         "還剩 ${formatMoney(c.item.remaining)}" + (if (single && cur0.isNotEmpty()) "（${formatFx(remU0, cur0)}）" else ""),
                                         style = MaterialTheme.typography.labelMedium, color = cute.sub,
                                     )
-                                    if (multi) {
+                                    if (offOf(c) > 0L) {
+                                        Text(
+                                            if (restOf(c) <= 0L) "全部用我欠的抵掉 ${formatMoney(offOf(c))}" else "用我欠的抵掉 ${formatMoney(offOf(c))}，還要收 ${formatMoney(restOf(c))}",
+                                            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
+                                    if (multi && restOf(c) > 0L) {
                                         Text(
                                             if (o.parts.isEmpty()) "這次不收" else o.parts.joinToString("＋") { p -> unitText(parsed[p.line].currency, p.units) } + "，沖掉 ${formatMoney(o.credit)}",
                                             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
                                         )
                                     }
                                 }
-                                if (single && isOn(c)) {
+                                if (single && isOn(c) && restOf(c) > 0L) {
                                     AmountField(
                                         overrides[c.key] ?: (if (cur0.isNotEmpty()) fxExpr(part0?.units ?: 0L, decOf(l0)) else (part0?.units ?: 0L).toString()),
                                         { v -> overrides[c.key] = if (cur0.isNotEmpty()) fxInput(v, decOf(l0)) else v.filter { ch -> ch.isDigit() }.take(9) },
@@ -1485,7 +1522,7 @@ private fun ReimbReceivePage(vm: MoneyViewModel, who: String, onBack: () -> Unit
                             }
                             if (o.short) {
                                 Spacer(Modifier.height(8.dp))
-                                val lack = if (single && cur0.isNotEmpty()) formatFx(remU0 - (part0?.units ?: 0L), cur0) else formatMoney(c.item.remaining - o.credit)
+                                val lack = if (single && cur0.isNotEmpty()) formatFx(remU0 - (part0?.units ?: 0L), cur0) else formatMoney(restOf(c) - o.credit)
                                 Text("還差 $lack，要繼續追嗎？", style = MaterialTheme.typography.labelMedium, color = cute.sub)
                                 Spacer(Modifier.height(4.dp))
                                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1498,7 +1535,33 @@ private fun ReimbReceivePage(vm: MoneyViewModel, who: String, onBack: () -> Unit
                       }
                     }
                 }
-                val over = sumCredit - selTotal
+                // 我欠他的：勾了就先互相抵銷，從這次要收的扣掉（預設不勾）
+                if (myDebts.isNotEmpty() || hasFxDebt) {
+                    Spacer(Modifier.height(4.dp))
+                    Text("我欠${ownerLabel(who)}（勾了就從這次收的錢扣掉）", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    myDebts.forEach { r ->
+                        val on = debtPick[r.key] == true
+                        CuteCard(Modifier.fillMaxWidth().alpha(if (on) 1f else 0.55f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                androidx.compose.material3.Checkbox(checked = on, onCheckedChange = { debtPick[r.key] = it })
+                                Column(Modifier.weight(1f)) {
+                                    Text(billLabel(d, r.t), style = MaterialTheme.typography.bodyLarge)
+                                    if (billNote(r.t).isNotEmpty()) Text(catPath(d, r.t), style = MaterialTheme.typography.labelSmall, color = cute.sub)
+                                    Text("還欠 ${formatMoney(r.item.remainingTwd)}", style = MaterialTheme.typography.labelMedium, color = cute.sub)
+                                }
+                                val a = offDebt[r.key] ?: 0L
+                                if (on) Text(if (a > 0L) "抵 ${formatMoney(a)}" else "這次不抵", style = MaterialTheme.typography.titleSmall, color = if (a > 0L) MaterialTheme.colorScheme.primary else cute.sub)
+                            }
+                        }
+                    }
+                    if (debtSel > selTotal && selTotal > 0L) {
+                        Text("我欠的比這次勾的帳多，只抵 ${formatMoney(offX)}，其他照舊還欠。", style = MaterialTheme.typography.bodySmall, color = cute.sub)
+                    }
+                    if (hasFxDebt) {
+                        Text("外幣的欠款要決定抵多少外幣，請用「抵銷」。", style = MaterialTheme.typography.labelSmall, color = cute.sub)
+                    }
+                }
+                val over = sumCredit - toGet
                 if (over > 0L) {
                     Text("多收 ${formatMoney(over)}，多的部分會算成報銷回饋收入。", style = MaterialTheme.typography.bodySmall, color = cute.sub)
                 }
@@ -1511,7 +1574,15 @@ private fun ReimbReceivePage(vm: MoneyViewModel, who: String, onBack: () -> Unit
                 Button(colors = fillButtonColors(),
                     onClick = { if (need != null) tries.count++ else if (needChaseIdx.isNotEmpty()) askChase = true else submit() },
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text("確認收款 " + shown.ifEmpty { formatMoney(0L) }) }
+                ) {
+                    Text(
+                        when {
+                            offX > 0L && shown.isEmpty() -> "確認抵銷 ${formatMoney(offX)}"
+                            offX > 0L -> "確認收款 $shown（扣掉我欠的 ${formatMoney(offX)}）"
+                            else -> "確認收款 " + shown.ifEmpty { formatMoney(0L) }
+                        }
+                    )
+                }
             }
         }
     }
@@ -1530,8 +1601,8 @@ private fun ReimbReceivePage(vm: MoneyViewModel, who: String, onBack: () -> Unit
                     needChaseIdx.forEach { i ->
                         val o = outcomes[i]
                         val cur0 = curOf(lines[0])
-                        val lack = if (!multi && cur0.isNotEmpty()) formatFx(claims[i].txn.twdToFxAt(claims[i].item.remaining) - (o.parts.firstOrNull()?.units ?: 0L), cur0)
-                        else formatMoney(claims[i].item.remaining - o.credit)
+                        val lack = if (!multi && cur0.isNotEmpty()) formatFx(claims[i].txn.twdToFxAt(restOf(claims[i])) - (o.parts.firstOrNull()?.units ?: 0L), cur0)
+                        else formatMoney(restOf(claims[i]) - o.credit)
                         Text("${billLabel(d, claims[i].txn)} 還差 $lack")
                     }
                     Text("要繼續追剩下的嗎？選「不追了」的差額會算成你自己的支出。", style = MaterialTheme.typography.bodySmall, color = cute.sub)
@@ -1926,12 +1997,14 @@ private fun repayAccounts(d: AppData, currency: String): List<Account> =
 private fun currencyName(c: String): String = if (c.isEmpty()) "台幣" else "${Currencies.of(c).name} $c"
 
 /** 還款頁一種幣別的計算結果 */
-private class RepayCalc(d: AppData, val g: DebtGroup, val s: RepaySec, isOn: (DebtRef) -> Boolean) {
+private class RepayCalc(d: AppData, val g: DebtGroup, val s: RepaySec, val off: Long = 0L, isOn: (DebtRef) -> Boolean) {
     val currency = g.currency
     val fx = currency.isNotEmpty()
     val dec = Currencies.of(currency).decimals
     val active = g.refs.filter(isOn)
-    val selUnits = active.sumOf { it.item.remainingUnits }
+    /** 勾選的合計；selUnits 是扣掉他欠我的（off，只有台幣）之後這次要還的 */
+    val selAll = active.sumOf { it.item.remainingUnits }
+    val selUnits = selAll - off
     val selTwd = active.sumOf { it.item.remainingTwd }
     val accounts = repayAccounts(d, currency)
     val acc = s.accId?.let { d.accMap[it] }
@@ -1969,7 +2042,19 @@ private fun DebtRepayPage(vm: MoneyViewModel, who: String, onBack: () -> Unit, o
             g.currency to RepaySec(d.frequentAccounts(5).firstOrNull { f -> accs.any { it.id == f.id } }?.id ?: accs.firstOrNull()?.id)
         }
     }
-    val calcs = groups.map { g -> RepayCalc(d, g, secs.getValue(g.currency)) { isOn(it) } }
+    // 他欠我的（報銷）：勾了就先互相抵銷，從要還的台幣扣掉（使用者 12/12，草圖 ci-out/receive_with_debt.png；預設不勾）。
+    // 抵兩邊比較小的、由舊到新，和 withOffset 一樣；只抵台幣欠款（外幣欠款要決定抵多少外幣，請用「抵銷」）
+    val theirClaims = claimsOf(d.bookTxns).filter { it.who == who && !it.item.closed && it.item.remaining > 0L }
+        .sortedWith(compareBy({ it.txn.day }, { it.txn.id }))
+    val claimPick = remember { mutableStateMapOf<String, Boolean>() }
+    val activeClaims = theirClaims.filter { claimPick[it.key] == true }
+    val claimSel = activeClaims.sumOf { it.item.remaining }
+    val twdActive = groups.firstOrNull { it.currency.isEmpty() }?.refs?.filter { isOn(it) } ?: emptyList()
+    val twdSel = twdActive.sumOf { it.item.remainingTwd }
+    val offX = minOf(claimSel, twdSel)
+    val offDebt = spreadOldestFirst(twdActive.map { it.item.remainingTwd }, offX).let { a -> twdActive.indices.associate { twdActive[it].key to a[it] } }
+    val offClaim = spreadOldestFirst(activeClaims.map { it.item.remaining }, offX).let { a -> activeClaims.indices.associate { activeClaims[it].key to a[it] } }
+    val calcs = groups.map { g -> RepayCalc(d, g, secs.getValue(g.currency), if (g.currency.isEmpty()) offX else 0L) { isOn(it) } }
     val parts = calcs.filter { it.on }
     var pickAccFor by remember { mutableStateOf<String?>(null) }
     var day by remember { mutableStateOf(LocalDate.now().toEpochDay()) }
@@ -1981,6 +2066,7 @@ private fun DebtRepayPage(vm: MoneyViewModel, who: String, onBack: () -> Unit, o
     val need = when {
         calcs.isEmpty() -> null
         calcs.all { it.active.isEmpty() } -> Need("amount${calcs.first().currency}", "請先勾選這次要還的帳")
+        parts.isEmpty() && offX > 0L -> null
         parts.isEmpty() -> Need("amount${calcs.first { it.active.isNotEmpty() }.currency}", "請輸入還了多少")
         else -> parts.firstNotNullOfOrNull { c ->
             firstNeed(
@@ -2028,7 +2114,17 @@ private fun DebtRepayPage(vm: MoneyViewModel, who: String, onBack: () -> Unit, o
                         Text(currencyName(k), style = MaterialTheme.typography.titleMedium)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("這次勾選 ${c.active.size} 筆，合計", style = MaterialTheme.typography.bodyMedium, color = cute.sub, modifier = Modifier.weight(1f))
-                            Text(c.unitText(c.selUnits), style = MaterialTheme.typography.titleMedium, color = cute.expense)
+                            Text(c.unitText(c.selAll), style = MaterialTheme.typography.titleMedium, color = cute.expense)
+                        }
+                        if (c.off > 0L) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("扣掉${ownerLabel(who)}欠我的", style = MaterialTheme.typography.bodyMedium, color = cute.sub, modifier = Modifier.weight(1f))
+                                Text("－" + formatMoney(c.off), style = MaterialTheme.typography.titleSmall, color = cute.sub)
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("這次要還", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                                Text(c.unitText(c.selUnits), style = MaterialTheme.typography.titleMedium, color = cute.expense)
+                            }
                         }
                         Spacer(Modifier.height(6.dp))
                         c.g.refs.forEach { r ->
@@ -2046,6 +2142,13 @@ private fun DebtRepayPage(vm: MoneyViewModel, who: String, onBack: () -> Unit, o
                                             if (r.item.pays.isNotEmpty()) "・已還 ${formatMoney(r.item.pays.sumOf { it.amount })}" else "",
                                         style = MaterialTheme.typography.labelMedium, color = cute.sub,
                                     )
+                                    val od = if (isOn(r)) offDebt[r.key] ?: 0L else 0L
+                                    if (od > 0L) {
+                                        Text(
+                                            if (od >= r.item.remainingTwd) "全部用${ownerLabel(who)}欠我的抵掉" else "用${ownerLabel(who)}欠我的抵掉 ${formatMoney(od)}",
+                                            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -2096,16 +2199,53 @@ private fun DebtRepayPage(vm: MoneyViewModel, who: String, onBack: () -> Unit, o
                         }
                     }
                 }
+                // 他欠我的：勾了就先互相抵銷，從要還的台幣扣掉（預設不勾）
+                if (theirClaims.isNotEmpty()) {
+                    Text("${ownerLabel(who)}欠我（勾了就從要還的錢扣掉）", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    if (groups.none { it.currency.isEmpty() }) {
+                        Text("只有外幣欠款：要決定抵多少外幣，請用「抵銷」。", style = MaterialTheme.typography.labelSmall, color = cute.sub)
+                    } else {
+                        theirClaims.forEach { cl ->
+                            val on = claimPick[cl.key] == true
+                            CuteCard(Modifier.fillMaxWidth().alpha(if (on) 1f else 0.55f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    androidx.compose.material3.Checkbox(checked = on, onCheckedChange = { claimPick[cl.key] = it; secs[""]?.amountText = null })
+                                    Column(Modifier.weight(1f)) {
+                                        Text(billLabel(d, cl.txn), style = MaterialTheme.typography.bodyLarge)
+                                        if (billNote(cl.txn).isNotEmpty()) Text(catPath(d, cl.txn), style = MaterialTheme.typography.labelSmall, color = cute.sub)
+                                        Text("還剩 ${formatMoney(cl.item.remaining)}", style = MaterialTheme.typography.labelMedium, color = cute.sub)
+                                    }
+                                    val a = offClaim[cl.key] ?: 0L
+                                    if (on) Text(if (a > 0L) "抵 ${formatMoney(a)}" else "這次不抵", style = MaterialTheme.typography.titleSmall, color = if (a > 0L) MaterialTheme.colorScheme.primary else cute.sub)
+                                }
+                            }
+                        }
+                        if (claimSel > twdSel && twdSel > 0L) {
+                            Text("${ownerLabel(who)}欠我的比這次勾的台幣欠款多，只抵 ${formatMoney(offX)}，其他照舊待收。", style = MaterialTheme.typography.bodySmall, color = cute.sub)
+                        }
+                    }
+                }
                 Text("還款會從帳戶扣錢，但不算支出（這筆在記的那天已經算過了）。", style = MaterialTheme.typography.bodySmall, color = cute.sub)
             }
             Box(Modifier.fillMaxWidth().background(cute.card).padding(horizontal = 16.dp, vertical = 10.dp)) {
                 Button(colors = fillButtonColors(),
                     onClick = {
                         if (need != null) { tries.count++; return@Button }
-                        if (vm.repayDebts(who, parts.map { it.part() }, day, timeMin)) onDone()
+                        val ck = if (offX > 0L) activeClaims.map { it.txn.id to it.index }.toSet() else emptySet()
+                        val dk = if (offX > 0L) twdActive.map { it.key }.toSet() else emptySet()
+                        if (vm.repayDebts(who, parts.map { it.part() }, day, timeMin, ck, dk)) onDone()
                     },
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text("確認還款 " + parts.joinToString("＋") { it.unitText(it.units) }.ifEmpty { formatMoney(0L) }) }
+                ) {
+                    val shown = parts.joinToString("＋") { it.unitText(it.units) }
+                    Text(
+                        when {
+                            offX > 0L && shown.isEmpty() -> "確認抵銷 ${formatMoney(offX)}"
+                            offX > 0L -> "確認還款 $shown（扣掉${ownerLabel(who)}欠我的 ${formatMoney(offX)}）"
+                            else -> "確認還款 " + shown.ifEmpty { formatMoney(0L) }
+                        }
+                    )
+                }
             }
         }
     }
