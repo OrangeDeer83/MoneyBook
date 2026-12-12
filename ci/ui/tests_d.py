@@ -9191,3 +9191,41 @@ def t_repay_minus_their_claim():
     ns = d.shot("確認後")
     d.check("跳「已和 Hua 互相抵銷 $300」", d.has(ns, "已和 Hua 互相抵銷 $300", True), [n.text for n in ns if n.text][:20])
 
+
+# ───────────────────────── 收款頁的金額：上面＝下面加起來 ─────────────────────────
+def two_claims_seed():
+    """Hua 欠我 蛋糕 $500（前天）、午餐 $300（昨天），都是現金付的"""
+    s = empty_seed()
+    for off, amt, note in ((-2, 500, "cake"), (-1, 300, "lunch")):
+        t = s.expense(off, amt, S.C_FOOD, note=note)
+        t.update(reimb=1, reimbAmount=amt, reimbItems=[S.reimb_item("Hua", amt)])
+    return s.json()
+
+
+@case(D, "收款頁的金額永遠一樣：改下面某一筆，上面「這次收到多少」跟著變成加起來的、按鈕也是；改上面就重新照舊到新分", visual=True)
+def t_receive_amounts_sum():
+    # 使用者 12/12：上面、下面都能改會讓人混亂；下面改亂了要能重來（草圖 ci-out/receive_amounts.png）
+    d.fresh(two_claims_seed())
+    f.me_page("報銷／欠款")
+    d.wait_text("別人欠我", timeout=15)
+    f.to_receive("Hua")
+    ed = d.edits()
+    d.check("一開始上面 800，下面蛋糕 500、午餐 300", [e.text for e in ed][:3] == ["800", "500", "300"], [e.text for e in ed])
+    if len(ed) < 3:
+        return
+    d.fill(ed[1], "200")
+    d.hide_ime()
+    d.time.sleep(0.8)
+    ns = d.shot("蛋糕改成 200")
+    ed = d.edits()
+    d.check("上面跟著變成 500（200＋300）", [e.text for e in ed][:3] == ["500", "200", "300"], [e.text for e in ed])
+    d.check("上面下面寫「＝ 下面加起來；改這裡就重新照舊到新分」", d.has(ns, "＝ 下面加起來；改這裡就重新照舊到新分", True), [n.text for n in ns if n.text][:30])
+    d.check("按鈕是「確認收款 $500」", d.has(ns, "確認收款 $500", True), [n.text for n in ns if "確認" in n.text])
+    d.fill(ed[0], "200")
+    d.hide_ime()
+    d.time.sleep(0.8)
+    ns = d.shot("上面改成 200：重來")
+    ed = d.edits()
+    d.check("改上面就重新照舊到新分：蛋糕 200、午餐 0", [e.text for e in ed][:3] == ["200", "200", "0"], [e.text for e in ed])
+    d.check("按鈕是「確認收款 $200」", d.has(ns, "確認收款 $200", True), [n.text for n in ns if "確認" in n.text])
+
