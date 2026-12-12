@@ -8641,6 +8641,153 @@ def t_inst_regroup_warn():
             [n.text for n in ns if n.text.startswith("-$") or "分期" in n.text])
 
 
+def inst_log_restore_btn():
+    """改回去的確認視窗裡的「改回去」（紀錄卡片上的按鈕 desc 是「改回去：…」）"""
+    return d.wait(lambda n: n.text == "改回去" and not n.desc.startswith("改回去："), 8, "確認視窗的改回去")
+
+
+def inst_edit_today(label, amount):
+    """點今天那一期，金額改成 amount 存好"""
+    d.tap_text(label, exact=True)
+    d.wait_text("完成", timeout=10)
+    d.time.sleep(1)
+    d.tap_text("C", exact=True, lowest=True)
+    f.keypad(amount)
+    f.save_edit()
+    d.wait(lambda n: n.text in ("明細", "帳戶", "統計", "我的") and n.cy > 2000, 15, "回到主畫面")
+    d.time.sleep(4)
+
+
+@case(D, "最近分期紀錄：分期 x/y › 有「這組的紀錄」，整組重新編輯過、改過一期都記下來；改回整組重新編輯前會先確認、後面的變灰；再按那筆改回去直接取消", visual=True)
+def t_inst_log_group():
+    # 使用者 12/12：4 秒的復原太短，要能過很久再改回去（草圖 ci-out/inst_history.png、inst_history2.png ①②）
+    make_inst_14808()
+    open_inst_group()
+    ns = d.nodes()
+    d.check("還沒改過：有「這組的紀錄（0）」", any(n.desc == "這組的紀錄（0）" for n in ns), [n.desc for n in ns if n.desc][:20])
+    # 整組改成 24 期
+    d.tap(d.wait(lambda n: n.desc == "整組重新編輯", 8, "整組重新編輯"))
+    d.wait_text("整組重新編輯", timeout=10)
+    d.time.sleep(1)
+    f.chip_scroll("分 12 期・已繳 5", "標籤")
+    d.wait_text("分期付款", timeout=8)
+    d.tap_text("24 期", exact=True)
+    d.time.sleep(0.6)
+    d.tap_text("好", exact=True)
+    d.time.sleep(0.6)
+    c = [n for n in d.nodes() if n.text == "完成"]
+    d.tap(max(c, key=lambda n: n.cy))
+    d.wait(lambda n: n.text in ("明細", "帳戶", "統計", "我的") and n.cy > 2000, 15, "回到主畫面")
+    d.time.sleep(4)
+    # 第 6 期改成 650
+    inst_edit_today("分期 6/24", "650")
+    open_inst_group("分期 6/24")
+    d.tap(d.wait(lambda n: n.desc == "這組的紀錄（2）", 8, "這組的紀錄（2）"))
+    d.wait_text("最近分期紀錄・午餐", timeout=10)
+    d.time.sleep(1)
+    ns = d.shot("這組的紀錄")
+    d.check("記了整組重新編輯（12 期已繳 5，共 7 筆 → 24 期已繳 5，共 19 筆）和改了第 6 期（金額 $617 → $650）",
+            d.has(ns, "整組重新編輯", True) and d.has(ns, "12 期已繳 5，共 7 筆 → 24 期已繳 5，共 19 筆", True)
+            and d.has(ns, "改了第 6 期", True) and d.has(ns, "金額 $617 → $650", True),
+            [n.text for n in ns if n.text][:30])
+    d.tap(d.wait(lambda n: n.desc == "改回去：整組重新編輯", 8, "整組重新編輯的改回去"))
+    d.wait(lambda n: n.text.startswith("改回 ") and n.text.endswith("整組重新編輯前？"), 8, "確認視窗")
+    ns = d.shot("改回整組重新編輯前")
+    d.check("先確認：寫會變回 12 期，之後改了第 6 期也會一起回去（紅字）",
+            d.has(ns, "午餐：24 期已繳 5，共 19 筆 → 12 期已繳 5，共 7 筆", True)
+            and any("之後的 1 筆紀錄" in n.text and "改了第 6 期" in n.text and "也會一起回去" in n.text for n in ns),
+            [n.text for n in ns if n.text][:30])
+    d.tap(inst_log_restore_btn())
+    d.wait(lambda n: n.text.startswith("已改回 ") and n.text.endswith("整組重新編輯前"), 6, "提示已改回")
+    d.time.sleep(4.5)
+    ns = d.shot("改回之後")
+    grey = [n for n in ns if n.text.startswith("已經改回 ") and n.text.endswith("整組重新編輯前")]
+    d.check("最上面多一筆改回（24 期 → 12 期），原本兩筆變灰、不能按",
+            any(n.text.startswith("改回 ") and n.text.endswith("整組重新編輯前") for n in ns)
+            and d.has(ns, "24 期已繳 5，共 19 筆 → 12 期已繳 5，共 7 筆", True) and len(grey) == 2
+            and not any(n.desc in ("改回去：整組重新編輯", "改回去：改了第 6 期") for n in ns),
+            [n.text for n in ns if n.text][:30])
+    # 改回之後沒再動過：按那筆的改回去，直接取消、不用確認
+    d.tap(d.wait(lambda n: n.desc.startswith("改回去：改回 "), 8, "改回那筆的改回去"))
+    d.wait(lambda n: n.text.startswith("已取消改回 "), 6, "提示已取消改回")
+    d.time.sleep(4.5)
+    ns = d.shot("取消改回")
+    d.check("取消改回：那筆不見了，灰的恢復能按",
+            not any(n.text.startswith("已經改回") for n in ns) and not any(n.text.startswith("改回 ") for n in ns)
+            and any(n.desc == "改回去：整組重新編輯" for n in ns) and any(n.desc == "改回去：改了第 6 期" for n in ns),
+            [n.text for n in ns if n.text][:30])
+    d.back()
+    d.wait(lambda n: n.text in ("明細", "帳戶", "統計", "我的") and n.cy > 2000, 15, "回到主畫面")
+    d.time.sleep(1)
+    ns = d.shot("回到 24 期")
+    d.check("記錄回到 24 期、第 6 期 -$650", d.has(ns, "分期 6/24", True) and d.has(ns, "-$650", True),
+            [n.text for n in ns if n.text.startswith("-$") or "分期" in n.text])
+
+
+@case(D, "最近分期紀錄：我的 → 最近分期紀錄找得到整組刪除的分期，改回去整組回來；之後又改了一期再取消改回，先確認、另外記一筆「取消改回」", visual=True)
+def t_inst_log_all():
+    # 使用者 12/12：整組刪除的點不到「分期 ›」，在我的裡面找（草圖 ci-out/inst_history2.png ③④）
+    make_inst_14808()
+    row = d.wait(lambda n: n.text == "分期 6/12", 10, "分期那一列")
+    f.swipe_row_left(row)
+    d.time.sleep(1.2)
+    if not d.has(d.nodes(), "刪除分期記錄", True):
+        d.tap_text("刪除", exact=True)
+    d.wait_text("刪除分期記錄", timeout=10)
+    d.tap_text("整組刪除", exact=True)
+    d.time.sleep(5)
+    f.me_page("最近分期紀錄")
+    d.wait_text("最近分期紀錄", timeout=10)
+    d.time.sleep(1)
+    ns = d.shot("我的 → 最近分期紀錄")
+    d.check("一組一列：午餐 1 筆紀錄，最近：整組刪除",
+            any(n.desc == "分期紀錄：午餐" for n in ns) or (d.has(ns, "午餐", True) and d.has(ns, "  1 筆紀錄", True)),
+            [n.text for n in ns if n.text][:20])
+    d.check("寫最近一次是整組刪除", d.has(ns, "最近：整組刪除", True), [n.text for n in ns if n.text][:20])
+    d.tap(d.wait(lambda n: n.desc == "分期紀錄：午餐" or n.text == "最近：整組刪除", 8, "午餐那一列"))
+    d.wait_text("最近分期紀錄・午餐", timeout=10)
+    d.time.sleep(1)
+    d.tap(d.wait(lambda n: n.desc == "改回去：整組刪除", 8, "整組刪除的改回去"))
+    d.wait(lambda n: n.text.startswith("改回 ") and n.text.endswith("整組刪除前？"), 8, "確認視窗")
+    ns = d.shot("改回整組刪除前")
+    d.check("寫整組刪掉 → 12 期已繳 5，共 7 筆", d.has(ns, "午餐：整組刪掉 → 12 期已繳 5，共 7 筆", True), [n.text for n in ns if n.text][:20])
+    d.tap(inst_log_restore_btn())
+    d.wait(lambda n: n.text.startswith("已改回 ") and n.text.endswith("整組刪除前"), 6, "提示已改回")
+    d.time.sleep(4.5)
+    d.back()
+    d.time.sleep(0.8)
+    d.back()
+    d.wait(lambda n: n.text in ("明細", "帳戶", "統計", "我的") and n.cy > 2000, 15, "回到主畫面")
+    f.tab("明細")
+    d.time.sleep(1)
+    d.check("整組回來了：今天有分期 6/12", d.has(d.nodes(), "分期 6/12", True))
+    # 改回之後又改了第 6 期，再取消改回
+    inst_edit_today("分期 6/12", "900")
+    open_inst_group()
+    d.tap(d.wait(lambda n: n.desc.startswith("這組的紀錄（"), 8, "這組的紀錄"))
+    d.wait_text("最近分期紀錄・午餐", timeout=10)
+    d.time.sleep(1)
+    d.tap(d.wait(lambda n: n.desc.startswith("改回去：改回 ") and n.desc.endswith("整組刪除前"), 8, "改回那筆的改回去"))
+    d.wait(lambda n: n.text.startswith("取消改回 ") and n.text.endswith("整組刪除前？"), 8, "確認視窗")
+    ns = d.shot("取消改回要確認")
+    d.check("之後又改過：先確認，紅字寫改了第 6 期也會一起回去",
+            d.has(ns, "午餐：12 期已繳 5，共 7 筆 → 整組刪掉", True)
+            and any("之後的 1 筆紀錄" in n.text and "改了第 6 期" in n.text for n in ns),
+            [n.text for n in ns if n.text][:30])
+    d.tap(inst_log_restore_btn())
+    d.wait(lambda n: n.text.startswith("已取消改回 "), 6, "提示已取消改回")
+    d.time.sleep(4.5)
+    ns = d.shot("另外記一筆取消改回")
+    d.check("最上面多一筆「取消改回 … 整組刪除前」可以再按回來，改回那筆和改了第 6 期變灰",
+            any(n.desc.startswith("改回去：取消改回 ") for n in ns)
+            and len([n for n in ns if n.text.startswith("已經取消改回 ")]) == 2,
+            [n.text for n in ns if n.text][:30])
+    d.back()
+    d.wait(lambda n: n.text in ("明細", "帳戶", "統計", "我的") and n.cy > 2000, 15, "回到主畫面")
+    d.time.sleep(1)
+    d.check("分期又整組刪掉了", not d.has(d.nodes(), "分期 6/12", True))
+
+
 @case(D, "上網抓價與匯率的同意視窗：三個入口都寫出會自動連網的時機（每天打開 App、打開投資帳戶、快速加入持股、記外幣消費）、只送代號、Yahoo 看得到 IP", visual=True)
 def t_net_consent_text():
     d.fresh(invest_seed().json())
