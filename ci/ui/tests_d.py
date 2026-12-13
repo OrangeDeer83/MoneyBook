@@ -10090,7 +10090,7 @@ def t_land_pages():
         land(False)
 
 
-@case(D, "橫向版面點明細換一筆：記一筆面板開著時點左邊明細的另一筆，沒改過就直接換成那一筆；改了金額再點別筆先問「這一筆改過還沒存」，繼續改留著、放棄並換過去才換；改過時點導覽列也先問", visual=True)
+@case(D, "橫向版面點明細換一筆：記一筆面板開著時點左邊明細的另一筆，沒改過就直接換成那一筆；改了金額再點別筆先問「這一筆改過還沒存」，繼續改留著、放棄並換過去才換；改過時點導覽列不問、面板留著", visual=True)
 def t_land_switch():
     d.fresh(land_seed())
     try:
@@ -10152,17 +10152,69 @@ def t_land_switch():
         ns = d.shot("放棄並換過去：換成 drink4")
         d.check("放棄並換過去：換成 drink4", editing_note() == ["drink4"], editing_note())
         d.check("drink3 沒有被改（明細還是 -$53）", any(n.text == "-$53" for n in ns) or any("53" in n.text and n.cx < 0.5 * w for n in ns), [(n.text, n.cx) for n in ns if "$" in n.text][:20])
-        # 改過時點導覽列也先問
+        # 改過時點導覽列：不問，面板留著（使用者 12/13：記一筆持續開著）
         f.keypad("9")
         d.tap(rail(d.nodes(), "帳戶"))
-        d.time.sleep(1)
-        ns = d.shot("改過點導覽列：先問")
-        d.check("改過點導覽列「帳戶」：問「要放棄修改嗎？」", d.has(ns, "這一筆改過還沒存", True) and d.has(ns, "放棄修改", True))
-        d.tap_text("放棄修改")
         d.wait_text("總資產", timeout=10)
-        d.time.sleep(1)
-        ns = d.shot("放棄後到帳戶分頁")
-        d.check("放棄後面板收起來、到帳戶分頁", d.has(ns, "總資產") and not any(n.text == "完成" for n in ns))
+        d.time.sleep(1.2)
+        ns = d.shot("改過點導覽列：面板留著")
+        d.check("改過點導覽列「帳戶」：不問、到帳戶分頁，面板還是 drink4", not d.has(ns, "這一筆改過還沒存", True) and d.has(ns, "總資產")
+                and editing_note() == ["drink4"] and any(n.text == "完成" for n in ns), [(n.text, n.cx) for n in ns if n.text][:30])
+    finally:
+        land(False)
+
+
+@case(D, "橫向版面記一筆持續開著：面板開著、填到一半時點導覽列切到統計、我的、明細，進帳本管理再按左上返回，記一筆面板和填的內容都還在、不會問要不要放棄；記完才收起來", visual=True)
+def t_land_keep():
+    d.fresh(land_seed())
+    try:
+        land(True)
+        d.tap(rail(d.nodes(), "記一筆"))
+        d.wait_text("備註（選填）", timeout=15)
+        d.time.sleep(1.2)
+        d.tap(d.first(d.nodes(), "備註（選填）"))
+        d.type_text("keep")
+        d.hide_ime()
+        f.keypad("77")
+        ns = d.shot("填到一半")
+        w = max([n.x2 for n in ns] + [1])
+
+        def still(label):
+            ns = d.shot(label)
+            amt = [n for n in ns if n.text == "$77" and n.cx > 0.5 * w]
+            d.check(f"{label}：面板還在右邊，金額 $77、備註 keep 都在，沒有問要不要放棄",
+                    bool(amt) and d.has(ns, "keep") and any(n.text == "完成" for n in ns) and not d.has(ns, "這一筆改過還沒存", True),
+                    [(n.text, n.cx) for n in ns if n.text][:30])
+            return ns
+
+        d.tap(rail(d.nodes(), "統計"))
+        d.wait(lambda n: "搜尋記錄" in n.text, 10, "統計頁")
+        d.time.sleep(1.5)
+        ns = still("切到統計")
+        d.check("統計：左欄（本月重點）在左半邊", any(n.text == "本月重點" and n.cx < 0.5 * w for n in ns))
+        d.tap(rail(d.nodes(), "我的"))
+        d.wait_text("帳本管理", timeout=10)
+        d.time.sleep(1.5)
+        still("切到我的")
+        d.tap(d.first(d.nodes(), "帳本管理"))
+        d.wait(lambda n: n.desc == "返回", 10, "帳本管理頁")
+        d.time.sleep(1.5)
+        still("進帳本管理")
+        d.tap_back()
+        d.wait_text("帳本管理", timeout=10)
+        d.time.sleep(1.5)
+        still("左上返回回到我的")
+        d.tap(rail(d.nodes(), "明細"))
+        d.wait(lambda n: "lunch" in n.text, 10, "首頁明細")
+        d.time.sleep(1.5)
+        still("切回明細")
+        ns = d.nodes()
+        d.tap(max([n for n in ns if n.text == "完成"], key=lambda n: n.cy))
+        d.gone("備註", timeout=10)
+        d.time.sleep(1.5)
+        ns = d.shot("記完：面板收起來")
+        d.check("記完面板收起來、明細多了 keep", not any(n.text == "完成" for n in ns) and any("keep" in n.text for n in ns),
+                [(n.text, n.cx) for n in ns if n.text][:25])
     finally:
         land(False)
 
