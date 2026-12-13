@@ -284,6 +284,7 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
     val shownEdit = editTop ?: lastEdit.value?.takeIf { panelShown }
     // 直的：記一筆完全蓋住之後底下那一頁先拿掉（不用跟著重畫；記住的東西由 pageStates 存著，回來時還原）
     val wideNow by rememberUpdatedState(wide)
+    val railRightNow by rememberUpdatedState(railRight)
     val openNow by rememberUpdatedState(editTop != null)
     val baseCovered by remember { derivedStateOf { !wideNow && openNow && panelAnim.value >= 1f } }
     val panelP = remember { { if (wideNow) panelAnim.value else 0f } }
@@ -448,14 +449,18 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
             panel = {
                 if (shownEdit != null) Box(
                     Modifier.fillMaxSize()
-                        // 直的：從下面滑上來、淡入；寬版：從下面整片浮上來（摩天輪，使用者 12/13），底下那一頁讓位在 AppFrame 排版時做
+                        // 直的：從下面滑上來、淡入；寬版：從桌子裡浮上來（由小變大、淡入，從外側滑一點到定位，使用者 12/13 草圖 ci-out/land_sink.png），
+                        // 底下那一頁讓位在 AppFrame 排版時做
                         .graphicsLayer {
                             val v = panelAnim.value
+                            alpha = v
                             if (!wideNow) {
-                                alpha = v
                                 translationY = (1f - v) * size.height / 8f
                             } else {
-                                translationY = (1f - v) * size.height
+                                val sc = 0.78f + 0.22f * v
+                                scaleX = sc
+                                scaleY = sc
+                                translationX = (if (railRightNow) -1f else 1f) * 30.dp.toPx() * (1f - v)
                             }
                         }
                         .then(if (wide) Modifier.shadow(10.dp) else Modifier)

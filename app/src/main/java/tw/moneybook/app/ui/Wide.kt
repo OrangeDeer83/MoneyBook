@@ -229,7 +229,7 @@ data class FrameSpots(val baseX: Int, val baseW: Int, val panelX: Int)
 
 /**
  * w＝整個寬、rw＝導覽列寬、pw＝面板寬、p＝面板打開的程度（0～1）、right＝導覽列在右邊。
- * 面板固定在離導覽列最遠的那一邊（從下面浮上來，見 MoneyApp 的 graphicsLayer），底下那一頁跟著讓出位置。
+ * 面板固定在離導覽列最遠的那一邊（從桌子裡浮上來，見 MoneyApp 的 graphicsLayer），底下那一頁跟著讓出位置。
  */
 fun frameSpots(w: Int, rw: Int, pw: Int, p: Float, right: Boolean): FrameSpots {
     val shown = (pw * p.coerceIn(0f, 1f)).toInt()
@@ -256,7 +256,7 @@ fun baseFullDp(wDp: Float, p: Float): Float {
  * App 最外面的版面：base（底下那一頁）、panel（記一筆）、rail（導覽列）。三塊的順序永遠一樣，
  * 轉方向時記一筆填到一半的內容才找得回來（記一筆直的、寬的都放在 panel 這一格）。
  * - 直的：base 和 panel 都是整個畫面，panel 疊在上面（動畫在 panel 自己的 graphicsLayer）
- * - 寬版：導覽列一邊、面板固定在另一邊（從下面浮上來），底下那一頁照 p 讓出寬度（p 在排版時讀，動畫時只重新排版）
+ * - 寬版：導覽列一邊、面板固定在另一邊（從桌子裡浮上來），底下那一頁照 p 讓出寬度（p 在排版時讀，動畫時只重新排版）
  */
 @Composable
 internal fun AppFrame(
@@ -295,8 +295,21 @@ internal fun AppFrame(
 }
 
 /**
+ * 記一筆面板打開時，離開的那一塊「沉進桌子裡」（使用者 12/13，草圖 ci-out/land_sink.png）：
+ * 先縮小、變淡，後半段往導覽列那邊飄一點消失（drift＝飄走的方向，-1 往左、1 往右、0 不飄）。v＝打開的程度 0～1。
+ */
+fun Modifier.sinkAway(v: () -> Float, drift: Float): Modifier = graphicsLayer {
+    val e = v().coerceIn(0f, 1f)
+    val s = 1f - 0.22f * (e * 1.6f).coerceAtMost(1f)
+    scaleX = s
+    scaleY = s
+    alpha = 1f - e
+    translationX = drift * 30.dp.toPx() * ((e - 0.35f) / 0.65f).coerceIn(0f, 1f)
+}
+
+/**
  * 首頁、日曆寬版的兩欄：side（摘要／日曆，靠導覽列那邊）和 list（明細）。
- * 記一筆面板打開時像摩天輪由外往導覽列轉一格（使用者 12/13）：記一筆從下面浮上來、明細橫著移到 side 的位置、side 直直往下沉。
+ * 記一筆面板打開時像摩天輪的車廂往導覽列那邊移一格（使用者 12/13）：記一筆從桌子裡浮上來、明細平平地橫移到 side 的位置、side 沉進桌子裡。
  * listFirst＝明細放前面（導覽列在右邊時整個左右相反）。ratio＝side 佔的比例（關著時）。
  */
 @Composable
@@ -304,7 +317,7 @@ internal fun HomeColumns(listFirst: Boolean, summary: @Composable () -> Unit, li
     val p = LocalPanelP.current
     Layout(
         contents = listOf(
-            { Box(Modifier.graphicsLayer { translationY = p().coerceIn(0f, 1f) * size.height }) { summary() } },
+            { Box(Modifier.sinkAway(p, if (listFirst) 1f else -1f)) { summary() } },
             list,
         ),
         modifier = Modifier.fillMaxSize().clipToBounds(),
@@ -312,7 +325,7 @@ internal fun HomeColumns(listFirst: Boolean, summary: @Composable () -> Unit, li
         val w = c.maxWidth
         val h = c.maxHeight
         val v = p().coerceIn(0f, 1f)
-        // side 照面板關著時的寬度量，位置固定不動，只往下沉
+        // side 照面板關著時的寬度量，位置固定不動，在原地沉下去
         val full = baseFullDp(w.toDp().value, v).dp.roundToPx()
         val sFull = (full * ratio).toInt()
         val sw = (sFull * (1f - v)).toInt()
@@ -342,7 +355,7 @@ fun statColumnWidths(fullPx: Int, panelPx: Int): Pair<Int, Int> {
 
 /**
  * 統計寬版的兩欄（使用者 12/13）：main 靠導覽列、other 在另一邊。
- * 記一筆打開時 main 不動、other 直直往下沉，記一筆在同一個位置浮上來（other 畫在底下那一頁外面也沒關係，面板會蓋在上面）。
+ * 記一筆打開時 main 不動、other 在原地沉進桌子裡，記一筆在同一個位置浮上來（other 畫在底下那一頁外面也沒關係，面板會蓋在上面）。
  */
 @Composable
 internal fun StatColumns(railRight: Boolean, main: @Composable () -> Unit, other: @Composable () -> Unit) {
@@ -350,7 +363,7 @@ internal fun StatColumns(railRight: Boolean, main: @Composable () -> Unit, other
     Layout(
         contents = listOf(
             main,
-            { Box(Modifier.graphicsLayer { translationY = p().coerceIn(0f, 1f) * size.height }) { other() } },
+            { Box(Modifier.sinkAway(p, 0f)) { other() } },
         ),
         modifier = Modifier.fillMaxSize(),
     ) { (mm, om), c ->
