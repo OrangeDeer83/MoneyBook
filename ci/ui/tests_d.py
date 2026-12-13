@@ -9839,31 +9839,32 @@ def t_land_stats():
     try:
         land(True)
         d.tap(rail(d.nodes(), "統計"))
-        d.wait_text("收支", timeout=10)
+        d.wait(lambda n: "搜尋記錄" in n.text, 10, "統計頁")
         d.time.sleep(1.5)
         ns = d.shot("橫拿：統計兩欄")
         w = max([n.x2 for n in ns] + [1])
         hh = max([n.y2 for n in ns] + [1])
-        sumc = d.first(ns, "收支", True)
-        title = [n for n in ns if n.text == "統計"]
+        # 橫拿時畫面矮，靠選單那欄看得到的卡片是「本月重點」（收支在它下面）
+        sumc = d.first(ns, "本月重點", True)
+        title = [n for n in ns if n.text == "統計" and n.cx > 0.2 * w]
         other = [n for n in ns if ("依分類" in n.text or n.text == "每天熱度") and n.cx > 0.55 * w]
-        d.check("靠選單那欄（左半邊）：統計標題、收支", bool(title) and title[0].cx < 0.55 * w and bool(sumc) and sumc.cx < 0.55 * w,
+        d.check("靠選單那欄（左半邊）：統計標題、本月重點", bool(title) and title[0].cx < 0.55 * w and bool(sumc) and sumc.cx < 0.55 * w,
                 [(n.text, n.cx, n.cy) for n in ns if n.text][:30])
         d.check("另一欄（右半邊）：分類或每天熱度", bool(other), [(n.text, n.cx, n.cy) for n in ns if n.text][:40])
         # 右欄往下捲，左欄不動
         for _ in range(3):
             d.swipe(int(w * 0.8), int(hh * 0.8), int(w * 0.8), int(hh * 0.3))
         ns = d.shot("右欄往下捲")
-        s2 = d.first(ns, "收支", True)
-        d.check("右欄捲動，左欄的「收支」沒動", bool(sumc and s2) and abs(s2.cy - sumc.cy) < 12, (sumc, s2))
+        s2 = d.first(ns, "本月重點", True)
+        d.check("右欄捲動，左欄的「本月重點」沒動", bool(sumc and s2) and abs(s2.cy - sumc.cy) < 12, (sumc, s2))
         # 按 ＋：另一欄沉下去、記一筆浮上來佔住它
         d.tap(rail(ns, "記一筆"))
         d.wait_text("備註（選填）", timeout=15)
         d.time.sleep(1.5)
         ns = d.shot("按 ＋：記一筆佔住右欄")
         note = d.first(ns, "備註（選填）")
-        s3 = d.first(ns, "收支", True)
-        d.check("記一筆在右半邊、左欄「收支」還在原位", bool(note) and note.cx > 0.5 * w and bool(s3) and s3.cx < 0.5 * w and abs(s3.cy - sumc.cy) < 12,
+        s3 = d.first(ns, "本月重點", True)
+        d.check("記一筆在右半邊、左欄「本月重點」還在原位", bool(note) and note.cx > 0.5 * w and bool(s3) and s3.cx < 0.5 * w and abs(s3.cy - sumc.cy) < 12,
                 [(n.text, n.cx, n.cy) for n in ns if n.text][:30])
         d.check("右欄沉下去看不到（沒有分類、每天熱度）", not any("依分類" in n.text or n.text == "每天熱度" for n in ns), [n.text for n in ns if n.text][:40])
         d.back()
@@ -9907,7 +9908,7 @@ def t_land_calendar():
         r = [n for n in ns if n.text.startswith("drink") or "lunch" in n.text]
         r = [n for n in r if n.cx > 0.55 * w]
         d.tap(r[0])
-        d.wait_text("備註", timeout=15)
+        d.wait_text("完成", timeout=15)
         d.time.sleep(1.5)
         ns = d.shot("點一筆：日曆沉下去")
         wk2 = [n for n in ns if n.text in ("日", "一", "二", "三", "四", "五", "六") and n.cx < 0.5 * w]
@@ -9929,7 +9930,7 @@ def t_land_layout():
     try:
         land(True)
         d.tap(rail(d.nodes(), "統計"))
-        d.wait_text("收支", timeout=10)
+        d.wait(lambda n: "搜尋記錄" in n.text, 10, "統計頁")
         d.time.sleep(1.5)
         open_card_menu("收支", "調整排版…")
         d.wait_text("要改哪一種拿法的排版", timeout=10)
