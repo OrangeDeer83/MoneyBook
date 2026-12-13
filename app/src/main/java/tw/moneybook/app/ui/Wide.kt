@@ -229,20 +229,34 @@ data class FrameSpots(val baseX: Int, val baseW: Int, val panelX: Int)
 
 /**
  * w＝整個寬、rw＝導覽列寬、pw＝面板寬、p＝面板打開的程度（0～1）、right＝導覽列在右邊。
- * 面板從離導覽列最遠的那一邊滑進來，底下那一頁跟著讓出位置。
+ * 面板固定在離導覽列最遠的那一邊（從下面浮上來，見 MoneyApp 的 graphicsLayer），底下那一頁跟著讓出位置。
  */
 fun frameSpots(w: Int, rw: Int, pw: Int, p: Float, right: Boolean): FrameSpots {
     val shown = (pw * p.coerceIn(0f, 1f)).toInt()
     val baseW = (w - rw - shown).coerceAtLeast(0)
-    return if (!right) FrameSpots(baseX = rw, baseW = baseW, panelX = w - shown)
-    else FrameSpots(baseX = shown, baseW = baseW, panelX = shown - pw)
+    return if (!right) FrameSpots(baseX = rw, baseW = baseW, panelX = w - pw)
+    else FrameSpots(baseX = shown, baseW = baseW, panelX = 0)
+}
+
+/**
+ * 面板打開到 p 時，底下那一頁的寬度是 w（dp），反推面板關著時它有多寬（dp）：
+ * 面板寬＝全寬的一半（夾在 340～440），底下那一頁＝全寬－面板寬×p。首頁、日曆、統計用來讓沒動的那一欄固定不動。
+ */
+fun baseFullDp(wDp: Float, p: Float): Float {
+    val v = p.coerceIn(0f, 1f)
+    val half = wDp / (1f - v / 2f)
+    return when {
+        half * 0.5f < 340f -> wDp + 340f * v
+        half * 0.5f > 440f -> wDp + 440f * v
+        else -> half
+    }
 }
 
 /**
  * App 最外面的版面：base（底下那一頁）、panel（記一筆）、rail（導覽列）。三塊的順序永遠一樣，
  * 轉方向時記一筆填到一半的內容才找得回來（記一筆直的、寬的都放在 panel 這一格）。
  * - 直的：base 和 panel 都是整個畫面，panel 疊在上面（動畫在 panel 自己的 graphicsLayer）
- * - 寬版：導覽列一邊、面板從另一邊滑進來（p 在排版時讀，動畫時只重新排版）
+ * - 寬版：導覽列一邊、面板固定在另一邊（從下面浮上來），底下那一頁照 p 讓出寬度（p 在排版時讀，動畫時只重新排版）
  */
 @Composable
 internal fun AppFrame(
@@ -281,15 +295,16 @@ internal fun AppFrame(
 }
 
 /**
- * 首頁寬版的兩欄：summary（摘要）和 list（明細）。記一筆面板打開時摘要往下沉、變淡、讓出寬度，明細滑過去佔滿。
- * listFirst＝明細放前面（導覽列在右邊時，明細要靠記一筆那邊）。
+ * 首頁、日曆寬版的兩欄：side（摘要／日曆，靠導覽列那邊）和 list（明細）。
+ * 記一筆面板打開時像摩天輪由外往導覽列轉一格（使用者 12/13）：記一筆從下面浮上來、明細橫著移到 side 的位置、side 直直往下沉。
+ * listFirst＝明細放前面（導覽列在右邊時整個左右相反）。ratio＝side 佔的比例（關著時）。
  */
 @Composable
-internal fun HomeColumns(listFirst: Boolean, summary: @Composable () -> Unit, list: @Composable () -> Unit) {
+internal fun HomeColumns(listFirst: Boolean, summary: @Composable () -> Unit, list: @Composable () -> Unit, ratio: Float = 1f / 2.15f) {
     val p = LocalPanelP.current
     Layout(
         contents = listOf(
-            { Box(Modifier.graphicsLayer { val v = p(); alpha = 1f - v; translationY = v * 120.dp.toPx() }) { summary() } },
+            { Box(Modifier.graphicsLayer { translationY = p().coerceIn(0f, 1f) * size.height }) { summary() } },
             list,
         ),
         modifier = Modifier.fillMaxSize().clipToBounds(),
@@ -297,19 +312,19 @@ internal fun HomeColumns(listFirst: Boolean, summary: @Composable () -> Unit, li
         val w = c.maxWidth
         val h = c.maxHeight
         val v = p().coerceIn(0f, 1f)
-        // 平常摘要：明細＝1：1.15
-        val sw = (w * (1f / 2.15f) * (1f - v)).toInt()
+        // side 照面板關著時的寬度量，位置固定不動，只往下沉
+        val full = baseFullDp(w.toDp().value, v).dp.roundToPx()
+        val sFull = (full * ratio).toInt()
+        val sw = (sFull * (1f - v)).toInt()
         val lw = w - sw
-        val sp = sm.map { it.measure(Constraints.fixed((w / 2.15f).toInt(), h)) }
+        val sp = sm.map { it.measure(Constraints.fixed(sFull, h)) }
         val lp = lm.map { it.measure(Constraints.fixed(lw, h)) }
         layout(w, h) {
             if (listFirst) {
+                sp.forEach { it.place(w - sFull, 0) }
                 lp.forEach { it.place(0, 0) }
-                // 摘要從右邊收進去：固定寬度、往右邊滑出去（被畫面外框切掉）
-                sp.forEach { it.place(lw, 0) }
             } else {
-                // 摘要往左收：右邊緣貼著明細
-                sp.forEach { it.place(sw - (w / 2.15f).toInt(), 0) }
+                sp.forEach { it.place(0, 0) }
                 lp.forEach { it.place(sw, 0) }
             }
         }

@@ -275,7 +275,7 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
     val editTop = topNow as? Route.Edit
     val baseTop = if (editTop != null) stack.dropLast(1).lastOrNull { it !is Route.Edit } else topNow
     val railRight = wide && vm.data.prefs.railRight
-    val panelAnim = animateFloatAsState(if (editTop != null) 1f else 0f, tween(if (wide) 340 else 260), label = "panel")
+    val panelAnim = animateFloatAsState(if (editTop != null) 1f else 0f, tween(if (wide) 450 else 260), label = "panel")
     // 關掉時還要畫著滑出去：記住最後一個
     val lastEdit = remember { mutableStateOf<Route.Edit?>(null) }
     if (editTop != null && lastEdit.value != editTop) lastEdit.value = editTop
@@ -446,12 +446,14 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
             panel = {
                 if (shownEdit != null) Box(
                     Modifier.fillMaxSize()
-                        // 直的：從下面滑上來、淡入；寬版的滑動在 AppFrame 排版時做
+                        // 直的：從下面滑上來、淡入；寬版：從下面整片浮上來（摩天輪，使用者 12/13），底下那一頁讓位在 AppFrame 排版時做
                         .graphicsLayer {
+                            val v = panelAnim.value
                             if (!wideNow) {
-                                val v = panelAnim.value
                                 alpha = v
                                 translationY = (1f - v) * size.height / 8f
+                            } else {
+                                translationY = (1f - v) * size.height
                             }
                         }
                         .then(if (wide) Modifier.shadow(10.dp) else Modifier)

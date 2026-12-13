@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import tw.moneybook.app.ui.FrameSpots
+import tw.moneybook.app.ui.baseFullDp
 import tw.moneybook.app.ui.frameSpots
 import tw.moneybook.app.ui.panelWidthDp
 
@@ -21,19 +22,28 @@ class WidePanelTest {
     }
 
     @Test
-    fun panelSlidesInFromTheFarSide() {
+    fun panelRisesOnTheFarSide() {
         val w = 1000; val rw = 100; val pw = 400
-        // 導覽列在左：關著時面板在畫面右邊外面、底下那一頁佔滿
-        assertEquals(FrameSpots(baseX = 100, baseW = 900, panelX = 1000), frameSpots(w, rw, pw, 0f, right = false))
-        // 打開一半
-        assertEquals(FrameSpots(baseX = 100, baseW = 700, panelX = 800), frameSpots(w, rw, pw, 0.5f, right = false))
-        // 全開：面板貼右邊
+        // 導覽列在左：面板一直在右邊（從下面浮上來，見 MoneyApp），底下那一頁慢慢讓出寬度
+        assertEquals(FrameSpots(baseX = 100, baseW = 900, panelX = 600), frameSpots(w, rw, pw, 0f, right = false))
+        assertEquals(FrameSpots(baseX = 100, baseW = 700, panelX = 600), frameSpots(w, rw, pw, 0.5f, right = false))
         assertEquals(FrameSpots(baseX = 100, baseW = 500, panelX = 600), frameSpots(w, rw, pw, 1f, right = false))
-        // 導覽列在右：面板從左邊滑進來，底下那一頁往右讓
-        assertEquals(FrameSpots(baseX = 0, baseW = 900, panelX = -400), frameSpots(w, rw, pw, 0f, right = true))
+        // 導覽列在右：面板在左邊，底下那一頁往右讓
+        assertEquals(FrameSpots(baseX = 0, baseW = 900, panelX = 0), frameSpots(w, rw, pw, 0f, right = true))
         assertEquals(FrameSpots(baseX = 400, baseW = 500, panelX = 0), frameSpots(w, rw, pw, 1f, right = true))
         // 動畫超過範圍也不會跑出去
         assertEquals(frameSpots(w, rw, pw, 1f, right = false), frameSpots(w, rw, pw, 1.2f, right = false))
+    }
+
+    @Test
+    fun sideColumnStaysPutWhilePanelOpens() {
+        // 手機橫拿：底下那一頁 826 寬、面板一半 413；開到一半時底下剩 619.5，反推回 826
+        assertEquals(826f, baseFullDp(826f, 0f), 0.01f)
+        assertEquals(826f, baseFullDp(826f - 413f * 0.5f, 0.5f), 0.5f)
+        assertEquals(826f, baseFullDp(413f, 1f), 0.5f)
+        // 面板夾在最窄 340、最寬 440
+        assertEquals(600f, baseFullDp(600f - 340f, 1f), 0.5f)
+        assertEquals(1200f, baseFullDp(1200f - 440f * 0.5f, 0.5f), 0.5f)
     }
 
     @Test
