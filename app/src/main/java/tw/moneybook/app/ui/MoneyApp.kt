@@ -602,9 +602,9 @@ private fun MainTabs(
     onEdit: (Long) -> Unit,
     open: (String) -> Unit,
 ) {
-    // 寬版：導覽列在旁邊（App 最外面）；帳戶、我的、日曆置中最寬 600dp，首頁（左摘要右明細）、統計（一排 2～3 張）用整個寬度
+    // 寬版：導覽列在旁邊（App 最外面）；帳戶、我的置中最寬 600dp，首頁（摘要＋明細）、日曆（日曆＋當天明細）、統計（兩欄）用整個寬度
     val wide = isWide()
-    val center = wide && (tab == 1 || tab == 3 || (tab == 0 && vm.homeCalendar))
+    val center = wide && (tab == 1 || tab == 3)
     NavFrame(wide, content = {
         Box(
             Modifier.fillMaxSize().statusBarsPadding().then(if (wide) Modifier.navigationBarsPadding() else Modifier),

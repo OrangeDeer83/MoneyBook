@@ -31,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -1111,7 +1112,9 @@ fun CalendarScreen(vm: MoneyViewModel, onEdit: (Long) -> Unit) {
     val selRecvs = reimbRecvsOf(d.bookTxns, d.settles.map { it.id }.toSet()).filter { it.pay.day == selected }
     val selEntries = ledgerEntries(selList, selRecvs, d.settleLines(d.currentBook.id).filter { it.s.day == selected })
     // 前面固定 4 項（標題、本月收支、日曆、選到的日期）＋ 1 項（沒記錄的提示或小技巧，只有收款時兩個都沒有），選到的那天的明細接在後面
-    val calFirst = 4 + if (selEntries.isEmpty() || selList.isNotEmpty()) 1 else 0
+    // 寬版（橫拿）：日曆在一欄、選到那天的明細在另一欄（使用者 12/13），明細那欄前面只有日期那一項
+    val wideCal = isWide()
+    val calFirst = (if (wideCal) 1 else 4) + if (selEntries.isEmpty() || selList.isNotEmpty()) 1 else 0
     val calHl = CenterOnSaved(vm, vm.calListState, calFirst, month to selected, switchTo = { t ->
         // 記在別的月份或別天：切到那一天（月份跟著切）
         val m = java.time.YearMonth.from(t.date)
@@ -1131,12 +1134,9 @@ fun CalendarScreen(vm: MoneyViewModel, onEdit: (Long) -> Unit) {
     val hoverDay: Long? = if (dragging != null) cellRects.entries.firstOrNull { it.value.contains(dragPos) }?.key else null
 
     Box(Modifier.fillMaxSize().onGloballyPositioned { boxPos = it.positionInRoot() }) {
-    LazyColumn(
-        state = vm.calListState,
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    val cellH = if (wideCal) 54.dp else 64.dp
+    // 日曆本體：標題、本月收支、月曆格子
+    val calPart: LazyListScope.() -> Unit = {
         item {
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("日曆", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(start = 4.dp))
@@ -1171,7 +1171,7 @@ fun CalendarScreen(vm: MoneyViewModel, onEdit: (Long) -> Unit) {
                             val idx = w * 7 + c
                             val dayNum = idx - lead + 1
                             if (dayNum < 1 || dayNum > days) {
-                                Spacer(Modifier.weight(1f).height(64.dp))
+                                Spacer(Modifier.weight(1f).height(cellH))
                             } else {
                                 val date = month.atDay(dayNum)
                                 val ep = date.toEpochDay()
@@ -1184,7 +1184,7 @@ fun CalendarScreen(vm: MoneyViewModel, onEdit: (Long) -> Unit) {
                                 Column(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(64.dp)
+                                        .height(cellH)
                                         .onGloballyPositioned { cellRects[ep] = it.boundsInRoot() }
                                         .padding(2.dp)
                                         .clip(RoundedCornerShape(14.dp))
@@ -1218,8 +1218,11 @@ fun CalendarScreen(vm: MoneyViewModel, onEdit: (Long) -> Unit) {
                 }
             }
         }
+    }
+    // 選到的那一天：日期、收支、明細
+    val dayPart: LazyListScope.() -> Unit = {
         item {
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(top = if (wideCal) 12.dp else 6.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(dayLabel(selected), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 val i = selList.incomeSum()
                 val e = selList.expenseSum()
@@ -1273,6 +1276,22 @@ fun CalendarScreen(vm: MoneyViewModel, onEdit: (Long) -> Unit) {
             ) { TxnRow(d, t, highlight = t.id == calHl) { onEdit(t.id) } }
           }
         }
+    }
+    val calPad = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)
+    if (!wideCal) {
+        LazyColumn(state = vm.calListState, modifier = Modifier.fillMaxSize(), contentPadding = calPad, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            calPart()
+            dayPart()
+        }
+    } else {
+        // 記一筆打開時日曆往下沉、明細橫移過去（跟首頁一樣，見 HomeColumns）
+        val calTop = rememberLazyListState()
+        HomeColumns(
+            listFirst = LocalRailRight.current,
+            ratio = 0.5f,
+            summary = { LazyColumn(state = calTop, modifier = Modifier.fillMaxSize(), contentPadding = calPad, verticalArrangement = Arrangement.spacedBy(8.dp)) { calPart() } },
+            list = { LazyColumn(state = vm.calListState, modifier = Modifier.fillMaxSize(), contentPadding = calPad, verticalArrangement = Arrangement.spacedBy(8.dp)) { dayPart() } },
+        )
     }
         // 拖曳中跟著手指的小卡
         val dt = dragging
