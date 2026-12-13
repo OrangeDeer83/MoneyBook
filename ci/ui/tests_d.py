@@ -9932,7 +9932,7 @@ def t_land_layout():
         d.tap(rail(d.nodes(), "統計"))
         d.wait(lambda n: "搜尋記錄" in n.text, 10, "統計頁")
         d.time.sleep(1.5)
-        open_card_menu("收支", "調整排版…")
+        open_card_menu("本月重點", "調整排版…")
         d.wait_text("要改哪一種拿法的排版", timeout=10)
         d.time.sleep(1)
         ns = d.shot("橫拿的調整排版：兩欄")
