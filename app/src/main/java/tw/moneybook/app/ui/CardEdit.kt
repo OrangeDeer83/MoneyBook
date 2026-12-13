@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import tw.moneybook.app.CardLayout
 import tw.moneybook.app.CardPage
+import tw.moneybook.app.CardPages
 import tw.moneybook.app.MoneyViewModel
 
 /** 拖曳放下的位置：插在第 index 排前面、放進半排的空位、跟同一排的另一張對調、或丟進隱藏區 */
@@ -84,10 +85,29 @@ private sealed interface Drop {
  */
 @Composable
 fun CardLayoutScreen(vm: MoneyViewModel, page: CardPage, onBack: () -> Unit) {
-    val layout = vm.cardLayout(page)
+    // 統計頁直拿、橫拿各一份排版（使用者 12/13）：上面切換，從哪一種拿法進來就先顯示哪一份
+    val portrait = CardPages.portraitOf(page)
+    val landPage = CardPages.landOf(portrait)
+    var land by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(CardPages.isLand(page)) }
+    val cur = if (land && landPage != null) landPage else portrait
+    val layout = vm.cardLayout(cur)
     CardLayoutEditor(
-        page = page, layout = layout, save = { l -> if (l != layout) vm.setCardLayout(page, l) },
-        title = "調整排版・${page.title}", onBack = onBack, onReset = { vm.resetCardLayout(page) },
+        page = cur, layout = layout, save = { l -> if (l != layout) vm.setCardLayout(cur, l) },
+        title = "調整排版・${portrait.title}", onBack = onBack, onReset = { vm.resetCardLayout(cur) },
+        texts = if (land && landPage != null) LayoutTexts(
+            hint = "橫拿時是兩欄，長按卡片可以拖到另一欄；••• 改寬度或隱藏。直拿、橫拿的排版分開存",
+            reset = "恢復預設（橫拿）",
+        ) else if (landPage != null) LayoutTexts(reset = "恢復預設（直拿）") else LayoutTexts(),
+        split = land && landPage != null,
+        railRight = vm.data.prefs.railRight,
+        header = {
+            if (landPage != null) {
+                Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("要改哪一種拿法的排版", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    PillSegment(listOf("直拿", "橫拿"), if (land) 1 else 0, { land = it == 1 })
+                }
+            }
+        },
     )
 }
 
@@ -127,6 +147,8 @@ fun CardLayoutEditor(
     afterRows: @Composable () -> Unit = {},
     header: @Composable () -> Unit = {},
     footer: @Composable () -> Unit = {},
+    split: Boolean = false,
+    railRight: Boolean = false,
 ) {
     BackHandler { onBack() }
     val cute = LocalCute.current
@@ -143,6 +165,11 @@ fun CardLayoutEditor(
     // 每一排、每一個半排格子、隱藏區在螢幕上的位置（找放下的位置用）
     val rowBounds = remember { mutableStateMapOf<Int, Rect>() }
     var hiddenArea by remember { mutableStateOf(Rect.Zero) }
+    // 橫拿兩欄（split）：分隔那一排前面是靠選單那一欄（0）、後面是另一欄（1）
+    val m = if (split) layout.rows.indexOfFirst { it.left == CardPages.SPLIT && !it.half } else -1
+    val twoCols = m >= 0
+    val colBounds = remember { mutableStateMapOf<Int, Rect>() }
+    fun colRange(other: Boolean): IntRange = if (!twoCols) layout.rows.indices else if (other) (m + 1) until layout.rows.size else 0 until m
     // 拖到清單上下邊界時一路捲動（卡片多時才拖得到畫面外的位置）
     val scroll = rememberScrollState()
     val dragScroll = rememberDragScroll(scroll)
@@ -152,8 +179,14 @@ fun CardLayoutEditor(
 
     fun targetOf(id: String, p: Offset): Drop? {
         if (hiddenArea.contains(p)) return if (id in layout.hidden) null else Drop.Hide
-        val n = layout.rows.size
-        for (i in 0 until n) {
+        // 兩欄：看手指比較靠近哪一欄
+        val other = twoCols && run {
+            val a = colBounds[0]; val b = colBounds[1]
+            a != null && b != null && kotlin.math.abs(p.x - b.center.x) < kotlin.math.abs(p.x - a.center.x)
+        }
+        val range = colRange(other)
+        val n = if (twoCols && !other) m else layout.rows.size
+        for (i in range) {
             val b = rowBounds[i] ?: continue
             if (p.y < b.top) return Drop.Row(i)
             if (p.y <= b.bottom) {
@@ -297,12 +330,14 @@ fun CardLayoutEditor(
                     SoftButton(texts.reset, onReset, compact = true)
                 }
                 Spacer(Modifier.height(12.dp))
-                Column(Modifier.widthIn(max = CardMaxWidth).fillMaxWidth().align(Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.widthIn(max = if (split) WideCardMaxWidth else CardMaxWidth).fillMaxWidth().align(Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (layout.rows.isEmpty()) {
                         Text(texts.empty, style = MaterialTheme.typography.bodyMedium, color = cute.sub,
                             modifier = Modifier.fillMaxWidth().onGloballyPositioned { rowBounds.clear() }.padding(vertical = 16.dp))
                     }
-                    layout.rows.forEachIndexed { i, r ->
+                    @Composable
+                    fun RowAt(i: Int) {
+                        val r = layout.rows[i]
                         Row(
                             Modifier.fillMaxWidth().height(IntrinsicSize.Min).onGloballyPositioned { rowBounds[i] = it.boundsInWindow() },
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -334,6 +369,43 @@ fun CardLayoutEditor(
                                         ) { Text("空位", style = MaterialTheme.typography.labelMedium, color = if (lit) primary else cute.sub) }
                                     }
                                 }
+                            }
+                        }
+                    }
+                    if (!twoCols) {
+                        layout.rows.indices.forEach { i -> RowAt(i) }
+                    } else {
+                        @Composable
+                        fun Col(which: Int, label: String, mod: Modifier) {
+                            val idx = colRange(which == 1)
+                            Column(mod.onGloballyPositioned { colBounds[which] = it.boundsInWindow() }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(label, style = MaterialTheme.typography.labelMedium, color = cute.sub, maxLines = 2)
+                                if (idx.isEmpty()) {
+                                    val lit = target == Drop.Row(if (which == 1) layout.rows.size else m)
+                                    Box(
+                                        Modifier.fillMaxWidth().heightIn(min = 60.dp).drawBehind {
+                                            drawRoundRect(
+                                                if (lit) primary else cute.sub.copy(alpha = 0.6f),
+                                                style = Stroke(width = (if (lit) 2.5f else 1.5f).dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f))),
+                                                cornerRadius = CornerRadius(14.dp.toPx()),
+                                            )
+                                        },
+                                        contentAlignment = Alignment.Center,
+                                    ) { Text("拖到這裡", style = MaterialTheme.typography.labelMedium, color = if (lit) primary else cute.sub) }
+                                }
+                                idx.forEach { i -> RowAt(i) }
+                            }
+                        }
+                        // 照實際畫面的左右放：導覽列在右邊時靠選單那一欄在右邊
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            val mainLabel = if (railRight) "右欄（靠選單）" else "左欄（靠選單）"
+                            val otherLabel = if (railRight) "左欄（記一筆打開時被蓋住）" else "右欄（記一筆打開時被蓋住）"
+                            if (!railRight) {
+                                Col(0, mainLabel, Modifier.weight(1f))
+                                Col(1, otherLabel, Modifier.weight(1f))
+                            } else {
+                                Col(1, otherLabel, Modifier.weight(1f))
+                                Col(0, mainLabel, Modifier.weight(1f))
                             }
                         }
                     }
@@ -372,12 +444,14 @@ fun CardLayoutEditor(
         // 插入位置的線（畫在上面，不推動其他卡片，拖起來才不會跳）
         val t = target
         if (t is Drop.Row) {
+            // 兩欄：插在哪一欄就畫在那一欄（空的那一欄是虛線框亮起來，不畫線）
+            val range = colRange(twoCols && t.index > m)
             val y = when {
-                layout.rows.isEmpty() -> null
-                t.index < layout.rows.size -> rowBounds[t.index]?.top?.minus(with(density) { 4.dp.toPx() })
-                else -> rowBounds[layout.rows.size - 1]?.bottom?.plus(with(density) { 4.dp.toPx() })
+                range.isEmpty() -> null
+                t.index in range -> rowBounds[t.index]?.top?.minus(with(density) { 4.dp.toPx() })
+                else -> rowBounds[range.last]?.bottom?.plus(with(density) { 4.dp.toPx() })
             }
-            val x = rowBounds[0]
+            val x = if (range.isEmpty()) null else rowBounds[range.first]
             if (y != null && x != null) {
                 Box(
                     Modifier.offset { IntOffset((x.left - rootPos.x).toInt(), (y - rootPos.y).toInt() - 2.dp.roundToPx()) }
