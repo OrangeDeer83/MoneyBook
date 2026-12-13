@@ -96,8 +96,7 @@ fun CardLayoutScreen(vm: MoneyViewModel, page: CardPage, onBack: () -> Unit) {
         title = "調整排版・${portrait.title}", onBack = onBack, onReset = { vm.resetCardLayout(cur) },
         texts = if (land && landPage != null) LayoutTexts(
             hint = "橫拿時是兩欄，長按卡片可以拖到另一欄；••• 改寬度或隱藏。直拿、橫拿的排版分開存",
-            reset = "恢復預設（橫拿）",
-        ) else if (landPage != null) LayoutTexts(reset = "恢復預設（直拿）") else LayoutTexts(),
+        ) else LayoutTexts(),
         split = land && landPage != null,
         railRight = vm.data.prefs.railRight,
         header = {

@@ -320,11 +320,13 @@ internal fun HomeColumns(listFirst: Boolean, summary: @Composable () -> Unit, li
         val sp = sm.map { it.measure(Constraints.fixed(sFull, h)) }
         val lp = lm.map { it.measure(Constraints.fixed(lw, h)) }
         layout(w, h) {
+            // 沉到底就不畫了（也不會被 TalkBack 念到）
+            val sinking = v < 1f
             if (listFirst) {
-                sp.forEach { it.place(w - sFull, 0) }
+                if (sinking) sp.forEach { it.place(w - sFull, 0) }
                 lp.forEach { it.place(0, 0) }
             } else {
-                sp.forEach { it.place(0, 0) }
+                if (sinking) sp.forEach { it.place(0, 0) }
                 lp.forEach { it.place(sw, 0) }
             }
         }
@@ -360,13 +362,15 @@ internal fun StatColumns(railRight: Boolean, main: @Composable () -> Unit, other
         val mp = mm.map { it.measure(Constraints.fixed(mw, h)) }
         val op = om.map { it.measure(Constraints.fixed(ow, h)) }
         layout(w, h) {
+            // other 沉到底就不畫了（也不會被 TalkBack 念到）
+            val sinking = v < 1f
             if (!railRight) {
                 mp.forEach { it.place(0, 0) }
-                op.forEach { it.place(mw, 0) }
+                if (sinking) op.forEach { it.place(mw, 0) }
             } else {
                 // 導覽列在右：底下那一頁往右讓，main 貼著右邊、other 在左邊（超出去的部分被面板蓋住）
                 mp.forEach { it.place(w - mw, 0) }
-                op.forEach { it.place(w - mw - ow, 0) }
+                if (sinking) op.forEach { it.place(w - mw - ow, 0) }
             }
         }
     }

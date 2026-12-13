@@ -9833,33 +9833,146 @@ def t_land_home():
     d.check("直的捲回最上面：本月支出、預算照舊在明細上面", d.has(ns, "本月支出", True) and d.has(ns, "月預算"))
 
 
-@case(D, "橫向版面統計：橫拿時統計卡片一排放 2～3 張（本月重點和收支並排），左邊是導覽列；轉回直的照舊一排一張", visual=True)
+@case(D, "橫向版面統計：橫拿時統計是兩個直的併在一起（靠選單那欄有標題、期間、收支，另一欄有分類、每天熱度），兩欄各自捲；按 ＋ 另一欄沉下去、記一筆佔住它的位置，靠選單那欄不動；關掉後另一欄回來", visual=True)
 def t_land_stats():
     d.fresh(land_seed())
     try:
         land(True)
-        ns = d.nodes()
-        d.tap(rail(ns, "統計"))
+        d.tap(rail(d.nodes(), "統計"))
         d.wait_text("收支", timeout=10)
         d.time.sleep(1.5)
-        ns = d.shot("橫拿：統計一排多張")
+        ns = d.shot("橫拿：統計兩欄")
         w = max([n.x2 for n in ns] + [1])
-        titles = [n for n in ns if n.text in ("收支", "分類", "平日／週末", "時段", "每天熱度") or "重點" in n.text]
-        cols = sorted({round(n.x1 / (w * 0.1)) for n in titles})
-        d.check("卡片分成 2 欄以上（標題的左邊位置至少兩種）", len(cols) >= 2, [(n.text, n.x1, n.cy) for n in titles])
-        sumc = d.first(ns, "收支")
-        tip = [n for n in ns if "重點" in n.text]
-        d.check("「收支」和「本月重點」並排（一樣高、左右不同欄）", bool(sumc) and bool(tip) and abs(sumc.cy - tip[0].cy) < 0.15 * max(n.y2 for n in ns) and abs(sumc.cx - tip[0].cx) > 0.2 * w,
-                [(n.text, n.cx, n.cy) for n in titles])
-        d.tap_text("年", exact=True)
+        hh = max([n.y2 for n in ns] + [1])
+        sumc = d.first(ns, "收支", True)
+        title = [n for n in ns if n.text == "統計"]
+        other = [n for n in ns if ("依分類" in n.text or n.text == "每天熱度") and n.cx > 0.55 * w]
+        d.check("靠選單那欄（左半邊）：統計標題、收支", bool(title) and title[0].cx < 0.55 * w and bool(sumc) and sumc.cx < 0.55 * w,
+                [(n.text, n.cx, n.cy) for n in ns if n.text][:30])
+        d.check("另一欄（右半邊）：分類或每天熱度", bool(other), [(n.text, n.cx, n.cy) for n in ns if n.text][:40])
+        # 右欄往下捲，左欄不動
+        for _ in range(3):
+            d.swipe(int(w * 0.8), int(hh * 0.8), int(w * 0.8), int(hh * 0.3))
+        ns = d.shot("右欄往下捲")
+        s2 = d.first(ns, "收支", True)
+        d.check("右欄捲動，左欄的「收支」沒動", bool(sumc and s2) and abs(s2.cy - sumc.cy) < 12, (sumc, s2))
+        # 按 ＋：另一欄沉下去、記一筆浮上來佔住它
+        d.tap(rail(ns, "記一筆"))
+        d.wait_text("備註（選填）", timeout=15)
         d.time.sleep(1.5)
-        d.shot("統計：年")
-        d.scroll_down(2)
-        d.shot("統計：年往下捲")
+        ns = d.shot("按 ＋：記一筆佔住右欄")
+        note = d.first(ns, "備註（選填）")
+        s3 = d.first(ns, "收支", True)
+        d.check("記一筆在右半邊、左欄「收支」還在原位", bool(note) and note.cx > 0.5 * w and bool(s3) and s3.cx < 0.5 * w and abs(s3.cy - sumc.cy) < 12,
+                [(n.text, n.cx, n.cy) for n in ns if n.text][:30])
+        d.check("右欄沉下去看不到（沒有分類、每天熱度）", not any("依分類" in n.text or n.text == "每天熱度" for n in ns), [n.text for n in ns if n.text][:40])
+        d.back()
+        d.gone("備註（選填）", timeout=10)
+        d.time.sleep(1.5)
+        ns = d.shot("關掉：右欄回來")
+        d.check("右欄回來（分類或每天熱度在右半邊）", any(("依分類" in n.text or n.text == "每天熱度" or "顏色越深" in n.text) and n.cx > 0.55 * w for n in ns),
+                [(n.text, n.cx) for n in ns if n.text][:30])
     finally:
         land(False)
     ns = d.shot("轉回直的統計")
-    d.check("轉回直的統計頁正常", d.has(ns, "統計", True))
+    d.check("轉回直的統計頁一欄（收支、統計都在）", d.has(ns, "統計", True) and d.has(ns, "收支", True))
+
+
+@case(D, "橫向版面日曆：橫拿時日曆在靠選單那邊、選到那天的明細在另一邊；點別天右邊換成那天；點一筆記一筆浮上來、日曆沉下去、明細移到左邊且那一筆有框；關掉後日曆回來", visual=True)
+def t_land_calendar():
+    d.fresh(land_seed())
+    try:
+        land(True)
+        f._view("calendar")
+        d.wait_text("日曆", timeout=10)
+        d.time.sleep(1.5)
+        ns = d.shot("橫拿：左日曆右明細")
+        w = max([n.x2 for n in ns] + [1])
+        wk = [n for n in ns if n.text in ("日", "一", "二", "三", "四", "五", "六")]
+        rows = [n for n in ns if "lunch" in n.text]
+        d.check("日曆（星期列）在左半邊", len(wk) >= 7 and max(n.cx for n in wk) < 0.55 * w, [(n.text, n.cx) for n in wk])
+        d.check("今天的明細（lunch）在右半邊", bool(rows) and rows[0].cx > 0.55 * w, [(n.text, n.cx) for n in ns if n.text][:40])
+        # 點昨天：右邊換成 drink1
+        import datetime
+        yd = datetime.date.today() - datetime.timedelta(days=1)
+        if yd.month == datetime.date.today().month:
+            cell = [n for n in ns if n.text == str(yd.day) and n.cx < 0.55 * w]
+            if cell:
+                d.tap(cell[0])
+                d.time.sleep(1.2)
+                ns = d.shot("點昨天")
+                d.check("右邊換成昨天的明細（drink1）", any("drink1" == n.text or n.text.startswith("drink1") for n in ns if n.cx > 0.55 * w),
+                        [(n.text, n.cx) for n in ns if n.text][:40])
+        # 點右邊的一筆：記一筆浮上來、日曆沉下去
+        r = [n for n in ns if n.text.startswith("drink") or "lunch" in n.text]
+        r = [n for n in r if n.cx > 0.55 * w]
+        d.tap(r[0])
+        d.wait_text("備註", timeout=15)
+        d.time.sleep(1.5)
+        ns = d.shot("點一筆：日曆沉下去")
+        wk2 = [n for n in ns if n.text in ("日", "一", "二", "三", "四", "五", "六") and n.cx < 0.5 * w]
+        rows2 = [n for n in ns if (n.text.startswith("drink") or "lunch" in n.text) and n.cx < 0.5 * w]
+        d.check("日曆沉下去（左邊沒有星期列）、明細移到左半邊", len(wk2) < 3 and bool(rows2), [(n.text, n.cx) for n in ns if n.text][:40])
+        d.back()
+        d.time.sleep(2)
+        ns = d.shot("關掉：日曆回來")
+        wk3 = [n for n in ns if n.text in ("日", "一", "二", "三", "四", "五", "六")]
+        d.check("日曆回來（左半邊有星期列）", len(wk3) >= 7 and max(n.cx for n in wk3) < 0.55 * w, [(n.text, n.cx) for n in ns if n.text][:30])
+    finally:
+        land(False)
+    f._view("list")
+
+
+@case(D, "統計排版直拿、橫拿分開存：橫拿時從卡片 ••• 進調整排版，先顯示橫拿（兩欄：左欄靠選單、右欄記一筆打開時被蓋住），把「分類」拖到左欄後統計頁左欄出現分類；切成直拿的排版順序沒變", visual=True)
+def t_land_layout():
+    d.fresh(land_seed())
+    try:
+        land(True)
+        d.tap(rail(d.nodes(), "統計"))
+        d.wait_text("收支", timeout=10)
+        d.time.sleep(1.5)
+        open_card_menu("收支", "調整排版…")
+        d.wait_text("要改哪一種拿法的排版", timeout=10)
+        d.time.sleep(1)
+        ns = d.shot("橫拿的調整排版：兩欄")
+        w = max([n.x2 for n in ns] + [1])
+        hh = max([n.y2 for n in ns] + [1])
+        lc = [n for n in ns if n.text.startswith("左欄")]
+        rc = [n for n in ns if n.text.startswith("右欄")]
+        d.check("有左欄（靠選單）、右欄（記一筆打開時被蓋住）兩欄", bool(lc) and bool(rc) and lc[0].cx < rc[0].cx, [(n.text, n.cx) for n in ns if n.text][:30])
+        cat = d.first(ns, "分類（圓環圖＋清單）", True)
+        sm = d.first(ns, "收支", True)
+        d.check("預設：分類在右欄、收支在左欄", bool(cat and sm) and cat.cx > sm.cx, (cat, sm))
+        # 分類拖到左欄收支下面
+        if cat and sm:
+            d.drag_long(cat.cx, cat.cy, sm.cx, sm.cy + int((sm.y2 - sm.y1) * 0.9))
+        ns = d.shot("分類拖到左欄")
+        cat2 = d.first(ns, "分類（圓環圖＋清單）", True)
+        sm2 = d.first(ns, "收支", True)
+        d.check("分類到了左欄", bool(cat2 and sm2) and abs(cat2.cx - sm2.cx) < 0.1 * w, (cat2, sm2))
+        # 切成直拿：順序沒變（收支、預算內／外、分類…）
+        d.tap_text("直拿", exact=True)
+        d.time.sleep(1)
+        ns = d.shot("切成直拿的排版")
+        d.check("直拿的排版沒有分欄", not any(n.text.startswith("左欄") for n in ns), [n.text for n in ns if n.text][:30])
+        d.tap_text("完成", exact=True)
+        d.time.sleep(1.5)
+        ns = d.shot("回統計")
+        w = max([n.x2 for n in ns] + [1])
+        hh = max([n.y2 for n in ns] + [1])
+        found = False
+        for _ in range(4):
+            ns = d.nodes()
+            if any("依分類" in n.text and n.cx < 0.55 * w for n in ns):
+                found = True
+                break
+            d.swipe(int(w * 0.35), int(hh * 0.8), int(w * 0.35), int(hh * 0.35))
+        d.shot("左欄往下捲：分類")
+        d.check("統計頁左欄（左半邊）出現分類", found, [(n.text, n.cx) for n in ns if n.text][:40])
+    finally:
+        land(False)
+    ns = d.nodes()
+    d.check("轉回直的統計頁照常", d.has(ns, "收支", True))
 
 
 @case(D, "橫向版面記一筆：橫拿時按 ＋，記一筆從最右邊滑出一條跟直的一樣排法的面板（備註在上、計算機鍵盤在下），左邊留著導覽列和明細、摘要收起來；填到一半轉方向（備註、金額）都還在，面板裡往上捲找得到日期、日期對話框按得到確定，記完面板收起來、明細多一筆", visual=True)
