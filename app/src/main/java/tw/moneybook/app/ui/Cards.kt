@@ -59,10 +59,11 @@ fun LazyListScope.cardRows(
     present: (String) -> Boolean,
     onLayout: () -> Unit,
     cols: Int = 1,
+    emptyText: String = "所有卡片都隱藏了・調整排版 ›",
     card: @Composable (id: String, half: Boolean) -> Unit,
 ) {
     if (layout.rows.isEmpty()) {
-        item(key = "card-none") { AllCardsHidden(onLayout) }
+        item(key = "card-none") { AllCardsHidden(onLayout, emptyText) }
         return
     }
     if (cols > 1) {
@@ -105,10 +106,10 @@ private fun CardGrid(ids: List<String>, cols: Int, card: @Composable (id: String
 }
 
 @Composable
-private fun AllCardsHidden(onLayout: () -> Unit) {
+private fun AllCardsHidden(onLayout: () -> Unit, text: String) {
     val cute = LocalCute.current
     CuteCard(Modifier.fillMaxWidth(), onClick = onLayout) {
-        Text("所有卡片都隱藏了・調整排版 ›", style = MaterialTheme.typography.bodyMedium, color = cute.sub)
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = cute.sub)
     }
 }
 

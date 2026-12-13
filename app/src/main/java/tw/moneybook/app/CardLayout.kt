@@ -98,7 +98,8 @@ class CardPage(val key: String, val title: String, val specs: List<CardSpec>, va
 
     /** 隱藏一張卡片：從排版拿掉（半排的另一張留在原本那一邊），放進隱藏區最後面 */
     fun hide(l: CardLayout, id: String): CardLayout {
-        if (id in l.hidden) return l
+        // 橫拿兩欄的分隔不能隱藏
+        if (id in l.hidden || id == CardPages.SPLIT) return l
         val d = detach(l, id)
         return CardLayout(compact(d.rows), d.hidden + id)
     }
@@ -244,6 +245,59 @@ object CardPages {
         CardLayout(listOf(CardRow("compose"), CardRow("change"), CardRow("invest"), CardRow("reasons")), hidden = listOf("share")),
     )
 
-    val all: List<CardPage> = listOf(PERIOD, TREND, ASSET)
+    /**
+     * 橫拿的統計頁是兩欄（使用者 12/13），排版跟直拿的分開存：同一份清單裡多一排分隔（SPLIT），
+     * 前面是靠導覽列的那一欄（記一筆打開時留著）、後面是另一欄（記一筆打開時沉下去）。兩欄裡都可以半排。
+     * 舊版 App 不認得 ".land" 的排版，讀到也只是用不到；新版沒存過就用預設（小卡在靠導覽列那欄、大圖在另一欄）。
+     */
+    const val SPLIT = "|"
+    private val splitSpec = CardSpec(SPLIT, "另一欄從這裡開始")
+
+    val PERIOD_LAND = CardPage(
+        "period.land", PERIOD.title, PERIOD.specs + splitSpec,
+        CardLayout(
+            listOf(
+                CardRow("tips"), CardRow("sum"), CardRow("inout"), CardRow("weekday", "hours", true),
+                CardRow(SPLIT),
+                CardRow("cat"), CardRow("heat"), CardRow("yearBars"),
+            )
+        ),
+    )
+
+    val TREND_LAND = CardPage(
+        "trend.land", TREND.title, TREND.specs + splitSpec,
+        CardLayout(
+            listOf(CardRow("asset"), CardRow("savings"), CardRow("months"), CardRow(SPLIT), CardRow("bars"), CardRow("catTrend")),
+            hidden = listOf("saved"),
+        ),
+    )
+
+    val all: List<CardPage> = listOf(PERIOD, TREND, ASSET, PERIOD_LAND, TREND_LAND)
     fun of(key: String): CardPage? = all.firstOrNull { it.key == key }
+
+    /** 直拿那一份對應的橫拿那一份（沒有的是 null，例如總資產頁） */
+    fun landOf(page: CardPage): CardPage? = when (page) {
+        PERIOD -> PERIOD_LAND
+        TREND -> TREND_LAND
+        else -> null
+    }
+
+    /** 橫拿那一份對應的直拿那一份（本身就是直拿的回傳自己） */
+    fun portraitOf(page: CardPage): CardPage = when (page) {
+        PERIOD_LAND -> PERIOD
+        TREND_LAND -> TREND
+        else -> page
+    }
+
+    fun isLand(page: CardPage): Boolean = page === PERIOD_LAND || page === TREND_LAND
+}
+
+/**
+ * 橫拿兩欄的排版拆成兩欄：分隔前面是靠導覽列那一欄、後面是另一欄（分隔不見了就全部放在靠導覽列那一欄）。
+ * 隱藏的卡片兩欄都一樣（不顯示）。
+ */
+fun CardLayout.splitColumns(): Pair<CardLayout, CardLayout> {
+    val m = rows.indexOfFirst { it.left == CardPages.SPLIT && !it.half }
+    if (m < 0) return copy(rows = rows.filter { CardPages.SPLIT !in it.ids }) to CardLayout(emptyList(), hidden)
+    return CardLayout(rows.take(m), hidden) to CardLayout(rows.drop(m + 1).filter { CardPages.SPLIT !in it.ids }, hidden)
 }

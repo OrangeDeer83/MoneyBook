@@ -140,6 +140,8 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
     var statExpanded by mutableStateOf(setOf<String>())
     var statSelected by mutableIntStateOf(-1)
     val statListState = androidx.compose.foundation.lazy.LazyListState()
+    /** 橫拿統計頁的另一欄 */
+    val statListState2 = androidx.compose.foundation.lazy.LazyListState()
     // 首頁、日曆、我的的捲動位置：進到子頁再回來時要停在原處
     val homeListState = androidx.compose.foundation.lazy.LazyListState()
     val calListState = androidx.compose.foundation.lazy.LazyListState()

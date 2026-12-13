@@ -50,6 +50,8 @@ import tw.moneybook.app.AppData
 import tw.moneybook.app.budgetSpent
 import tw.moneybook.app.isOutOfBudget
 import tw.moneybook.app.CardPages
+import tw.moneybook.app.CardLayout
+import tw.moneybook.app.splitColumns
 import tw.moneybook.app.MoneyViewModel
 import tw.moneybook.app.TxType
 import tw.moneybook.app.Txn
@@ -194,86 +196,132 @@ fun StatsScreen(vm: MoneyViewModel, onSearch: () -> Unit, onDrill: () -> Unit, o
     }
     val cute = LocalCute.current
     val book = d.bookTxns
-    // 月、年、區間共用一份排版，趨勢另一份
-    val page = if (mode == 3) CardPages.TREND else CardPages.PERIOD
+    // 月、年、區間共用一份排版，趨勢另一份；橫拿（寬版）是兩欄，排版跟直拿分開存（使用者 12/13）
+    val wide = isWide()
+    val portrait = if (mode == 3) CardPages.TREND else CardPages.PERIOD
+    val page = if (wide) CardPages.landOf(portrait) ?: portrait else portrait
     val layout = vm.cardLayout(page)
     val menu = CardMenu(onHide = { vm.hideCard(page, it) }, onLayout = { onLayout(page.key) })
 
-    // 長按圖表看數字：資訊框留著，點其他地方才收起來
-    ChartPickArea(Modifier.fillMaxSize()) {
-        BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            val narrow = isNarrow(maxWidth)
-            // 寬版（橫拿、平板）：卡片一排 2～3 張（照寬度）
-            val cols = if (isWide()) statColumns(maxWidth.value.coerceAtMost(WideCardMaxWidth.value)) else 1
-            LazyColumn(
-                state = vm.statListState,
-                modifier = Modifier.fillMaxHeight().widthIn(max = if (cols > 1) WideCardMaxWidth else CardMaxWidth).fillMaxWidth(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+    // 最上面這幾列固定不動（標題、搜尋、期間），下面才是可以調整排版的卡片
+    val header: LazyListScope.() -> Unit = {
+        item {
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("統計", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(start = 4.dp))
+                PillSegment(listOf("月", "年", "區間", "趨勢"), mode, { vm.statMode = it })
+            }
+        }
+        item {
+            Row(
+                Modifier.fillMaxWidth().clip(CircleShape).background(cute.card).clickable(onClick = onSearch)
+                    .padding(horizontal = 16.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                // 最上面這幾列固定不動，下面才是可以調整排版的卡片
-                item {
-                    Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("統計", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(start = 4.dp))
-                        PillSegment(listOf("月", "年", "區間", "趨勢"), mode, { vm.statMode = it })
-                    }
-                }
-                item {
-                    Row(
-                        Modifier.fillMaxWidth().clip(CircleShape).background(cute.card).clickable(onClick = onSearch)
-                            .padding(horizontal = 16.dp, vertical = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        CompositionLocalProvider(LocalContentColor provides cute.sub) { IconGlyph("vec:search", 18.sp) }
-                        Spacer(Modifier.width(8.dp))
-                        Text("搜尋記錄：備註、分類、標籤、金額…", color = cute.sub, style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
-
-                if (mode == 3) {
-                    item {
-                        // 自訂那顆寫期間時比較長，放不下就換到下一行
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            CuteChip("近 6 個月", trendN == 6, { trendN = 6 })
-                            CuteChip("近 12 個月", trendN == 12, { trendN = 12 })
-                            CuteChip("全部", trendN == 0, { trendN = 0 })
-                            CustomMonthChip(trendN < 0, vm.statTrendFrom, vm.statTrendTo, trendMonths) { a, b ->
-                                vm.statTrendFrom = a; vm.statTrendTo = b; trendN = -1
-                            }
-                        }
-                    }
-                    val t = TrendData(book, trendMonths, trendN)
-                    cardRows(layout, narrow, { true }, { onLayout(page.key) }, cols = cols) { id, half ->
-                        when (id) {
-                            "asset" -> AssetShortcutCard(vm, half, menu, onAsset)
-                            "saved" -> SavedCard(t, half, menu)
-                            "savings" -> SavingsCard(t, menu)
-                            "bars" -> TrendBarsCard(t, menu)
-                            "months" -> MonthsCard(t, menu)
-                            "catTrend" -> CatTrendCard(vm, t.months, menu)
-                        }
-                    }
-                } else {
-                    item { PeriodBar(vm, mode) }
-                    // 年度回顧的入口（使用者 12/12）：跟著上面選的年份，可以看以前每一年
-                    if (mode == 1) item(key = "yearReview") { YearReviewEntry(vm, vm.statYear, onReview) }
-                    val scope = periodFilter(book, mode, vm)
-                    // 預算內／外：有分類預設不算預算、或有一筆標了預算外才出現
-                    val usesOut = d.categories.any { it.budgetMode == 1 } || book.any { it.budgetOut == 1 }
-                    cardRows(layout, narrow, { id -> (id != "yearBars" || mode == 1) && (id != "tips" || mode != 1) && (id != "inout" || usesOut) && (id != "heat" || mode == 0) }, { onLayout(page.key) }, cols = cols) { id, half ->
-                        when (id) {
-                            "tips" -> TipsCard(vm, mode, menu)
-                            "sum" -> SumCard(vm, mode, scope, half, menu)
-                            "inout" -> InOutCard(vm, mode, scope, half, onDrill, menu)
-                            "weekday" -> WeekdayCard(vm, mode, scope, half, menu)
-                            "hours" -> HoursCard(scope, half, menu)
-                            "heat" -> HeatCard(vm.month, scope, onDay, menu)
-                            "cat" -> CategoryCard(vm, mode, scope, onDrill, menu)
-                            "yearBars" -> YearBarsCard(scope, vm.statYear, menu)
-                        }
+                CompositionLocalProvider(LocalContentColor provides cute.sub) { IconGlyph("vec:search", 18.sp) }
+                Spacer(Modifier.width(8.dp))
+                Text("搜尋記錄：備註、分類、標籤、金額…", color = cute.sub, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        if (mode == 3) {
+            item {
+                // 自訂那顆寫期間時比較長，放不下就換到下一行
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    CuteChip("近 6 個月", trendN == 6, { trendN = 6 })
+                    CuteChip("近 12 個月", trendN == 12, { trendN = 12 })
+                    CuteChip("全部", trendN == 0, { trendN = 0 })
+                    CustomMonthChip(trendN < 0, vm.statTrendFrom, vm.statTrendTo, trendMonths) { a, b ->
+                        vm.statTrendFrom = a; vm.statTrendTo = b; trendN = -1
                     }
                 }
             }
+        } else {
+            item { PeriodBar(vm, mode) }
+            // 年度回顧的入口（使用者 12/12）：跟著上面選的年份，可以看以前每一年
+            if (mode == 1) item(key = "yearReview") { YearReviewEntry(vm, vm.statYear, onReview) }
+        }
+    }
+
+    // 照排版放卡片（l 是整頁或其中一欄）
+    val trend = if (mode == 3) TrendData(book, trendMonths, trendN) else null
+    val scope = if (mode == 3) emptyList() else periodFilter(book, mode, vm)
+    // 預算內／外：有分類預設不算預算、或有一筆標了預算外才出現
+    val usesOut = d.categories.any { it.budgetMode == 1 } || book.any { it.budgetOut == 1 }
+    fun LazyListScope.cards(l: CardLayout, narrow: Boolean, cols: Int, emptyText: String = "所有卡片都隱藏了・調整排版 ›") {
+        if (trend != null) {
+            val t = trend
+            cardRows(l, narrow, { true }, { onLayout(page.key) }, cols = cols, emptyText = emptyText) { id, half ->
+                when (id) {
+                    "asset" -> AssetShortcutCard(vm, half, menu, onAsset)
+                    "saved" -> SavedCard(t, half, menu)
+                    "savings" -> SavingsCard(t, menu)
+                    "bars" -> TrendBarsCard(t, menu)
+                    "months" -> MonthsCard(t, menu)
+                    "catTrend" -> CatTrendCard(vm, t.months, menu)
+                }
+            }
+        } else {
+            cardRows(l, narrow, { id -> (id != "yearBars" || mode == 1) && (id != "tips" || mode != 1) && (id != "inout" || usesOut) && (id != "heat" || mode == 0) }, { onLayout(page.key) }, cols = cols, emptyText = emptyText) { id, half ->
+                when (id) {
+                    "tips" -> TipsCard(vm, mode, menu)
+                    "sum" -> SumCard(vm, mode, scope, half, menu)
+                    "inout" -> InOutCard(vm, mode, scope, half, onDrill, menu)
+                    "weekday" -> WeekdayCard(vm, mode, scope, half, menu)
+                    "hours" -> HoursCard(scope, half, menu)
+                    "heat" -> HeatCard(vm.month, scope, onDay, menu)
+                    "cat" -> CategoryCard(vm, mode, scope, onDrill, menu)
+                    "yearBars" -> YearBarsCard(scope, vm.statYear, menu)
+                }
+            }
+        }
+    }
+
+    // 長按圖表看數字：資訊框留著，點其他地方才收起來
+    ChartPickArea(Modifier.fillMaxSize()) {
+        if (!wide) {
+            BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                val narrow = isNarrow(maxWidth)
+                LazyColumn(
+                    state = vm.statListState,
+                    modifier = Modifier.fillMaxHeight().widthIn(max = CardMaxWidth).fillMaxWidth(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    header()
+                    cards(layout, narrow, 1)
+                }
+            }
+        } else {
+            // 兩個直的併在一起，各自上下捲：靠導覽列那一欄放標題、期間；記一筆打開時另一欄往下沉、記一筆在那個位置浮上來
+            val (mainL, otherL) = layout.splitColumns()
+            StatColumns(
+                railRight = LocalRailRight.current,
+                main = {
+                    BoxWithConstraints(Modifier.fillMaxSize()) {
+                        val narrow = isNarrow(maxWidth)
+                        LazyColumn(
+                            state = vm.statListState, modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 16.dp, end = 8.dp, bottom = 24.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            header()
+                            // 這一欄空的、另一欄有卡片：不用跳「都隱藏了」
+                            if (mainL.rows.isNotEmpty() || otherL.rows.isEmpty()) cards(mainL, narrow, 1)
+                        }
+                    }
+                },
+                other = {
+                    BoxWithConstraints(Modifier.fillMaxSize()) {
+                        val narrow = isNarrow(maxWidth)
+                        LazyColumn(
+                            state = vm.statListState2, modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 8.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            if (otherL.rows.isNotEmpty() || mainL.rows.isNotEmpty()) cards(otherL, narrow, 1, "這一欄沒有卡片・調整排版 ›")
+                        }
+                    }
+                },
+            )
         }
     }
 }

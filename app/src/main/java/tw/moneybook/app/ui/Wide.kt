@@ -331,3 +331,43 @@ internal fun HomeColumns(listFirst: Boolean, summary: @Composable () -> Unit, li
     }
 }
 
+
+/** 統計寬版兩欄的寬度（px）：另一欄跟記一筆面板一樣寬（記一筆浮上來剛好佔住它的位置），靠導覽列那一欄拿剩下的 */
+fun statColumnWidths(fullPx: Int, panelPx: Int): Pair<Int, Int> {
+    val other = panelPx.coerceIn(0, fullPx)
+    return (fullPx - other) to other
+}
+
+/**
+ * 統計寬版的兩欄（使用者 12/13）：main 靠導覽列、other 在另一邊。
+ * 記一筆打開時 main 不動、other 直直往下沉，記一筆在同一個位置浮上來（other 畫在底下那一頁外面也沒關係，面板會蓋在上面）。
+ */
+@Composable
+internal fun StatColumns(railRight: Boolean, main: @Composable () -> Unit, other: @Composable () -> Unit) {
+    val p = LocalPanelP.current
+    Layout(
+        contents = listOf(
+            main,
+            { Box(Modifier.graphicsLayer { translationY = p().coerceIn(0f, 1f) * size.height }) { other() } },
+        ),
+        modifier = Modifier.fillMaxSize(),
+    ) { (mm, om), c ->
+        val w = c.maxWidth
+        val h = c.maxHeight
+        val v = p().coerceIn(0f, 1f)
+        val fullDp = baseFullDp(w.toDp().value, v)
+        val (mw, ow) = statColumnWidths(fullDp.dp.roundToPx(), panelWidthDp(fullDp).dp.roundToPx())
+        val mp = mm.map { it.measure(Constraints.fixed(mw, h)) }
+        val op = om.map { it.measure(Constraints.fixed(ow, h)) }
+        layout(w, h) {
+            if (!railRight) {
+                mp.forEach { it.place(0, 0) }
+                op.forEach { it.place(mw, 0) }
+            } else {
+                // 導覽列在右：底下那一頁往右讓，main 貼著右邊、other 在左邊（超出去的部分被面板蓋住）
+                mp.forEach { it.place(w - mw, 0) }
+                op.forEach { it.place(w - mw - ow, 0) }
+            }
+        }
+    }
+}

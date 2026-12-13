@@ -1,6 +1,8 @@
 package tw.moneybook.app.ui
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.using
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.rememberUpdatedState
@@ -305,9 +307,10 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
             transitionSpec = {
                 // 返回（原本那頁已不在堆疊裡）往右退場；其他頁從右邊滑入（記一筆在 panel 那一格，有自己的動畫）
                 val popping = initialState != null && initialState !in stack
-                if (popping) (fadeIn(tween(200)) + slideInHorizontally(tween(240)) { -it / 8 }) togetherWith
+                // 不切邊：橫拿統計頁另一欄往下沉時會超出這一格（被記一筆面板蓋住）
+                (if (popping) (fadeIn(tween(200)) + slideInHorizontally(tween(240)) { -it / 8 }) togetherWith
                     (fadeOut(tween(160)) + slideOutHorizontally(tween(220)) { it / 8 })
-                else (fadeIn(tween(200)) + slideInHorizontally(tween(240)) { it / 8 }) togetherWith fadeOut(tween(160))
+                else (fadeIn(tween(200)) + slideInHorizontally(tween(240)) { it / 8 }) togetherWith fadeOut(tween(160))) using SizeTransform(clip = false)
             },
             label = "route",
         ) { top ->
