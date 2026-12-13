@@ -89,6 +89,12 @@ sealed interface Route {
     data class Page(val name: String) : Route
 }
 
+/**
+ * 寬版記一筆面板開著時，底下那一頁換成 base（切功能頁、進出別頁），記一筆留在最上面、不關掉（使用者 12/13）。
+ * 面板沒開著就只換 base
+ */
+fun keepPanel(stack: List<Route>, base: List<Route>): List<Route> = base + listOfNotNull(stack.lastOrNull() as? Route.Edit)
+
 /** 一頁存成一段文字（頁面堆疊存檔用，也當成記住那一頁狀態的 key） */
 private fun encodeRoute(r: Route): String = when (r) {
     is Route.Edit -> "E|${r.id ?: ""}|${r.presetTo ?: ""}|${r.presetAmount ?: ""}|${r.tplMode}|${r.tplId ?: ""}|${r.presetDay ?: ""}|${r.presetFrom ?: ""}|${r.presetAcc ?: ""}|${r.pendId ?: ""}|${r.preorder ?: ""}|${r.presetType ?: ""}|${r.regroup ?: ""}"
@@ -244,12 +250,12 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
             if (top != r) guard(true) { stack = stack.dropLast(1) + r }
         } else push(r)
     }
-    // 底下那一頁要開別頁、或按返回：面板開著就先關掉面板
+    // 底下那一頁要開別頁、或按返回：面板開著就留著（使用者 12/13：記一筆持續開著），只換底下那一頁
     fun pushBase(r: Route) {
-        if (wide && stack.lastOrNull() is Route.Edit) guard(false) { stack = stack.dropLast(1) + r } else push(r)
+        if (wide && stack.lastOrNull() is Route.Edit) stack = keepPanel(stack, stack.dropLast(1) + r) else push(r)
     }
     fun popBase() {
-        if (wide && stack.lastOrNull() is Route.Edit) guard(false) { stack = stack.dropLast(2) } else pop()
+        if (wide && stack.lastOrNull() is Route.Edit) stack = keepPanel(stack, stack.dropLast(2)) else pop()
     }
 
     // 點某一筆記錄修改：買賣連動的轉帳不能直接改（要到投資帳戶改那一筆買賣），先彈出提示
@@ -505,11 +511,10 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
                 if (wide) SideRail(
                     tab,
                     onTab = { i ->
-                        guard(false) {
-                            // 已經在「明細」分頁時再點一下「明細」：切換列表和日曆
-                            if (stack.isEmpty() && i == tab && i == 0) vm.homeCalendar = !vm.homeCalendar
-                            else { stack = emptyList(); tab = i }
-                        }
+                        // 已經在「明細」分頁時再點一下「明細」：切換列表和日曆
+                        if (stack.all { it is Route.Edit } && i == tab && i == 0) vm.homeCalendar = !vm.homeCalendar
+                        // 記一筆面板開著就留著，只換底下的功能頁（使用者 12/13）
+                        else { stack = keepPanel(stack, emptyList()); tab = i }
                     },
                     // 在日曆上選了日期再按記一筆，就預設那一天
                     onAdd = {
@@ -553,9 +558,8 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
                             vm.openTradeEdit = tr.id
                             // 已經在那個投資帳戶的頁面就不用再開一層
                             val route = Route.Page("account:${tr.accountId}")
-                            // 寬版記一筆面板開著：先關掉面板
+                            // 寬版記一筆面板開著就留著（使用者 12/13）
                             if (stack.lastOrNull { it !is Route.Edit } != route) pushBase(route)
-                            else if (stack.lastOrNull() is Route.Edit) guard(false) { stack = stack.dropLast(1) }
                         }) { Text("前往修改") }
                     },
                     dismissButton = { TextButton(onClick = { vm.linkedEditAsk = null }) { Text("取消") } },

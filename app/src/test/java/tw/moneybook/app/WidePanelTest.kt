@@ -5,6 +5,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import tw.moneybook.app.ui.FrameSpots
+import tw.moneybook.app.ui.Route
+import tw.moneybook.app.ui.keepPanel
 import tw.moneybook.app.ui.baseFullDp
 import tw.moneybook.app.ui.frameSpots
 import tw.moneybook.app.ui.panelWidthDp
@@ -54,5 +56,21 @@ class WidePanelTest {
         assertTrue(Codec.decode(Codec.encode(d)).prefs.railRight)
         val old = org.json.JSONObject(Codec.encode(d)).also { it.getJSONObject("prefs").remove("railRight") }
         assertFalse(Codec.decode(old.toString()).prefs.railRight)
+    }
+
+    @Test
+    fun panelStaysWhenSwitchingPages() {
+        val e = Route.Edit(null, presetDay = 5L)
+        val books = Route.Page("books")
+        // 面板開著切功能頁：底下清空、記一筆留著（內容一樣）
+        assertEquals(listOf(e), keepPanel(listOf(books, e), emptyList()))
+        // 面板開著開別頁：別頁放在記一筆底下
+        assertEquals(listOf(books, Route.Page("categories"), e), keepPanel(listOf(books, e), listOf(books, Route.Page("categories"))))
+        // 面板開著按頁面的返回：只退底下那一頁
+        assertEquals(listOf(e), keepPanel(listOf(books, e), listOf(books, e).dropLast(2)))
+        // 面板沒開：只換底下
+        assertEquals(emptyList<Route>(), keepPanel(listOf(books), emptyList()))
+        // 最上面不是記一筆（例如從記一筆開了訂閱頁）：不會把下面的記一筆拉上來
+        assertEquals(emptyList<Route>(), keepPanel(listOf(e, Route.Page("sub:from:1")), emptyList()))
     }
 }
