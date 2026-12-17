@@ -81,8 +81,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.res.ResourcesCompat
 import tw.moneybook.app.Defaults
 import tw.moneybook.app.LAYER_ICON
@@ -235,8 +233,9 @@ fun PicDecorateDialog(
     val density = LocalDensity.current
     val marginDp = 24.dp
     val marginPx = with(density) { marginDp.toPx() }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.fillMaxSize().background(Color(0xFF2B2421)).statusBarsPadding().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 40.dp)) {
+    // 用 FullScreenDialog：一般 Dialog 拿不到系統列的高度，三鍵導覽列會擋住最下面的按鈕（使用者 12/17）
+    FullScreenDialog(onDismissRequest = onDismiss) {
+        Column(Modifier.fillMaxSize().background(Color(0xFF2B2421)).statusBarsPadding().navigationBarsPadding().padding(16.dp)) {
             Text("加貼紙、文字", style = MaterialTheme.typography.titleMedium, color = Color.White, modifier = Modifier.padding(vertical = 8.dp))
             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 val boxDp = min(maxWidth.value, maxHeight.value).dp

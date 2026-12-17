@@ -73,8 +73,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import tw.moneybook.app.UserPic
 import java.io.ByteArrayOutputStream
 import kotlin.math.max
@@ -243,8 +241,9 @@ fun PicCropDialog(source: Bitmap, corner: Float, onDone: (Bitmap) -> Unit, onDis
         fun fit(v: Float, a: Float, b: Float) = v.coerceIn(min(a, b), max(a, b))
         offset = Offset(fit(offset.x, fl + f - w, fl), fit(offset.y, ft + f - h, ft))
     }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.fillMaxSize().background(Color(0xFF2B2421)).statusBarsPadding().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 40.dp)) {
+    // 用 FullScreenDialog：一般 Dialog 拿不到系統列的高度，三鍵導覽列會擋住最下面的按鈕（使用者 12/17）
+    FullScreenDialog(onDismissRequest = onDismiss) {
+        Column(Modifier.fillMaxSize().background(Color(0xFF2B2421)).statusBarsPadding().navigationBarsPadding().padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("調整圖示範圍", style = MaterialTheme.typography.titleMedium, color = Color.White, modifier = Modifier.weight(1f))
                 Box(
@@ -417,8 +416,9 @@ fun PicCutoutDialog(source: Bitmap, initialKeep: BooleanArray?, onDone: (Bitmap)
         if (undo.size > 30) undo.removeFirst()
     }
     val modes = listOf("點背景", "擦掉", "補回")
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.fillMaxSize().background(Color(0xFF2B2421)).statusBarsPadding().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 40.dp)) {
+    // 用 FullScreenDialog：一般 Dialog 拿不到系統列的高度，三鍵導覽列會擋住最下面的按鈕（使用者 12/17）
+    FullScreenDialog(onDismissRequest = onDismiss) {
+        Column(Modifier.fillMaxSize().background(Color(0xFF2B2421)).statusBarsPadding().navigationBarsPadding().padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("去背", style = MaterialTheme.typography.titleMedium, color = Color.White, modifier = Modifier.weight(1f))
                 TextButton(onClick = {
