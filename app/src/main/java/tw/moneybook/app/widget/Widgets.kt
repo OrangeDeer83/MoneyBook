@@ -132,7 +132,7 @@ suspend fun updateAllWidgets(context: Context) {
 
 class QuickAddWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val t = WTheme(palOf(loadData(context).prefs.palette))
+        val t = WTheme(palOf(loadData(context).prefs))
         provideContent {
             Box(
                 modifier = GlanceModifier.fillMaxSize().background(t.btn).cornerRadius(24.dp)
@@ -158,7 +158,7 @@ class QuickAddWidgetReceiver : GlanceAppWidgetReceiver() {
 class MonthWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val d = loadData(context)
-        val t = WTheme(palOf(d.prefs.palette))
+        val t = WTheme(palOf(d.prefs))
         val info = monthInfo(d)
         val mascot = d.prefs.mascot
         val mood = moodOf(d)
@@ -212,7 +212,7 @@ class MonthWidgetReceiver : GlanceAppWidgetReceiver() {
 class BudgetWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val d = loadData(context)
-        val t = WTheme(palOf(d.prefs.palette))
+        val t = WTheme(palOf(d.prefs))
         val info = monthInfo(d)
         provideContent {
             Column(
@@ -261,7 +261,7 @@ class BudgetWidgetReceiver : GlanceAppWidgetReceiver() {
 class ReimbWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val d = loadData(context)
-        val t = WTheme(palOf(d.prefs.palette))
+        val t = WTheme(palOf(d.prefs))
         val pending = d.bookTxns.pendingReimb()
         val outstanding = pending.sumOf { it.reimbOutstanding }
         // 還沒收齊的項目：（對象, 帳單日期）
@@ -309,7 +309,7 @@ class TemplateWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val d = loadData(context)
-        val t = WTheme(palOf(d.prefs.palette))
+        val t = WTheme(palOf(d.prefs))
         provideContent {
             val size = LocalSize.current
             Column(

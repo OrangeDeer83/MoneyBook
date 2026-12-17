@@ -37,7 +37,21 @@ object Contrast {
         return out
     }
 
-    private fun toHsl(c: Long): Triple<Double, Double, Double> {
+    /** 跟 darkenTo 相反：深色模式的字、主色太暗時一點一點調亮，直到在每個底色上都到 target */
+    fun lightenTo(c: Long, bgs: List<Long>, target: Double = TEXT): Long {
+        if (bgs.all { ratio(c, it) >= target }) return c
+        val (h, l0, s) = toHsl(c)
+        var l = l0
+        var out = c
+        while (l < 1.0 && bgs.any { ratio(out, it) < target }) {
+            l = minOf(1.0, l + 0.005)
+            out = fromHsl(h, l, s)
+        }
+        return out
+    }
+
+    /** 色相（0～1）、亮度、彩度 */
+    fun toHsl(c: Long): Triple<Double, Double, Double> {
         val r = ((c shr 16) and 0xFF) / 255.0
         val g = ((c shr 8) and 0xFF) / 255.0
         val b = (c and 0xFF) / 255.0
@@ -59,7 +73,7 @@ object Contrast {
         return Triple(h, l, s)
     }
 
-    private fun fromHsl(h: Double, l: Double, s: Double): Long {
+    fun fromHsl(h: Double, l: Double, s: Double): Long {
         fun part(m1: Double, m2: Double, hue0: Double): Double {
             val hue = ((hue0 % 1) + 1) % 1
             return when {

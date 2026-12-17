@@ -419,7 +419,7 @@ private fun WidgetTplDialog(d: AppData, init: List<Long>, onDone: (List<Long>) -
 fun WidgetPreview(d0: AppData, l: WLayout, wDp: Float, hDp: Float, pendN: Int) {
     val cute = LocalCute.current
     val d = d0.forWidget(l)
-    val c = wColors(palOf(d0.prefs.palette), l, cute.dark)
+    val c = wColors(palOf(d0.prefs), l, cute.dark)
     BoxWithConstraints(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(cute.sub.copy(alpha = 0.45f)).padding(12.dp)
             .semantics { contentDescription = "小工具預覽" },

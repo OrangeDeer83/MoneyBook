@@ -53,6 +53,89 @@ val Palettes: List<Pal> = listOf(
 
 fun palOf(key: String): Pal = Palettes.firstOrNull { it.key == key } ?: Palettes[0]
 
+/** 自訂配色的 key（Prefs.palette 是這個時用 Prefs.customPal） */
+const val CUSTOM_PAL = "custom"
+
+/** 目前用的配色：選了自訂配色就照 autoPal 算，其他照 key 找（舊版 App 不認得 custom，會用奶茶可可） */
+fun palOf(p: tw.moneybook.app.Prefs): Pal =
+    if (p.palette == CUSTOM_PAL) p.customPal?.let { autoPal(it) } ?: Palettes[0] else palOf(p.palette)
+
+/** 兩個色相（0～1）差幾度 */
+private fun hueDist(a: Double, deg: Double): Double {
+    val d = Math.abs(a * 360 - deg) % 360
+    return minOf(d, 360 - d)
+}
+
+private fun hsl(h: Double, l: Double, s: Double): Long = Contrast.fromHsl(((h % 1) + 1) % 1, l.coerceIn(0.0, 1.0), s.coerceIn(0.0, 1.0))
+
+/** 背景只能是淺色（亮度至少 0.85）：深的請用深色模式，字才放得上去 */
+fun customBg(c: Long): Long {
+    val (h, l, s) = Contrast.toHsl(c)
+    return if (l >= 0.85) c else hsl(h, 0.85, s)
+}
+
+/** 點綴色自動算：和諧＝色相轉 30 度的鄰近色，活潑＝轉 150 度的對比色，都是粉彩一點 */
+fun autoAccent(primary: Long, mode: Int): Long {
+    val (h, _, s) = Contrast.toHsl(primary)
+    return hsl(h + (if (mode == 1) 150.0 else 30.0) / 360, 0.74, minOf(1.0, s * 0.9 + 0.25))
+}
+
+/** 收入、支出自動的顏色：綠、紅；主色本身是綠的收入換藍綠，主色是紅橘的支出換粉紅或橘，才分得出來 */
+fun autoInc(primary: Long): Long = if (hueDist(Contrast.toHsl(primary).first, 145.0) < 35) 0xFF3FA0C0 else 0xFF4FA774
+fun autoExp(primary: Long): Long {
+    val h = Contrast.toHsl(primary).first
+    return if (hueDist(h, 6.0) < 30) (if (hueDist(h, 350.0) > 20) 0xFFE06A9A else 0xFFE08A4B) else 0xFFE0675B
+}
+
+/** 自動算的背景：主色的色相，很淡 */
+fun autoBg(primary: Long): Long {
+    val (h, _, s) = Contrast.toHsl(primary)
+    return hsl(h, 0.955, minOf(s, 0.55))
+}
+
+/**
+ * 自訂配色 → 一整套配色（使用者 12/17，規則見草圖 ci-out/auto_pal.png）：
+ * 背景、卡片、淡色底＝同色相很淡；字＝同色相很深很灰；點綴＝鄰近色或對比色；深色模式＝同色相很暗。
+ * 進階裡自己挑的（點綴、背景、收入、支出）照用；淺色模式的字之後還會由 lightText 調深，深色模式在這裡調亮到 4.5
+ */
+fun autoPal(c: tw.moneybook.app.CustomPal): Pal {
+    val (h, l, s) = Contrast.toHsl(c.primary)
+    val bg = if (c.bg != 0L) customBg(c.bg) else autoBg(c.primary)
+    val (bh, bl, bs) = Contrast.toHsl(bg)
+    // 卡片、淡色底、字跟著背景的色相（背景是灰的就跟著主色）
+    val nh = if (c.bg != 0L && bs > 0.05) bh else h
+    val ns = if (c.bg != 0L) bs else s
+    val card = hsl(nh, maxOf(bl, 0.99), minOf(ns, 0.8))
+    val soft = hsl(nh, minOf(bl, 0.955) - 0.08, minOf(ns, 0.6))
+    val ink = Contrast.darkenTo(hsl(nh, 0.25, minOf(ns, 0.25)), listOf(bg, card, soft))
+    val sub = hsl(nh, 0.52, minOf(ns, 0.15))
+    val inc = if (c.inc != 0L) c.inc else autoInc(c.primary)
+    val exp = if (c.exp != 0L) c.exp else autoExp(c.primary)
+    val out = if (hueDist(h, 245.0) < 40) 0xFFD9A441 else 0xFF9C8FD0
+    // 深色模式
+    val dBg = hsl(nh, 0.11, minOf(ns, 0.25))
+    val dCard = hsl(nh, 0.155, minOf(ns, 0.25))
+    val dSoft = hsl(nh, 0.22, minOf(ns, 0.3))
+    val darks = listOf(dBg, dCard)
+    fun light(c0: Long, add: Double, min: Double): Long {
+        val (ch, cl, cs) = Contrast.toHsl(c0)
+        return Contrast.lightenTo(hsl(ch, maxOf(cl + add, min), cs), darks)
+    }
+    return Pal(
+        CUSTOM_PAL, c.name.ifBlank { "我的配色" },
+        primary = c.primary,
+        accent2 = if (c.accent != 0L) c.accent else autoAccent(c.primary, c.accentMode),
+        bg = bg, card = card, soft = soft, ink = ink, sub = sub,
+        dPrimary = Contrast.lightenTo(hsl(h, minOf(0.78, l + 0.13), s), darks),
+        dBg = dBg, dCard = dCard, dSoft = dSoft,
+        dInk = Contrast.lightenTo(hsl(nh, 0.92, minOf(ns, 0.45)), darks),
+        dSub = Contrast.lightenTo(hsl(nh, 0.66, minOf(ns, 0.2)), darks),
+        inc = inc, exp = exp,
+        dInc = light(inc, 0.12, 0.62), dExp = light(exp, 0.1, 0.65),
+        out = out, dOut = light(out, 0.1, 0.75),
+    )
+}
+
 /**
  * 淺色模式「當文字用」的顏色（合規檢查第 14 項，使用者 12/5 選乙：只調字；按鈕上的字後來改選 B：白字、底色到 3）：
  * 同一個顏色只降亮度，降到在背景、卡片、淡色底上都有 4.5。

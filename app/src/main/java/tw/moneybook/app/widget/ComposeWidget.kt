@@ -123,7 +123,7 @@ class ComposeWidget : GlanceAppWidget() {
             // 記下系統回報的大小：長按 → 設定打開排版頁時，預覽用這個大小（每個版本都會跑這裡，不能記版本的高）
             if (wid != 0 && reported != null) WidgetBinds.setSize(context, wid, reported.first.toInt(), reported.second.toInt())
             if (l == null) {
-                val c = GColors(WBlocks.example(0, "", d0), palOf(d0.prefs.palette))
+                val c = GColors(WBlocks.example(0, "", d0), palOf(d0.prefs))
                 Column(
                     GlanceModifier.fillMaxSize().background(c.bg).cornerRadius(android.R.dimen.system_app_widget_background_radius)
                         .padding(14.dp).clickable(openApp(context, "widgets")),
@@ -159,7 +159,7 @@ private fun portraitSize(o: android.os.Bundle?): Pair<Float, Float>? {
 
 @Composable
 private fun Body(context: Context, d: AppData, l: WLayout, pendN: Int, wDp: Float, hDp: Float) {
-    val c = GColors(l, palOf(d.prefs.palette))
+    val c = GColors(l, palOf(d.prefs))
     val f = WBlocks.fontScale(l.font)
     val tplN = WBlocks.tplIds(d, l.opts).size
     val p = WBlocks.plan(l, tplN, hDp)

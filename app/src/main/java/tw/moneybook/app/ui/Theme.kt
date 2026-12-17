@@ -99,8 +99,7 @@ private val AppShapes = Shapes(
 )
 
 @Composable
-fun MoneyTheme(paletteKey: String, dark: Boolean, content: @Composable () -> Unit) {
-    val p = palOf(paletteKey)
+fun MoneyTheme(p: Pal, dark: Boolean, content: @Composable () -> Unit) {
     val t = p.lightText()
     val scheme = if (dark) {
         val primary = Color(p.dPrimary)

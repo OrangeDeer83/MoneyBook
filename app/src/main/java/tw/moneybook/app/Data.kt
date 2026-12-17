@@ -339,6 +339,23 @@ data class Prefs(
     val hideAmounts: Boolean = false,
     /** 年度回顧（見 YearReview.kt）：首頁的泡泡點過或關掉的是哪一年（0＝都還沒），那一年就不再冒 */
     val reviewSeen: Int = 0,
+    /** 自訂配色（見 ui/Palettes.kt 的 autoPal）；palette 是 "custom" 時用這一套，沒建過是 null */
+    val customPal: CustomPal? = null,
+)
+
+/**
+ * 自訂配色（使用者 12/17，草圖 ci-out/custom_color.png、auto_pal.png）：只存使用者挑的顏色，
+ * 其他（卡片、淡色底、字、深色模式）由 autoPal 照規則算。顏色是 0xAARRGGBB，0 表示「沒挑、自動算」
+ */
+data class CustomPal(
+    val name: String = "我的配色",
+    val primary: Long = 0xFF468CC8,
+    /** 點綴色自動算的方式：0 和諧（鄰近色）、1 活潑（對比色） */
+    val accentMode: Int = 0,
+    val accent: Long = 0L,
+    val bg: Long = 0L,
+    val inc: Long = 0L,
+    val exp: Long = 0L,
 )
 
 data class AppData(

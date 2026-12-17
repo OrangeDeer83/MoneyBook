@@ -174,6 +174,12 @@ object Codec {
                 .put("lockOn", p.lockOn).put("lockAfter", p.lockAfter).put("lockSecure", p.lockSecure)
                 .put("lockWidgets", p.lockWidgets).put("hideAmounts", p.hideAmounts)
                 .put("reviewSeen", p.reviewSeen)
+                .apply {
+                    p.customPal?.let { c ->
+                        put("customPal", JSONObject().put("name", c.name).put("primary", c.primary).put("accentMode", c.accentMode)
+                            .put("accent", c.accent).put("bg", c.bg).put("inc", c.inc).put("exp", c.exp))
+                    }
+                }
         )
         return root.toString()
     }
@@ -351,6 +357,17 @@ object Codec {
             lockWidgets = po.optBoolean("lockWidgets", false),
             hideAmounts = po.optBoolean("hideAmounts", false),
             reviewSeen = po.optInt("reviewSeen", 0),
+            customPal = po.optJSONObject("customPal")?.let { o ->
+                CustomPal(
+                    name = o.optString("name", "我的配色"),
+                    primary = o.optLong("primary", 0xFF468CC8),
+                    accentMode = o.optInt("accentMode", 0),
+                    accent = o.optLong("accent", 0L),
+                    bg = o.optLong("bg", 0L),
+                    inc = o.optLong("inc", 0L),
+                    exp = o.optLong("exp", 0L),
+                )
+            },
         )
         val settles = objects(root.optJSONArray("settles")) { o ->
             Settle(

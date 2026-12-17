@@ -81,7 +81,7 @@ class WidgetConfigActivity : ComponentActivity() {
                 2 -> true
                 else -> isSystemInDarkTheme()
             }
-            MoneyTheme(d.prefs.palette, dark) {
+            MoneyTheme(tw.moneybook.app.ui.palOf(d.prefs), dark) {
                 val cute = LocalCute.current
                 var pick by remember { mutableLongStateOf(d.widgetLayouts.firstOrNull { it.id == cur }?.id ?: d.widgetLayouts.first().id) }
                 Box(Modifier.fillMaxSize().clickable { finish() }, contentAlignment = Alignment.Center) {

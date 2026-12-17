@@ -2214,6 +2214,8 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
     // ───────── 外觀 ─────────
 
     fun setPalette(key: String) = update { it.copy(prefs = it.prefs.copy(palette = key)) }
+    /** 自訂配色（使用者 12/17）：存起來並換成這一套 */
+    fun setCustomPal(c: CustomPal) = update { it.copy(prefs = it.prefs.copy(customPal = c, palette = tw.moneybook.app.ui.CUSTOM_PAL)) }
     fun setMascot(key: String) = update {
         it.copy(prefs = it.prefs.copy(mascot = key, mascotLast = if (key != "none") key else it.prefs.mascotLast))
     }

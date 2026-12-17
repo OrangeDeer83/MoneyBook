@@ -123,7 +123,9 @@ class MainActivity : ComponentActivity() {
                 onDispose {}
             }
             CompositionLocalProvider(LocalAuth provides { title, cb -> authenticate(title, cb) }) {
-                MoneyTheme(prefs.palette, dark) {
+                // 自訂配色要照規則算一整套，配色有變才重算
+                val pal = androidx.compose.runtime.remember(prefs.palette, prefs.customPal) { tw.moneybook.app.ui.palOf(prefs) }
+                MoneyTheme(pal, dark) {
                     MoneyApp(vm, openRequest.value) { openRequest.value = null }
                 }
             }
