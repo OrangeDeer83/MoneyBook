@@ -10413,6 +10413,7 @@ def t_custom_palette():
     else:
         d.check("找到完成鍵", False)
     d.back()
+    d.tap_text("不儲存", timeout=8)
     d.time.sleep(1)
     # 再進來修改：內容都還在，沒改直接返回不會問
     f.me_page("外觀與吉祥物")
