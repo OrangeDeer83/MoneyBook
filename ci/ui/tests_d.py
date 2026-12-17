@@ -10499,8 +10499,9 @@ def t_loan_budget():
     d.tap(d.wait(lambda n: n.desc == "記 信貸還款", 8, "記"))
     # 每期金額是 App 照欠款算好填的（沒自己改），本金多少不管，利息 $600
     try:
-        d.wait_text("＋利息 $600", exact=False, timeout=6)
-        d.check("提示「已記 信貸還款 第 4/24 期：還本金…＋利息 $600」", d.has(d.nodes(), "已記 信貸還款 第 4/24 期：還本金", False))
+        # 首頁提醒本身也寫「本金…＋利息 $600」，要等「已記」開頭的提示
+        t = d.wait(lambda n: n.text.startswith("已記 信貸還款 第 4/24 期：還本金"), 6, "已記提示")
+        d.check("提示「已記 信貸還款 第 4/24 期：還本金…＋利息 $600」", t.text.endswith("＋利息 $600"), t.text)
     except TimeoutError:
         d.check("提示「已記 信貸還款 第 4/24 期：還本金…＋利息 $600」", False, pend_texts(d.nodes()))
     d.time.sleep(1)
