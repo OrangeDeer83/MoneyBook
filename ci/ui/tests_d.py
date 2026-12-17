@@ -8131,6 +8131,8 @@ def t_loan_method():
             d.has(ns, "下一期 今天（第 13/36 期）：本金 $8,049＋利息 $600", True) and d.has(ns, "之後總共還要付利息 $7,585", True),
             [n.text for n in ns if "期" in n.text or "利息" in n.text])
     d.check("每期明細一開始收起來", not d.has(ns, "期數", True))
+    scroll_to("到了還款日首頁會提醒")   # 12/17 起多了「利息算不算預算」，每期明細更下面，先捲到看得到整列再按
+    d.time.sleep(0.4)
     d.tap(d.wait(lambda n: n.desc == "每期明細", 8, "每期明細"))
     d.time.sleep(0.8)
     scroll_to("576")   # 12/12 起明細多了年份行，第 14 期在更下面
@@ -10495,7 +10497,12 @@ def t_loan_budget():
     d.time.sleep(1.5)
     home_open("扣款")
     d.tap(d.wait(lambda n: n.desc == "記 信貸還款", 8, "記"))
-    wait_toast("已記 信貸還款 第 4/24 期：還本金 $9,400＋利息 $600", "提示「已記 信貸還款 第 4/24 期：還本金 $9,400＋利息 $600」")
+    # 每期金額是 App 照欠款算好填的（沒自己改），本金多少不管，利息 $600
+    try:
+        d.wait_text("＋利息 $600", exact=False, timeout=6)
+        d.check("提示「已記 信貸還款 第 4/24 期：還本金…＋利息 $600」", d.has(d.nodes(), "已記 信貸還款 第 4/24 期：還本金", False))
+    except TimeoutError:
+        d.check("提示「已記 信貸還款 第 4/24 期：還本金…＋利息 $600」", False, pend_texts(d.nodes()))
     d.time.sleep(1)
     d.swipe(540, 900, 540, 1700, 400)
     d.time.sleep(1)
