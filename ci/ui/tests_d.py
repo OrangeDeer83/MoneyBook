@@ -10517,3 +10517,81 @@ def t_loan_budget():
     d.time.sleep(0.6)
     ns = d.shot("改回算預算")
     d.check("改回算預算：說明換回來，提示只改之後記的", d.has(ns, in_desc, True) and d.has(ns, later, True), [n.text for n in ns if n.text][:30])
+
+
+def nav_bar_top():
+    """導覽列（三鍵或手勢列）最上面的 y；找不到回傳 None"""
+    import re
+    out = d.sh("dumpsys window")
+    tops = [int(m.group(2)) for m in re.finditer(r"type=navigationBars frame=\[(\d+),(\d+)\]\[(\d+),(\d+)\]", out) if int(m.group(4)) > int(m.group(2))]
+    return min(tops) if tops else None
+
+
+def button_boxes(ns, labels):
+    """每個文字所在的可以點的方塊（Compose 的按鈕本體沒有文字，文字是裡面的子節點）"""
+    out = {}
+    for lab in labels:
+        t = d.first(ns, lab, True)
+        if t is None:
+            continue
+        boxes = [n for n in ns if n.clickable and n.x1 <= t.cx <= n.x2 and n.y1 <= t.cy <= n.y2]
+        out[lab] = min(boxes, key=lambda n: (n.x2 - n.x1) * (n.y2 - n.y1)) if boxes else t
+    return out
+
+
+@case(D, "三鍵導覽列：調整圖示範圍、去背、加貼紙最下面的按鈕不會被導覽列擋住", visual=True)
+def t_pic_threebutton():
+    # 使用者 12/17 截圖：功能列（三鍵導覽列）的使用者，調整圖示範圍的「完成」被擋住；一般 Dialog 拿不到系統列高度，改用 FullScreenDialog
+    orig = d.sh("cmd overlay list").splitlines()
+    was = next((l.split()[-1] for l in orig if "navbar" in l and "[x]" in l), None)
+    d.sh("cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton")
+    d.time.sleep(3)
+    try:
+        d.fresh(f.base_seed())
+        push_test_picture()
+        top = nav_bar_top()
+        d.check("切成三鍵導覽列（量得到導覽列的位置）", top is not None, d.sh("cmd overlay list | grep navbar"))
+        to_main()
+        f.me_page("分類管理")
+        find_scroll("餐飲")
+        d.tap_text("餐飲", exact=True)
+        d.wait_text("編輯分類", timeout=8)
+        ns = d.nodes()
+        icon = next((n for n in ns if n.clickable and n.cy < (d.first(ns, "名稱", True) or ns[-1]).cy + 80 and n.x2 - n.x1 < 260 and n.cx < 400), None)
+        if icon:
+            d.tap(icon)
+            d.time.sleep(1)
+        d.tap_text("自己的", exact=True)
+        d.time.sleep(0.8)
+        d.tap_text("從相簿選一張", exact=True)
+        d.time.sleep(3)
+        pick_first_picture("選相片")
+        top = nav_bar_top() or top or 10 ** 6
+
+        def check_bottom(title, labels):
+            ns = d.shot(title)
+            bx = button_boxes(ns, labels)
+            ok = len(bx) == len(labels) and all(b.y2 <= top for b in bx.values())
+            d.check(f"{title}：{'、'.join(labels)}整個在導覽列（y={top}）上面", ok, {k: (b.y1, b.y2) for k, b in bx.items()})
+
+        d.wait_text("調整圖示範圍", timeout=10)
+        d.time.sleep(0.8)
+        check_bottom("調整圖示範圍", ["重來", "完成"])
+        d.tap_text("完成", exact=True)
+        d.wait_text("不去背", timeout=8)
+        d.time.sleep(0.8)
+        check_bottom("去背", ["完成"])
+        d.tap_text("不去背", exact=True)
+        d.wait_text("加貼紙、文字", timeout=8)
+        d.time.sleep(0.8)
+        check_bottom("加貼紙", ["略過", "完成"])
+        d.tap_text("略過", exact=True)
+        d.time.sleep(1.2)
+        ns = d.shot("回到編輯分類")
+        d.check("按得到略過，回到編輯分類", d.has(ns, "編輯分類", True))
+    finally:
+        if was:
+            d.sh(f"cmd overlay enable-exclusive --category {was}")
+        else:
+            d.sh("cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural")
+        d.time.sleep(2)
