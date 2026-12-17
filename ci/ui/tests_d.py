@@ -10303,3 +10303,139 @@ def t_land_rail_right():
                 [(n.text, n.cx) for n in ns if n.text][:25])
     finally:
         land(False)
+
+
+@case(D, "自訂配色：外觀與吉祥物 → ＋ 自訂配色，只挑主色就自動配好（有預覽、和諧／活潑），挑色畫面有色票、色相、深淺、色碼，太淡會提醒；進階可以自己挑點綴、背景、收入、支出並對調收支；完成後換成這套、按鈕變成挑的顏色，再進來「修改」內容都還在", visual=True)
+def t_custom_palette():
+    d.fresh(f.base_seed())
+    f.me_page("外觀與吉祥物")
+    d.wait_text("配色", timeout=10)
+    for _ in range(6):
+        if d.has(d.nodes(), "＋ 自訂配色", True):
+            break
+        d.scroll_down(1)
+    ns = d.shot("外觀：＋ 自訂配色")
+    d.check("配色清單下面有「＋ 自訂配色」", d.has(ns, "＋ 自訂配色", True))
+    d.tap_text("＋ 自訂配色")
+    d.wait(lambda n: n.desc == "配色預覽", 10, "自訂配色頁")
+    d.time.sleep(1)
+    ns = d.shot("自訂配色頁")
+    d.check("有預覽、名字、主色、和諧／活潑、進階", d.has(ns, "名字", True) and d.has(ns, "主色", True)
+            and d.has(ns, "和諧（鄰近色）", True) and d.has(ns, "活潑（對比色）", True), [n.text for n in ns if n.text][:30])
+    d.tap_text("深色")
+    d.time.sleep(0.6)
+    d.shot("預覽切到深色")
+    d.tap_text("淺色")
+    # 挑主色
+    d.tap_text("主色")
+    d.wait_text("挑主色", timeout=10)
+    d.time.sleep(1)
+    ns = d.shot("挑主色")
+    d.check("挑色畫面：色票、色相、深淺、色碼", sum(1 for n in ns if n.desc.startswith("顏色 #")) >= 12 and any(n.desc == "色相" for n in ns)
+            and any(n.desc == "深淺" for n in ns) and d.has(ns, "色碼（會的人可以直接打）", True), [n.desc for n in ns if n.desc][:30])
+    hexf = [e for e in d.edits() if e.text.startswith("#")]
+    d.check("色碼欄位是目前的主色（奶茶 #B07F57）", bool(hexf) and hexf[0].text == "#B07F57", [e.text for e in d.edits()])
+    if hexf:
+        d.fill(hexf[0], "FFE680")
+        d.hide_ime()
+        d.time.sleep(0.8)
+    ns = d.shot("很淡的黃：提醒")
+    d.check("很淡的黃：提醒按鈕上的白字不清楚、會自動加深", d.has(ns, "這個顏色比較淡，按鈕上的白字不太清楚，會自動加深一點", True))
+    hexf = [e for e in d.edits() if e.text in ("FFE680", "#FFE680")]
+    if hexf:
+        d.fill(hexf[0], "2E6DA4")
+        d.hide_ime()
+        d.time.sleep(0.8)
+    ns = d.shot("深藍：看得清楚")
+    d.check("深藍：按鈕上的白字看得清楚", d.has(ns, "按鈕上的白字看得清楚", True))
+    # 點色票也可以（點一下再改回色碼）
+    d.tap_text("好了")
+    d.wait(lambda n: n.desc == "配色預覽", 10, "回到自訂配色")
+    d.time.sleep(0.8)
+    ns = d.shot("主色換成 #2E6DA4")
+    d.check("主色那列寫 #2E6DA4", any("#2E6DA4" in n.text for n in ns), [n.text for n in ns if "#" in n.text])
+    d.tap_text("活潑（對比色）")
+    # 進階
+    for _ in range(4):
+        if d.has(d.nodes(), "進階：自己挑點綴、背景、收入、支出", True):
+            break
+        d.scroll_down(1)
+    d.tap_text("進階：自己挑點綴、背景、收入、支出")
+    d.time.sleep(0.8)
+    for _ in range(4):
+        if d.has(d.nodes(), "收入、支出顏色對調", True):
+            break
+        d.scroll_down(1)
+    ns = d.shot("進階展開")
+    d.check("進階：點綴色、背景、收入、支出都在，沒挑的寫「自動」", all(d.has(ns, x, True) for x in ("點綴色", "背景", "收入", "支出"))
+            and sum(1 for n in ns if n.text == "自動") >= 2, [n.text for n in ns if n.text][:40])
+    d.tap_text("收入、支出顏色對調")
+    d.time.sleep(0.8)
+    ns = d.shot("對調收支")
+    d.check("對調後收入、支出都變成自己挑的（有「改回自動」）", sum(1 for n in ns if n.text == "改回自動") >= 2, [n.text for n in ns if n.text][:40])
+    d.check("對調後收入是紅的 #E0675B", any("收入金額、圖表・#E0675B" in n.text for n in ns), [n.text for n in ns if "#" in n.text])
+    # 名字
+    d.scroll_up(3)
+    name = [e for e in d.edits() if not e.text.startswith("#")]
+    if name:
+        d.fill(name[0], "Sea")
+        d.hide_ime()
+    for _ in range(6):
+        if d.has(d.nodes(), "完成", True):
+            break
+        d.scroll_down(1)
+    d.tap_text("完成", lowest=True)
+    d.wait_text("外觀與吉祥物", timeout=10)
+    d.time.sleep(1)
+    for _ in range(6):
+        if d.has(d.nodes(), "Sea", True):
+            break
+        d.scroll_down(1)
+    ns = d.shot("外觀：我的配色 Sea 選好了")
+    sea = d.first(ns, "Sea")
+    d.check("配色清單有 Sea、打勾、有「修改」", bool(sea) and any(n.text == "✓" and abs(n.cy - sea.cy) < 40 for n in ns)
+            and any(n.text == "修改" and abs(n.cy - sea.cy) < 40 for n in ns), [(n.text, n.cy) for n in ns if n.text][:30])
+    d.check("沒有「＋ 自訂配色」了（只有一套）", not d.has(ns, "＋ 自訂配色", True))
+    # 按鈕變成挑的顏色：記一筆的完成鍵底色 #2E6DA4
+    d.tap_back()
+    f.tab("明細")
+    f.open_add()
+    f.keypad("5")
+    ns = d.shot("記一筆（自訂配色）")
+    png = _last_png()
+    ok = [n for n in ns if n.text == "完成"]
+    if ok:
+        n = max(ok, key=lambda n: n.cy)
+        from PIL import Image
+        im = Image.open(png).convert("RGB")
+        px = im.getpixel((n.x1 + 4, max(n.y1 - 10, 0)))
+        d.check("完成鍵的底色是挑的主色 #2E6DA4", all(abs(a - b) <= 6 for a, b in zip(px, (0x2E, 0x6D, 0xA4))), _hex(px))
+    else:
+        d.check("找到完成鍵", False)
+    d.back()
+    d.time.sleep(1)
+    # 再進來修改：內容都還在，沒改直接返回不會問
+    f.me_page("外觀與吉祥物")
+    d.wait_text("配色", timeout=10)
+    for _ in range(6):
+        if d.has(d.nodes(), "Sea", True):
+            break
+        d.scroll_down(1)
+    ns = d.nodes()
+    sea = d.first(ns, "Sea")
+    mod = [n for n in ns if n.text == "修改" and sea and abs(n.cy - sea.cy) < 40]
+    if mod:
+        d.tap(mod[0])
+    d.wait(lambda n: n.desc == "配色預覽", 10, "自訂配色頁")
+    d.time.sleep(1)
+    ns = d.shot("再進來修改")
+    d.check("名字 Sea、主色 #2E6DA4 都還在", any(e.text == "Sea" for e in d.edits()) and any("#2E6DA4" in n.text for n in ns))
+    for _ in range(4):
+        if d.has(d.nodes(), "改回自動", True):
+            break
+        d.scroll_down(1)
+    d.check("進階自己挑的收入、支出還在（展開著、有改回自動）", d.has(d.nodes(), "改回自動", True))
+    d.tap_back()
+    d.time.sleep(1)
+    ns = d.shot("沒改直接返回")
+    d.check("沒改：直接回到外觀，不問", not d.has(ns, "還沒儲存", True) and d.has(ns, "Sea", True))
