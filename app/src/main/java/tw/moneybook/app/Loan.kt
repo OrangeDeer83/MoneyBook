@@ -130,7 +130,18 @@ val LoanSplit.pay: Long get() = principal + interest
 /** 「第 13/60 期」 */
 fun LoanSplit.periodText(): String = "第 $index/$total 期"
 
-/** 這一期要記的記錄：轉帳到貸款帳戶（還本金）＋利息支出（沒有利息就只有轉帳）；都加 #訂閱 */
+/** 這筆貸款的利息算不算預算外（[Sub.loanBudget] 沒設就看利息分類） */
+fun AppData.loanInterestOut(s: Sub): Boolean = when (s.loanBudget) {
+    1 -> true
+    2 -> false
+    else -> categoryOutOfBudget(s.categoryId ?: interestCatId())
+}
+
+/** 設定頁選了「不算預算」（out）要存的值：和利息分類一樣就存 0（跟著分類） */
+fun AppData.loanBudgetOf(catId: Long?, out: Boolean): Int =
+    if (out == categoryOutOfBudget(catId ?: interestCatId())) 0 else if (out) 1 else 2
+
+/** 這一期要記的記錄：轉帳到貸款帳戶（還本金）＋利息支出（沒有利息就只有轉帳）；都加 #訂閱；利息照 [Sub.loanBudget] 標預算外 */
 fun AppData.loanTxns(s: Sub, day: Long, startId: Long): List<Txn> {
     val sp = loanSplit(s, day)
     val loanName = s.loanAcc?.let { accMap[it] }?.name ?: s.name
@@ -147,7 +158,7 @@ fun AppData.loanTxns(s: Sub, day: Long, startId: Long): List<Txn> {
         Txn(
             id = startId + 1, bookId = s.bookId, type = TxType.EXPENSE, amount = sp.interest,
             categoryId = s.categoryId, accountId = s.accountId, toAccountId = null,
-            day = day, note = "$loanName ${sp.periodText()} 利息", tags = tags,
+            day = day, note = "$loanName ${sp.periodText()} 利息", tags = tags, budgetOut = s.loanBudget,
         )
     )
     return out

@@ -62,6 +62,9 @@ import tw.moneybook.app.loanOweAcc
 import tw.moneybook.app.loanPmt
 import tw.moneybook.app.loanSchedule
 import tw.moneybook.app.pay
+import tw.moneybook.app.loanInterestOut
+import tw.moneybook.app.loanBudgetOf
+import tw.moneybook.app.categoryOutOfBudget
 
 /*
  * 貸款每月還款的畫面（使用者 12/8，草圖 ci-out/loan_inst.png ②④；資料和計算見 Loan.kt）
@@ -143,6 +146,8 @@ fun LoanPlanScreen(vm: MoneyViewModel, accId: Long, onClose: () -> Unit) {
     var next by rememberSaveable { mutableStateOf(info?.next ?: orig?.start) }
     var rateText by rememberSaveable { mutableStateOf(orig?.loanRate?.takeIf { it > 0 }?.let { loanRateText(it) } ?: "") }
     var catId by rememberSaveable { mutableStateOf(orig?.categoryId ?: d.interestCatId()) }
+    // 利息算不算預算（使用者 12/17，草圖 ci-out/loan_budget.png ①）：新設定預設跟著利息分類（一般是算預算）
+    var budOut by rememberSaveable { mutableStateOf(orig?.let { d.loanInterestOut(it) } ?: d.categoryOutOfBudget(d.interestCatId())) }
     var dialog by remember { mutableStateOf("") }
 
     val pay = payAcc?.let { d.accMap[it] }
@@ -174,6 +179,7 @@ fun LoanPlanScreen(vm: MoneyViewModel, accId: Long, onClose: () -> Unit) {
             categoryId = catId, accountId = payAcc, freq = Sub.FREQ_MONTH, every = 1, days = listOf(dom), start = n,
             endMode = Sub.END_COUNT, endCount = (total - paid).coerceAtLeast(1), doneUntil = n - 1,
             icon = loan.emoji, loanAcc = loan.id, loanPaid = paid.coerceAtLeast(0), loanRate = rate ?: 0, loanMethod = method, loanDays = byDays,
+            loanBudget = d.loanBudgetOf(catId, budOut),
             paused = false,
         )
         // 本金平均攤還每期金額會變：存下一期的金額（清單、每月固定支出用的大概金額）
@@ -245,6 +251,21 @@ fun LoanPlanScreen(vm: MoneyViewModel, accId: Long, onClose: () -> Unit) {
                     if (byDays) "還欠的本金 × 年利率 × 這期天數 ÷ 365，其餘算還本金。上次扣款到這次有幾天就算幾天，30 天和 31 天的月份利息會差一點（大部分銀行這樣算）"
                     else "還欠的本金 × 年利率 ÷ 12，其餘算還本金。每個月天數不同也算一樣",
                     style = MaterialTheme.typography.bodySmall, color = cute.sub, modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+                )
+            }
+            LField("利息算不算預算") {
+                ChipRow {
+                    CuteChip("算預算", !budOut, { budOut = false })
+                    CuteChip("不算預算（預算外）", budOut, { budOut = true }, color = cute.out, onColor = cute.onOut)
+                }
+                Text(
+                    if (budOut) "每期記下來的利息會標成預算外，不會吃掉每個月的預算；統計、支出總額照樣會算。本金是轉帳，本來就不算預算"
+                    else "每期記下來的利息算進每個月的預算。本金是轉帳，本來就不算預算",
+                    style = MaterialTheme.typography.bodySmall, color = cute.sub, modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+                )
+                if (orig != null && budOut != d.loanInterestOut(orig)) Text(
+                    "只改之後記的；以前記的利息要改，請自己進那筆記錄按「預算外」。",
+                    style = MaterialTheme.typography.bodySmall, color = cute.sub, modifier = Modifier.padding(start = 4.dp, top = 2.dp),
                 )
             }
             if (method == LOAN_EQ_PAY) LField("每期還多少（本金＋利息）") {

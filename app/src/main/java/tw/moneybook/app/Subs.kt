@@ -54,6 +54,11 @@ data class Sub(
     val loanMethod: Int = 0,
     /** 貸款：利息照實際天數算（還欠的本金 × 年利率 × 這期天數 ÷ 365，使用者 12/12，草圖 ci-out/loan_days.png）；false＝每個月一樣（÷ 12，舊資料） */
     val loanDays: Boolean = false,
+    /**
+     * 貸款：利息算不算預算（使用者 12/17，草圖 ci-out/loan_budget.png ①）：0＝跟著利息分類、1＝預算外、2＝算預算；
+     * 記下來的利息照這個設 Txn.budgetOut。改了只影響之後記的（使用者選「只改之後的」）
+     */
+    val loanBudget: Int = 0,
 ) {
     val isForeign: Boolean get() = cur.isNotEmpty()
 
@@ -239,7 +244,7 @@ object SubCodec {
                     .put("endMode", s.endMode).put("endCount", s.endCount).put("endDay", s.endDay)
                     .put("paused", s.paused).put("doneUntil", s.doneUntil).put("doneDays", JSONArray(s.doneDays))
                     .apply { if (s.icon.isNotEmpty()) put("icon", s.icon); if (s.shop.isNotEmpty()) put("shop", s.shop) }
-                    .apply { if (s.loanAcc != null) put("loanAcc", s.loanAcc).put("loanPaid", s.loanPaid).put("loanRate", s.loanRate).put("loanMethod", s.loanMethod).put("loanDays", s.loanDays) }
+                    .apply { if (s.loanAcc != null) put("loanAcc", s.loanAcc).put("loanPaid", s.loanPaid).put("loanRate", s.loanRate).put("loanMethod", s.loanMethod).put("loanDays", s.loanDays).put("loanBudget", s.loanBudget) }
             )
         }
     }
@@ -276,6 +281,7 @@ object SubCodec {
                     loanRate = o.optInt("loanRate", 0).coerceAtLeast(0),
                     loanMethod = if (o.optInt("loanMethod", 0) == LOAN_EQ_PRIN) LOAN_EQ_PRIN else LOAN_EQ_PAY,
                     loanDays = o.optBoolean("loanDays", false),
+                    loanBudget = o.optInt("loanBudget", 0).takeIf { it in 0..2 } ?: 0,
                     doneUntil = o.optLong("doneUntil", start - 1),
                     doneDays = o.optJSONArray("doneDays")?.let { d -> (0 until d.length()).map { d.optLong(it) } } ?: emptyList(),
                 )
