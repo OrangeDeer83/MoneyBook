@@ -190,7 +190,7 @@ fun MeScreen(vm: MoneyViewModel, open: (String) -> Unit) {
                         if (d.prefs.hideAmounts) "金額蓋起來" else null,
                     ).joinToString("・").ifEmpty { "開 App 要解鎖、把金額蓋起來" },
                 ) { open("privacy") }
-                MenuRow("vec:palette", "外觀與吉祥物", "${palOf(d.prefs.palette).name}・" + (if (mascot == "none") "不顯示吉祥物" else mascotDefaultName(mascot))) { open("appearance") }
+                MenuRow("vec:palette", "外觀與吉祥物", "${palOf(d.prefs).name}・" + (if (mascot == "none") "不顯示吉祥物" else mascotDefaultName(mascot))) { open("appearance") }
                 MenuRow("vec:save", "備份與匯入匯出", "備份檔、CSV、清除所有資料") { open("data") }
                 MenuRow("vec:info", "關於記帳本", "隱私說明、免責聲明、開源授權") { open("about") }
             }
@@ -1399,7 +1399,7 @@ private fun TemplateCard(d: tw.moneybook.app.AppData, t: tw.moneybook.app.Templa
 // ───────────────────────── 外觀 ─────────────────────────
 
 @Composable
-fun AppearanceScreen(vm: MoneyViewModel, onBack: () -> Unit) {
+fun AppearanceScreen(vm: MoneyViewModel, onCustom: () -> Unit = {}, onBack: () -> Unit) {
     val p = vm.data.prefs
     val cute = LocalCute.current
     var name by remember { mutableStateOf(p.mascotName) }
@@ -1421,6 +1421,31 @@ fun AppearanceScreen(vm: MoneyViewModel, onBack: () -> Unit) {
                     Spacer(Modifier.width(8.dp))
                     Text(pal.name, modifier = Modifier.weight(1f))
                     if (on) Text("✓", color = MaterialTheme.colorScheme.primary, fontSize = 20.sp)
+                }
+            }
+            // 自訂配色（使用者 12/17，草圖 ci-out/custom_color.png ①）：只有一套，建過就跟其他配色一樣點一下換，「修改」回到編輯
+            item(key = "custom") {
+                val cp = p.customPal
+                if (cp == null) {
+                    androidx.compose.material3.OutlinedButton(onClick = onCustom, modifier = Modifier.fillMaxWidth()) { Text("＋ 自訂配色") }
+                } else {
+                    val pal = remember(cp) { autoPal(cp) }
+                    val on = p.palette == CUSTOM_PAL
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(cute.card)
+                            .then(if (on) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(20.dp)) else Modifier)
+                            .clickable { vm.setPalette(CUSTOM_PAL) }.padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        listOf(pal.primary, pal.accent2, pal.soft, pal.bg).forEach { c ->
+                            Box(Modifier.size(24.dp).clip(CircleShape).background(Color(c)).border(1.dp, cute.soft, CircleShape))
+                            Spacer(Modifier.width(4.dp))
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Text(pal.name, modifier = Modifier.weight(1f))
+                        if (on) Text("✓", color = MaterialTheme.colorScheme.primary, fontSize = 20.sp)
+                        TextButton(onClick = onCustom) { Text("修改") }
+                    }
                 }
             }
             item {

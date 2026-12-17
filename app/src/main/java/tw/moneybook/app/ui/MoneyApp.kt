@@ -358,7 +358,9 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
                 "books" -> BooksScreen(vm) { popBase() }
                 "categories" -> CategoriesScreen(vm) { popBase() }
                 "templates" -> TemplatesScreen(vm, onOpen = { openEdit(Route.Edit(null, tplMode = true, tplId = it)) }) { popBase() }
-                "appearance" -> AppearanceScreen(vm) { popBase() }
+                "appearance" -> AppearanceScreen(vm, onCustom = { pushBase(Route.Page("palette")) }) { popBase() }
+                // 自訂配色（使用者 12/17）
+                "palette" -> PaletteEditScreen(vm) { popBase() }
                 "data" -> DataScreen(vm) { popBase() }
                 "about" -> AboutScreen(vm) { popBase() }
                 "reimb" -> ReimbScreen(vm, onEdit = { editTxn(it) }) { popBase() }
