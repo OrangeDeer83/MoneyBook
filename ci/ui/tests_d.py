@@ -10677,4 +10677,5 @@ def t_test_charge_shop_filter():
     f.tab("明細")
     d.time.sleep(1)
     ns = d.shot("記好了")
-    d.check("明細有店家 PX Mart 的 $1", d.has(ns, "-$1", True) and len(d.find(ns, "PX Mart", False)) >= 2, [n.text for n in ns if n.text][:30])
+    one = d.first(ns, "-$1", True)
+    d.check("明細有店家 PX Mart 的 $1（店家寫在那一列）", one is not None and any(n.text == "PX Mart" and abs(n.cy - one.cy) < 120 for n in ns), [n.text for n in ns if n.text][:30])
