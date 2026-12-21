@@ -10748,13 +10748,15 @@ def t_tpl_meta_dialog():
     d.hide_ime()
     d.time.sleep(0.4)
     d.tap_text("儲存", exact=True)
-    d.time.sleep(1)
-    ns = d.shot("三個點改名稱：Breakfast")
+    d.time.sleep(0.6)
+    # 提示幾秒就收起來：先抓節點、馬上點復原，截圖放在後面
+    ns = d.nodes()
+    undo = d.first(ns, "復原", True)
     d.check("改好名稱 Breakfast，提示「已改好「Breakfast」」可以復原",
-            d.has(ns, "Breakfast", True) and not d.has(ns, "FamilyMart tuna rice", True) and d.has(ns, "已改好「Breakfast」", False) and d.has(ns, "復原", True),
+            d.has(ns, "Breakfast", True) and not d.has(ns, "FamilyMart tuna rice", True) and d.has(ns, "已改好「Breakfast」", False) and undo is not None,
             [n.text for n in ns if n.text][:25])
-    if d.has(ns, "復原", True):
-        d.tap_text("復原", exact=True)
+    if undo:
+        d.tap(undo)
         d.time.sleep(1)
         ns = d.shot("按復原")
         d.check("按復原：名稱變回 FamilyMart tuna rice", d.has(ns, "FamilyMart tuna rice", True) and not d.has(ns, "Breakfast", True), [n.text for n in ns if n.text][:25])
