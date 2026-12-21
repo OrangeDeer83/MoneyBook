@@ -309,7 +309,7 @@ def t_no_banner():
     d.check("沒有「正在編輯」", not d.has(ns, "正在編輯"))
 
 
-@case(A, "編輯常用記帳顯示名稱", visual=True)
+@case(A, "編輯常用記帳只改內容：沒有名稱、圖示按鈕，沒有提示條", visual=True)
 def t_banner_tpl():
     d.fresh(home_seed())
     f.me_page("常用記帳")
@@ -318,7 +318,8 @@ def t_banner_tpl():
     d.tap_text("Tpl A", exact=False)
     f.edit_open()
     ns = d.shot("編輯常用記帳")
-    d.check("常用記帳的名稱 Tpl A 顯示在「名稱：Tpl A」按鈕上", any("名稱：Tpl A" in n.text for n in ns), [n.text for n in ns if "名稱" in n.text])
+    # 使用者 12/21：名稱和圖示改在清單的彈出視窗改，點進去只改實際內容
+    d.check("沒有「名稱：」「圖示：」按鈕", not any(n.text.startswith(("名稱：", "圖示：")) for n in ns), [n.text for n in ns if n.text][:25])
     d.check("沒有「正在編輯」提示條", not d.has(ns, "正在編輯"))
 
 

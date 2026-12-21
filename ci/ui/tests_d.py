@@ -5993,9 +5993,30 @@ def bubble_left_of(ns, png, text):
     return orange_ratio(png, _Box(0, n.y1 - 40, n.x1, n.y2 + 40))
 
 
-def tpl_icon_chip(ns=None):
+def tpl_meta_open(name, via_menu=False):
+    """常用記帳清單：點那一張卡片的圖示（或三個點 → 改名稱和圖示）打開改名稱和圖示的視窗"""
+    ns = d.nodes()
+    t = d.first(ns, name, True)
+    if t is None:
+        raise TimeoutError(f"清單找不到 {name}")
+    desc = "更多" if via_menu else "改名稱和圖示"
+    b = min((n for n in ns if n.desc == desc), key=lambda n: abs(n.cy - t.cy) + (0 if abs(n.cy - t.cy) < 120 else 9999))
+    d.tap(b)
+    if via_menu:
+        d.time.sleep(0.6)
+        d.tap_text("改名稱和圖示", exact=True)
+    d.wait(lambda n: n.desc == "換圖示", 8, "改名稱和圖示的視窗")
+    d.time.sleep(0.6)
+
+
+def tpl_meta_hint(ns=None):
+    """改名稱和圖示視窗裡圖示右邊的說明：沒換過／換過了"""
     ns = ns or d.nodes()
-    return next((n for n in ns if n.text.startswith("圖示：")), None)
+    if d.has(ns, "點圖示可以換；沒換就用分類的圖示", True):
+        return "沒換過"
+    if d.has(ns, "點圖示可以再換或改回分類的圖示", True):
+        return "換過了"
+    return ""
 
 
 def tap_lowest(label):
@@ -6006,18 +6027,17 @@ def tap_lowest(label):
 
 @case(D, "常用記帳可以換圖示：表情符號、自己的圖片（可以加貼紙）、改回分類的圖示；清單和記一筆的常用都顯示", visual=True)
 def t_tpl_icon():
+    # 使用者 12/21：名稱和圖示改在清單的彈出視窗改（點圖示或三個點）
     d.fresh(tpl_seed().json())
     push_test_picture()
     to_main()
     f.me_page("常用記帳")
-    d.tap_text("早餐", exact=True)
-    d.wait_text("名稱：早餐", timeout=8)
     d.time.sleep(0.8)
-    c = tpl_icon_chip()
-    d.check("編輯常用記帳有「圖示：跟分類一樣」", c is not None and c.text == "圖示：跟分類一樣", c.text if c else "")
-    if not c:
-        return
-    d.tap(c)
+    tpl_meta_open("早餐")
+    ns = d.shot("點早餐的圖示：改名稱和圖示")
+    d.check("點清單的圖示跳出「改名稱和圖示」，名稱是早餐、圖示跟分類一樣",
+            d.has(ns, "改名稱和圖示", True) and any(e.text == "早餐" for e in d.edits()) and tpl_meta_hint(ns) == "沒換過", [n.text for n in ns if n.text][:20])
+    d.tap(d.wait(lambda n: n.desc == "換圖示", 8, "換圖示"))
     d.wait_text("選一個圖示", timeout=8)
     ns = d.shot("選圖示（還沒換過）")
     d.check("三個分頁都有，還沒換過時沒有「用分類的圖示」",
@@ -6026,12 +6046,9 @@ def t_tpl_icon():
     d.time.sleep(0.6)
     d.tap_text("🍜", exact=True)
     d.time.sleep(0.8)
-    c = tpl_icon_chip()
-    d.check("選了表情符號：「圖示：換過了」", c is not None and c.text == "圖示：換過了", c.text if c else "")
-    if not c:
-        return
+    d.check("選了表情符號：說明變「點圖示可以再換或改回分類的圖示」", tpl_meta_hint() == "換過了")
     # 換成自己的圖片
-    d.tap(c)
+    d.tap(d.wait(lambda n: n.desc == "換圖示", 8, "換圖示"))
     d.wait_text("選一個圖示", timeout=8)
     d.check("換過之後有「用分類的圖示」", d.has(d.nodes(), "用分類的圖示", True))
     d.tap_text("自己的", exact=True)
@@ -6050,11 +6067,9 @@ def t_tpl_icon():
     except TimeoutError:
         d.check("自己的圖片：調整位置 → 加貼紙", False)
         return
-    c = tpl_icon_chip()
-    d.check("「圖示：自己的」", c is not None and c.text == "圖示：自己的", c.text if c else "")
-    if not c:
-        return
-    d.tap(c)
+    ns = d.shot("選好自己的圖片，回到改名稱和圖示")
+    d.check("回到改名稱和圖示的視窗，名稱還是早餐", d.has(ns, "改名稱和圖示", True) and any(e.text == "早餐" for e in d.edits()), [n.text for n in ns if n.text][:20])
+    d.tap(d.wait(lambda n: n.desc == "換圖示", 8, "換圖示"))
     d.wait_text("選一個圖示", timeout=8)
     ns = d.shot("自己的分頁")
     d.check("自己的分頁：有「加貼紙」「調整位置」", d.has(ns, "加貼紙", True) and d.has(ns, "調整位置", True), [n.text for n in ns if n.text][:20])
@@ -6068,11 +6083,11 @@ def t_tpl_icon():
             d.time.sleep(0.8)
             area, _ = deco_area()
         d.check("再打開加貼紙：剛加的文字還在", deco_count(area) == 1 and "AM" in area.desc, area.desc if area else "")
-        d.tap_text("取消", exact=True)
+        tap_lowest("取消")      # 加貼紙的取消在畫面最下面（底下還有改名稱和圖示的視窗）
         d.time.sleep(1)
     except TimeoutError:
         d.check("從選圖示打開加貼紙", False)
-    tap_lowest("完成")
+    d.tap_text("儲存", exact=True)
     d.wait_text("＋ 新增常用記帳", timeout=10)
     d.time.sleep(1)
     ns = d.shot("常用記帳清單")
@@ -6090,25 +6105,20 @@ def t_tpl_icon():
     d.check("記一筆的常用：早餐上面是自己的圖", ratio > 0.02, f"{ratio:.1%}")
     d.tap_back()
     d.time.sleep(1)
-    # 重開 App 還在，改回分類的圖示
+    # 重開 App 還在，從三個點打開，改回分類的圖示
     d.restart()
     f.me_page("常用記帳")
-    d.tap_text("早餐", exact=True)
-    d.wait_text("名稱：早餐", timeout=8)
     d.time.sleep(0.8)
-    c = tpl_icon_chip()
-    d.check("重開後還是「圖示：自己的」", c is not None and c.text == "圖示：自己的", c.text if c else "")
-    if not c:
-        return
-    d.tap(c)
+    tpl_meta_open("早餐", via_menu=True)
+    d.check("重開後從三個點打開：還是換過的圖示", tpl_meta_hint() == "換過了")
+    d.tap(d.wait(lambda n: n.desc == "換圖示", 8, "換圖示"))
     d.wait_text("選一個圖示", timeout=8)
     ns = d.shot("重開後選圖示")
     d.check("自己的分頁有「之前存過的」圖片", d.has(ns, "之前存過的", True) and any(n.desc == "存過的圖片" for n in ns))
     d.tap_text("用分類的圖示", exact=True)
     d.time.sleep(0.8)
-    c = tpl_icon_chip()
-    d.check("按「用分類的圖示」：變回「圖示：跟分類一樣」", c is not None and c.text == "圖示：跟分類一樣", c.text if c else "")
-    tap_lowest("完成")
+    d.check("按「用分類的圖示」：說明變回「沒換就用分類的圖示」", tpl_meta_hint() == "沒換過")
+    d.tap_text("儲存", exact=True)
     d.wait_text("＋ 新增常用記帳", timeout=10)
     d.time.sleep(1)
     ns = d.shot("改回分類的圖示")
@@ -10679,3 +10689,123 @@ def t_test_charge_shop_filter():
     ns = d.shot("記好了")
     one = d.first(ns, "-$1", True)
     d.check("明細有店家 PX Mart 的 $1（店家寫在那一列）", one is not None and any(n.text == "PX Mart" and abs(n.cy - one.cy) < 120 for n in ns), [n.text for n in ns if n.text][:30])
+
+
+@case(D, "常用記帳的名稱和圖示在彈出視窗改：新增填好按完成跳出（名稱先用店家＋備註、最多 20 字），取消回去內容都在；清單三個點可以改名稱和圖示（可以復原）、刪除；記一筆「存為常用」也一樣", visual=True)
+def t_tpl_meta_dialog():
+    # 使用者 12/21（草圖 ci-out/tpl_name2.png）
+    d.fresh(tpl_seed().json())
+    f.me_page("常用記帳")
+    d.time.sleep(0.8)
+    ns = d.shot("常用記帳清單：右邊三個點")
+    d.check("三個常用記帳右邊都有三個點、圖示可以點", sum(1 for n in ns if n.desc == "更多") == 3 and sum(1 for n in ns if n.desc == "改名稱和圖示") == 3,
+            [n.desc for n in ns if n.desc][:20])
+    d.tap_text("＋ 新增常用記帳", exact=True)
+    d.wait_text("備註（選填）", timeout=10)
+    d.time.sleep(0.8)
+    ns = d.shot("新增常用記帳：填內容")
+    d.check("填內容的畫面沒有「名稱：」「圖示：」按鈕", not any(n.text.startswith(("名稱：", "圖示：")) for n in ns), [n.text for n in ns if n.text][:25])
+    d.tap(d.first(ns, "店家", True))
+    d.time.sleep(0.6)
+    d.type_text("FamilyMart")
+    d.time.sleep(0.4)
+    d.tap(d.first(d.nodes(), "備註（選填）", True))
+    d.type_text("tuna rice")
+    d.hide_ime()
+    f.keypad("45")
+    tap_lowest("完成")
+    try:
+        d.wait_text("名稱先幫你用「店家＋備註」取好了，可以直接改。", timeout=8)
+    except TimeoutError:
+        d.check("按完成跳出名稱和圖示的視窗", False, [n.text for n in d.nodes() if n.text][:25])
+        return
+    d.time.sleep(0.6)
+    ns = d.shot("按完成：跳出新增常用記帳的視窗")
+    name = next((e.text for e in d.edits()), "")
+    d.check("名稱先用「店家＋備註」：FamilyMart tuna rice（剛好 20 字），有換圖示",
+            name == "FamilyMart tuna rice" and d.has(ns, "20/20", True) and any(n.desc == "換圖示" for n in ns), [name] + [n.text for n in ns if n.text][:20])
+    d.tap_text("取消", exact=True)
+    d.time.sleep(1)
+    ns = d.shot("按取消：回到填內容的畫面")
+    d.check("按取消回到填內容的畫面，店家、備註、金額都還在",
+            not d.has(ns, "名稱先幫你用「店家＋備註」取好了，可以直接改。", True) and any(e.text == "FamilyMart" for e in d.edits())
+            and any(e.text == "tuna rice" for e in d.edits()) and d.has(ns, "45", False), [n.text for n in ns if n.text][:25])
+    tap_lowest("完成")
+    d.wait_text("名稱先幫你用「店家＋備註」取好了，可以直接改。", timeout=8)
+    d.time.sleep(0.6)
+    d.tap_text("儲存", exact=True)
+    try:
+        d.wait_text("＋ 新增常用記帳", timeout=10)
+    except TimeoutError:
+        d.check("按儲存回到常用記帳清單", False, [n.text for n in d.nodes() if n.text][:25])
+        return
+    d.time.sleep(0.8)
+    ns = d.shot("存好了")
+    d.check("清單多了 FamilyMart tuna rice", d.has(ns, "FamilyMart tuna rice", True), [n.text for n in ns if n.text][:25])
+    # 三個點 → 改名稱和圖示
+    tpl_meta_open("FamilyMart tuna rice", via_menu=True)
+    d.fill(next(e for e in d.edits()), "Breakfast")
+    d.hide_ime()
+    d.time.sleep(0.4)
+    d.tap_text("儲存", exact=True)
+    d.time.sleep(1)
+    ns = d.shot("三個點改名稱：Breakfast")
+    d.check("改好名稱 Breakfast，提示「已改好「Breakfast」」可以復原",
+            d.has(ns, "Breakfast", True) and not d.has(ns, "FamilyMart tuna rice", True) and d.has(ns, "已改好「Breakfast」", False) and d.has(ns, "復原", True),
+            [n.text for n in ns if n.text][:25])
+    if d.has(ns, "復原", True):
+        d.tap_text("復原", exact=True)
+        d.time.sleep(1)
+        ns = d.shot("按復原")
+        d.check("按復原：名稱變回 FamilyMart tuna rice", d.has(ns, "FamilyMart tuna rice", True) and not d.has(ns, "Breakfast", True), [n.text for n in ns if n.text][:25])
+    # 點卡片進去只改內容
+    d.tap_text("FamilyMart tuna rice", exact=True)
+    f.edit_open()
+    d.time.sleep(0.8)
+    ns = d.shot("點卡片：改實際內容")
+    d.check("點卡片進去是改內容的畫面，沒有名稱、圖示按鈕", not any(n.text.startswith(("名稱：", "圖示：")) for n in ns) and any(e.text == "FamilyMart" for e in d.edits()),
+            [n.text for n in ns if n.text][:25])
+    d.tap_back()
+    d.time.sleep(1)
+    # 三個點 → 刪除
+    ns = d.nodes()
+    t = d.first(ns, "FamilyMart tuna rice", True)
+    more = min((n for n in ns if n.desc == "更多"), key=lambda n: abs(n.cy - t.cy)) if t else None
+    if more is None:
+        d.check("三個點刪除", False, [n.text for n in ns if n.text][:25])
+        return
+    d.tap(more)
+    d.time.sleep(0.6)
+    ns = d.shot("三個點選單")
+    d.check("三個點選單：改名稱和圖示、刪除", d.has(ns, "改名稱和圖示", True) and d.has(ns, "刪除", True))
+    d.tap_text("刪除", exact=True)
+    d.time.sleep(1)
+    ns = d.shot("三個點刪除")
+    d.check("刪除了，提示可以復原", not d.has(ns, "FamilyMart tuna rice", True) and d.has(ns, "已刪除常用記帳「FamilyMart tuna rice」", True) and d.has(ns, "復原", True),
+            [n.text for n in ns if n.text][:25])
+    # 記一筆「存為常用」
+    to_main()
+    f.open_add()
+    ns = d.nodes()
+    d.tap(d.first(ns, "店家", True))
+    d.time.sleep(0.6)
+    d.type_text("7-11")
+    d.time.sleep(0.4)
+    d.tap(d.first(d.nodes(), "備註（選填）", True))
+    d.type_text("milk")
+    d.hide_ime()
+    f.keypad("30")
+    f.chip_scroll("存為常用", "未設定時間")
+    try:
+        d.wait(lambda n: n.desc == "換圖示", 8, "存為常用記帳的視窗")
+    except TimeoutError:
+        d.check("按存為常用跳出視窗", False, [n.text for n in d.nodes() if n.text][:25])
+        return
+    d.time.sleep(0.6)
+    ns = d.shot("記一筆：存為常用記帳")
+    name = next((e.text for e in d.edits() if e.text == "7-11 milk"), "")
+    d.check("存為常用：一樣的視窗（有換圖示），名稱先用 7-11 milk", d.has(ns, "存為常用記帳", True) and name == "7-11 milk", [n.text for n in ns if n.text][:25])
+    d.tap_text("儲存", exact=True)
+    d.time.sleep(0.8)
+    ns = d.shot("存為常用：儲存")
+    d.check("提示「已存成常用：7-11 milk」", d.has(ns, "已存成常用：7-11 milk", True), [n.text for n in ns if n.text][:25])
