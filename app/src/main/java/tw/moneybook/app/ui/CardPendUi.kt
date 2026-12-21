@@ -61,6 +61,7 @@ import tw.moneybook.app.shopNote
 import tw.moneybook.app.isInst
 import tw.moneybook.app.maybeTest
 import tw.moneybook.app.shopSuggestions
+import tw.moneybook.app.pickSuggestions
 import tw.moneybook.app.pendRefundOf
 import tw.moneybook.app.preauthFor
 import tw.moneybook.app.preauthBillMonth
@@ -301,7 +302,10 @@ fun CardPendCard(vm: MoneyViewModel, all: List<CardPend>, onEdit: (Long, Long?) 
     shopAsk?.let { (p, cardId) ->
         val (catId, est, amt) = shopRest
         var shop by remember(p.id) { mutableStateOf("") }
-        val sugg = remember(d, catId) { d.shopSuggestions(catId).take(8) }
+        val all = remember(d, catId) { d.shopSuggestions(catId) }
+        // 打字時跟著篩選（使用者 12/21：試刷先記 $1 後問店家，用過的店家不會照打的字過濾）；
+        // 點了其中一個（跟某個用過的店家一模一樣）就照樣全部列出來，可以直接換點別的
+        val sugg = pickSuggestions(all, shop).take(8)
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { shopAsk = null },
             title = { Text("${p.label.ifEmpty { "銀行" }} 的通知沒寫商店") },
@@ -317,7 +321,7 @@ fun CardPendCard(vm: MoneyViewModel, all: List<CardPend>, onEdit: (Long, Long?) 
                         androidx.compose.foundation.layout.FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            sugg.forEach { sname -> CuteChip(sname, shop == sname, { shop = sname }) }
+                            sugg.forEach { sname -> CuteChip(sname, shop.trim() == sname, { shop = sname }) }
                         }
                     }
                 }

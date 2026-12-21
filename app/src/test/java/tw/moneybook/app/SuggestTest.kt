@@ -52,4 +52,18 @@ class SuggestTest {
         assertEquals(listOf("週末早午餐"), filterSuggestions(list, "早午餐"))   // 一模一樣的不列
         assertEquals(listOf("Amy", "amanda"), filterSuggestions(list, "am"))
     }
+
+    /** 刷卡沒寫商店問店家的視窗（使用者 12/21）：打字篩選；點了其中一個就全部列出來 */
+    @Test
+    fun pickByTyped() {
+        val list = listOf("中油", "台塑石油", "全聯", "全家", "中油直營站")
+        assertEquals(list, pickSuggestions(list, ""))
+        assertEquals(listOf("全聯", "全家"), pickSuggestions(list, "全"))
+        assertEquals(listOf("中油", "中油直營站"), pickSuggestions(list, " 中"))
+        // 跟其中一個一模一樣（點了那個）：全部列出來，可以換點別的
+        assertEquals(list, pickSuggestions(list, "中油"))
+        assertEquals(list, pickSuggestions(list, "全聯 "))
+        // 都對不到：沒有建議
+        assertEquals(emptyList<String>(), pickSuggestions(list, "麥當勞"))
+    }
 }

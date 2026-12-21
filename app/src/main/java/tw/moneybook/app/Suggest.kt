@@ -35,3 +35,10 @@ fun filterSuggestions(list: List<String>, typed: String): List<String> {
     if (q.isEmpty()) return list
     return list.filter { it != q && it.contains(q, ignoreCase = true) }
 }
+
+/**
+ * 點選式的建議（刷卡通知沒寫商店時問店家的視窗）：打字時照打的字篩選；
+ * 打的跟某個建議一模一樣（多半是點了那個）就全部列出來，選到的那個亮著，可以直接換點別的（使用者 12/21）
+ */
+fun pickSuggestions(list: List<String>, typed: String): List<String> =
+    if (typed.trim() in list) list else filterSuggestions(list, typed)
