@@ -10603,3 +10603,78 @@ def t_pic_threebutton():
         else:
             d.sh("cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural")
         d.time.sleep(2)
+
+
+@case(D, "試刷沒寫商店：是試刷 → 先記 $1，之後再填，問店家的視窗「用過的店家」照打的字篩選；點了一個就全部列出來可以換，記好明細有店家", visual=True)
+def t_test_charge_shop_filter():
+    # 使用者 12/21：是試刷 > 記 1 元，之後再填 > 選店家，打字時底下的建議不會照打的字過濾（adb 不能打中文，店家用英文）
+    s = S.Seed(f.today())
+    for i, (shop, amt) in enumerate([("CPC Gas", 900), ("Formosa", 800), ("PX Mart", 300), ("Pxgo", 200), ("Costco", 2000)]):
+        t = s.expense(-(i + 1), amt, S.C_TRAFFIC, acc=S.CARD, note=f"n{i}")
+        t["shop"] = shop
+    d.fresh(card_noti_seed(s))
+    card_noti_on()
+    bank_post("t1", "信用卡消費1元通知", title="玉山銀行")
+    to_main()
+    f.tab("明細")
+    home_open("刷卡", timeout=8)
+    d.time.sleep(1)
+    d.tap(d.wait(lambda n: n.text == "是試刷", 8, "是試刷"))
+    d.wait(lambda n: n.text.endswith("$1 是試刷"), 8, "是試刷視窗")
+    d.tap_text("先記 $1，之後再填", exact=True)
+    try:
+        d.wait_text("選擇分類", timeout=4)
+        d.tap_text("交通", exact=True)
+        d.time.sleep(1)
+    except TimeoutError:
+        pass
+    d.wait(lambda n: n.text.endswith("的通知沒寫商店"), 8, "問店家的視窗")
+    d.time.sleep(0.5)
+
+    def chips():
+        ns = d.nodes()
+        lab = d.first(ns, "用過的店家", True)
+        sk = d.first(ns, "略過", True)
+        names = ("CPC Gas", "Formosa", "PX Mart", "Pxgo", "Costco")
+        # 視窗後面的明細也有這些店家：只算「用過的店家」到「略過」之間的；沒有「用過的店家」就是一個都沒列
+        if lab is None or sk is None:
+            return ns, []
+        return ns, sorted(n.text for n in ns if n.text in names and lab.cy < n.cy < sk.cy)
+
+    ns, got = chips()
+    d.shot("問店家：還沒打字")
+    d.check("還沒打字：用過的店家五家都列出來", got == sorted(["CPC Gas", "Formosa", "PX Mart", "Pxgo", "Costco"]), got)
+    field = d.wait(lambda n: n.cls.endswith("EditText"), 8, "店家欄")
+    d.tap(field)
+    d.time.sleep(0.4)
+    d.type_text("px")
+    d.time.sleep(0.8)
+    ns, got = chips()
+    d.shot("打 px")
+    d.check("打 px：只剩 PX Mart、Pxgo（不分大小寫）", got == ["PX Mart", "Pxgo"], got)
+    d.type_text("q")
+    d.time.sleep(0.8)
+    ns, got = chips()
+    d.shot("打 pxq")
+    d.check("打 pxq：都對不到，用過的店家整段不列", got == [] and not d.has(ns, "用過的店家", True), [n.text for n in ns if n.text][-15:])
+    d.sh("input keyevent 67")
+    d.time.sleep(0.8)
+    ns, got = chips()
+    pm = next((n for n in ns if n.text == "PX Mart"), None)
+    d.check("刪掉 q：又是 PX Mart、Pxgo", got == ["PX Mart", "Pxgo"] and pm is not None, got)
+    if pm is None:
+        return
+    d.tap(pm)
+    d.time.sleep(0.8)
+    ns, got = chips()
+    d.shot("點了 PX Mart")
+    d.check("點了 PX Mart：店家欄變 PX Mart，用過的店家全部列出來可以換", d.has(ns, "PX Mart", True) and len(got) == 5, got)
+    sk = d.first(ns, "略過", True)
+    ok = next((n for n in ns if n.text == "記" and sk and abs(n.cy - sk.cy) < 80), None)
+    d.tap(ok)
+    d.time.sleep(1.5)
+    to_main()
+    f.tab("明細")
+    d.time.sleep(1)
+    ns = d.shot("記好了")
+    d.check("明細有店家 PX Mart 的 $1", d.has(ns, "-$1", True) and len(d.find(ns, "PX Mart", False)) >= 2, [n.text for n in ns if n.text][:30])
