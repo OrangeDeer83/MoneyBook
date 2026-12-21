@@ -2165,14 +2165,6 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
 
     // ───────── 常用範本 ─────────
 
-    fun addTemplate(name: String, dr: TxnDraft) {
-        update { d ->
-            val t = Template(d.nextId, name, dr.type, dr.amount, dr.categoryId, dr.accountId, dr.note, dr.tags, shop = if (dr.type == TxType.TRANSFER) "" else dr.shop)
-            d.copy(templates = d.templates + t, nextId = d.nextId + 1)
-        }
-        toast("已存成常用：$name")
-    }
-
     /** id = null 代表新增 */
     fun saveTemplate(id: Long?, name: String, dr: TxnDraft, icon: String = "") {
         update { d ->
@@ -2187,8 +2179,15 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun renameTemplate(id: Long, name: String) =
-        update { d -> d.copy(templates = d.templates.map { if (it.id == id) it.copy(name = name) else it }) }
+    /** 常用記帳清單的「改名稱和圖示」：馬上改好，可以復原 */
+    fun setTemplateMeta(id: Long, name: String, icon: String) {
+        val old = data.templates.firstOrNull { it.id == id } ?: return
+        if (old.name == name && old.icon == icon) return
+        update { d -> d.copy(templates = d.templates.map { if (it.id == id) it.copy(name = name, icon = icon) else it }) }
+        _messages.tryEmit(UiMsg("已改好「$name」", "復原") {
+            update { d -> d.copy(templates = d.templates.map { if (it.id == id) it.copy(name = old.name, icon = old.icon) else it }) }
+        })
+    }
 
     fun deleteTemplate(id: Long) = update { d -> d.copy(templates = d.templates.filter { it.id != id }) }
 

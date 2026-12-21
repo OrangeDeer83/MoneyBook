@@ -126,6 +126,7 @@ import tw.moneybook.app.rateText
 import tw.moneybook.app.twdToFx
 import tw.moneybook.app.MoneyViewModel
 import tw.moneybook.app.TxType
+import tw.moneybook.app.tplDefaultName
 import tw.moneybook.app.ReimbCodec
 import tw.moneybook.app.ReimbItem
 import tw.moneybook.app.TxnDraft
@@ -208,6 +209,8 @@ fun EditScreen(
     var tplName by rememberSaveable { mutableStateOf(tpl?.name ?: "") }
     // 常用記帳自己換的圖示；空白＝用分類的圖示
     var tplIcon by rememberSaveable { mutableStateOf(tpl?.icon ?: "") }
+    // 新增常用記帳：按完成先跳名稱和圖示的視窗，按了儲存才真的存（使用者 12/21）
+    var tplMetaOk by rememberSaveable { mutableStateOf(false) }
     var showTpl by remember { mutableStateOf(false) }
 
     var type by rememberSaveable {
@@ -584,8 +587,8 @@ fun EditScreen(
             return true
         }
         if (tplMode) {
-            if (tplName.isBlank()) {
-                dialog = "tplname"
+            if ((tplId == null && !tplMetaOk) || tplName.isBlank()) {
+                dialog = "tplmeta"
                 return false
             }
             saved = true
@@ -930,11 +933,6 @@ fun EditScreen(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            if (tplMode) CuteChip("名稱：" + tplName.ifBlank { "未命名" }, tplName.isNotBlank(), { dialog = "tplname" }, icon = "vec:pencil")
-            if (tplMode) CuteChip(
-                when { tplIcon.isEmpty() -> "圖示：跟分類一樣"; UserPics.isPic(tplIcon) -> "圖示：自己的"; else -> "圖示：換過了" },
-                false, { dialog = "tplicon" }, icon = tplIcon.ifEmpty { cat?.emoji ?: "vec:star" },
-            )
             if (!tplMode) CuteChip(dayLabel(day), false, { dialog = "date" }, icon = "vec:calendar")
             // 預購：日期選以後才出現，放在日期旁邊
             if (preChip) CuteChip("預購", preEff, { pre = !pre }, icon = "vec:clock")
@@ -1164,7 +1162,6 @@ fun EditScreen(
             dismissButton = { TextButton(onClick = { goWho = null; saved = true; onGoRecords(w) }) { Text("不儲存", color = cute.expense) } },
         )
     }
-    if (tplMode) ItemIconPicker(vm, tplIcon, cat?.emoji ?: "img:ui_favorite", dialog == "tplicon", { if (dialog == "tplicon") dialog = "" }) { tplIcon = it }
     when (dialog) {
         "reimb" -> ReimbEditPage(
             title = "${cat?.name ?: "未分類"}・${shortDate(day)}",
@@ -1338,24 +1335,19 @@ fun EditScreen(
             },
             dismissButton = { TextButton(onClick = { dialog = ""; onClose() }) { Text("不儲存", color = cute.expense) } },
         )
-        "tplname" -> {
-            var text by remember { mutableStateOf(tplName.ifBlank { cat?.name ?: "" }) }
-            val nameTries = rememberNeedTries()
-            val nameNeed = firstNeed(if (text.isBlank()) Need("name", "請輸入常用記帳的名稱") else null)
-            val nameView = NeedView(nameNeed, nameTries.count)
-            AlertDialog(
-                onDismissRequest = { dialog = "" },
-                title = { Text("常用記帳的名稱") },
-                text = {
-                    OutlinedTextField(
-                        text, { text = it.take(12) }, label = { Text("名稱") }, singleLine = true,
-                        isError = nameView.on("name"), supportingText = nameView.supporting("name"),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                },
-                confirmButton = { TextButton(onClick = { if (nameNeed != null) nameTries.count++ else { tplName = text.trim(); dialog = "" } }) { Text("好") } },
-                dismissButton = { TextButton(onClick = { dialog = "" }) { Text("取消") } },
-            )
+        "tplmeta" -> {
+            // 名稱和圖示（新增按完成時跳；舊資料沒有名稱時也跳）：名稱先用店家＋備註
+            val isNew = tplId == null
+            TplMetaDialog(
+                vm, if (isNew) "新增常用記帳" else "常用記帳的名稱和圖示",
+                if (isNew && tplName.isBlank()) "名稱先幫你用「店家＋備註」取好了，可以直接改。" else null,
+                tplName.ifBlank { tplDefaultName(if (type == TxType.TRANSFER) "" else shop, note, cat?.name) },
+                tplIcon, cat?.emoji, cat?.color ?: 5,
+                onDismiss = { dialog = "" },
+            ) { n, ic ->
+                tplName = n; tplIcon = ic; tplMetaOk = true; dialog = ""
+                doSave()
+            }
         }
         "fxs" -> if (fxsEligible) {
             FxSpendDialog(
@@ -1609,36 +1601,14 @@ fun EditScreen(
                 },
             )
         }
-        "tpl" -> {
-            var text by remember { mutableStateOf(cat?.name ?: "") }
-            val saveTries = rememberNeedTries()
-            val saveNeed = firstNeed(if (text.isBlank()) Need("name", "請輸入常用記帳的名稱") else null)
-            val saveView = NeedView(saveNeed, saveTries.count)
-            AlertDialog(
-                onDismissRequest = { dialog = "" },
-                title = { Text("存為常用記帳") },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            "會記住目前的分類、帳戶、金額、備註和標籤，下次在上方一點就帶入。金額留 0 代表每次自己輸入。",
-                            style = MaterialTheme.typography.bodySmall, color = cute.sub,
-                        )
-                        OutlinedTextField(
-                            text, { text = it.take(12) }, label = { Text("名稱") }, singleLine = true,
-                            isError = saveView.on("name"), supportingText = saveView.supporting("name"),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                },
-                confirmButton = {
-                    TextButton(onClick = {
-                        if (saveNeed != null) { saveTries.count++; return@TextButton }
-                        vm.addTemplate(text.trim(), draft())
-                        dialog = ""
-                    }) { Text("儲存") }
-                },
-                dismissButton = { TextButton(onClick = { dialog = "" }) { Text("取消") } },
-            )
+        "tpl" -> TplMetaDialog(
+            vm, "存為常用記帳", "會記住目前的分類、帳戶、金額、備註和標籤，下次在上方一點就帶入。金額留 0 代表每次自己輸入。",
+            tplDefaultName(if (type == TxType.TRANSFER) "" else shop, note, cat?.name), "", cat?.emoji, cat?.color ?: 5,
+            onDismiss = { dialog = "" },
+        ) { n, ic ->
+            vm.saveTemplate(null, n, draft(), ic)
+            vm.toast("已存成常用：$n")
+            dialog = ""
         }
         "from", "to" -> {
             val isTo = dialog == "to"

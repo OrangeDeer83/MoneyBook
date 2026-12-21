@@ -34,6 +34,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -1330,6 +1332,8 @@ fun TemplatesScreen(vm: MoneyViewModel, onOpen: (Long?) -> Unit, onBack: () -> U
     val dragScroll = rememberDragScroll(listState)
     // 編輯排序模式：右上角按鈕切換，開啟後右邊才出現拖曳把手（和帳戶頁一樣）；平常往左滑可以刪除
     var editing by remember { mutableStateOf(false) }
+    // 改名稱和圖示的彈出視窗（三個點或點圖示打開）：哪一個常用記帳
+    var metaId by rememberSaveable { mutableStateOf<Long?>(null) }
     SubPage("常用記帳", onBack, actions = if (d.templates.size > 1 || editing) ({
         CuteChip(if (editing) "完成" else "編輯排序", editing, { editing = !editing }, icon = if (editing) null else "vec:pencil", modifier = Modifier.padding(end = 12.dp))
     }) else null) {
@@ -1337,7 +1341,7 @@ fun TemplatesScreen(vm: MoneyViewModel, onOpen: (Long?) -> Unit, onBack: () -> U
             item {
                 Text(
                     if (editing) "按住右邊的 ≡ 拖曳排序，排好按右上角「完成」。"
-                    else "常用記帳會出現在記一筆畫面的「常用」分類裡和桌面小工具上，點一下就帶入。點下面的項目可以修改分類、帳戶、金額、備註和標籤；往左滑可以刪除，右上角「編輯排序」可以調整順序。",
+                    else "常用記帳會出現在記一筆畫面的「常用」分類裡和桌面小工具上，點一下就帶入。點下面的項目可以修改分類、帳戶、金額、備註和標籤；點圖示或右邊的三個點可以改名稱和圖示；往左滑可以刪除，右上角「編輯排序」可以調整順序。",
                     style = MaterialTheme.typography.bodySmall, color = cute.sub,
                 )
             }
@@ -1346,7 +1350,9 @@ fun TemplatesScreen(vm: MoneyViewModel, onOpen: (Long?) -> Unit, onBack: () -> U
             }
             if (!editing) {
                 items(d.templates, key = { it.id }) { t ->
-                    SwipeRow(onDelete = { vm.deleteTemplateWithUndo(t.id) }) { TemplateCard(d, t, null) { onOpen(t.id) } }
+                    SwipeRow(onDelete = { vm.deleteTemplateWithUndo(t.id) }) {
+                        TemplateCard(d, t, null, onMeta = { metaId = t.id }, onDelete = { vm.deleteTemplateWithUndo(t.id) }) { onOpen(t.id) }
+                    }
                 }
                 item { OutlinedButton(onClick = { onOpen(null) }, modifier = Modifier.fillMaxWidth()) { Text("＋ 新增常用記帳") } }
             } else {
@@ -1358,20 +1364,33 @@ fun TemplatesScreen(vm: MoneyViewModel, onOpen: (Long?) -> Unit, onBack: () -> U
             }
         }
     }
+    metaId?.let { id -> d.templates.firstOrNull { it.id == id } }?.let { t ->
+        val c = t.categoryId?.let { d.catMap[it] }
+        TplMetaDialog(vm, "改名稱和圖示", null, t.name, t.icon, c?.emoji, c?.color ?: 5, onDismiss = { metaId = null }) { n, ic ->
+            metaId = null
+            vm.setTemplateMeta(t.id, n, ic)
+        }
+    }
 }
 
 /** 常用記帳清單的一張卡片；handle 不是 null（編輯排序模式）時右邊有拖曳把手、點了不會打開 */
 @Composable
-private fun TemplateCard(d: tw.moneybook.app.AppData, t: tw.moneybook.app.Template, handle: Modifier?, onClick: () -> Unit) {
+private fun TemplateCard(
+    d: tw.moneybook.app.AppData, t: tw.moneybook.app.Template, handle: Modifier?,
+    onMeta: (() -> Unit)? = null, onDelete: (() -> Unit)? = null, onClick: () -> Unit,
+) {
     val cute = LocalCute.current
     val c = t.categoryId?.let { d.catMap[it] }
     val a = t.accountId?.let { d.accMap[it] }
     CuteCard(
         Modifier.fillMaxWidth(), onClick = if (handle == null) onClick else null,
-        padding = PaddingValues(start = 16.dp, end = if (handle != null) 4.dp else 16.dp, top = 12.dp, bottom = 12.dp),
+        padding = PaddingValues(start = 16.dp, end = if (handle != null || onMeta != null) 4.dp else 16.dp, top = 12.dp, bottom = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            CatBubble(t.icon.ifEmpty { c?.emoji ?: "img:ui_transfer" }, c?.color ?: 5, 40.dp)
+            // 點圖示也是改名稱和圖示（使用者 12/21）
+            Box(
+                if (onMeta != null) Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = onMeta).semantics { contentDescription = "改名稱和圖示" } else Modifier,
+            ) { CatBubble(t.icon.ifEmpty { c?.emoji ?: "img:ui_transfer" }, c?.color ?: 5, 40.dp) }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(t.name, style = MaterialTheme.typography.titleMedium)
@@ -1392,6 +1411,17 @@ private fun TemplateCard(d: tw.moneybook.app.AppData, t: tw.moneybook.app.Templa
                 }
             }
             if (handle != null) DragHandle(handle)
+            if (onMeta != null) {
+                // 三個點：改名稱和圖示、刪除（刪除跟往左滑一樣，可以復原）
+                var menu by remember { mutableStateOf(false) }
+                Box {
+                    IconButton(onClick = { menu = true }) { Icon(AppIcons.More, contentDescription = "更多", tint = cute.sub) }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(text = { Text("改名稱和圖示") }, onClick = { menu = false; onMeta() })
+                        if (onDelete != null) DropdownMenuItem(text = { Text("刪除", color = cute.expense) }, onClick = { menu = false; onDelete() })
+                    }
+                }
+            }
         }
     }
 }
