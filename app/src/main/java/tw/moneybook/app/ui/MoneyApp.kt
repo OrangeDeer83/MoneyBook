@@ -178,6 +178,8 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
             // 預估放太久的通知：回到首頁、展開「試刷」那張提醒
             "est" -> { stack = emptyList(); tab = 0; vm.remindAsk = "est" }
             "reimb" -> { stack = emptyList(); push(Route.Page("reimb")) }
+            // 別人用 LINE 等分享過來的欠款（見 DebtShare.kt）：打開匯入畫面
+            "share-import" -> { stack = emptyList(); push(Route.Page("shareimport")) }
             "templates" -> { stack = emptyList(); push(Route.Page("templates")) }
             // 預購的「買了嗎？」通知：點通知本身打開預購清單
             "preorders" -> { stack = emptyList(); vm.preorderMonth = null; push(Route.Page("preorders")) }
@@ -363,7 +365,13 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
                 "palette" -> PaletteEditScreen(vm) { popBase() }
                 "data" -> DataScreen(vm) { popBase() }
                 "about" -> AboutScreen(vm) { popBase() }
-                "reimb" -> ReimbScreen(vm, onEdit = { editTxn(it) }) { popBase() }
+                "reimb" -> ReimbScreen(vm, onEdit = { editTxn(it) }, onImport = { vm.shareText = null; pushBase(Route.Page("shareimport")) }) { popBase() }
+                // 匯入別人分享的帳：匯入好了到報銷頁那個人的頁面（從報銷頁進來的就回去）
+                "shareimport" -> ShareImportScreen(vm, onDone = { who ->
+                    vm.reimbPerson = who
+                    val rest = stack.dropLast(1)
+                    stack = if (rest.lastOrNull() == Route.Page("reimb")) rest else rest + Route.Page("reimb")
+                }) { popBase() }
                 "fxpending" -> FxPendingScreen(vm) { popBase() }
                 "cardnoti" -> CardNotifyScreen(vm) { popBase() }
                 "preorders" -> PreorderScreen(

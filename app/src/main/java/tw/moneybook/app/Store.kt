@@ -47,6 +47,7 @@ object Codec {
             .apply { t.noti?.let { put("noti", NotiSrcCodec.toJson(it)) } }
             .apply { if (t.noIncome) put("noIncome", true); if (t.refundOf != 0L) put("refundOf", t.refundOf); if (t.est) put("est", true) }
             .apply { if (t.shop.isNotEmpty()) put("shop", t.shop); if (t.bankShop.isNotEmpty()) put("bankShop", t.bankShop) }
+            .apply { if (t.shareKey.isNotEmpty()) put("shareKey", t.shareKey) }
 
     fun encode(d: AppData): String {
         val root = JSONObject()
@@ -174,6 +175,7 @@ object Codec {
                 .put("lockOn", p.lockOn).put("lockAfter", p.lockAfter).put("lockSecure", p.lockSecure)
                 .put("lockWidgets", p.lockWidgets).put("hideAmounts", p.hideAmounts)
                 .put("reviewSeen", p.reviewSeen)
+                .apply { if (p.myName.isNotEmpty()) put("myName", p.myName); if (p.shareId.isNotEmpty()) put("shareId", p.shareId) }
                 .apply {
                     p.customPal?.let { c ->
                         put("customPal", JSONObject().put("name", c.name).put("primary", c.primary).put("accentMode", c.accentMode)
@@ -224,6 +226,7 @@ object Codec {
             est = o.optBoolean("est", false),
             shop = o.optString("shop", ""),
             bankShop = o.optString("bankShop", ""),
+            shareKey = o.optString("shareKey", ""),
         ).let { t0 -> DebtCodec.migrateV1(t0, o) }
         // 舊資料沒有報銷金額時視為全額
         return if (t.reimbAmount < 0) t.copy(reimbAmount = if (t.reimb != 0) t.paid else 0L) else t
@@ -357,6 +360,8 @@ object Codec {
             lockWidgets = po.optBoolean("lockWidgets", false),
             hideAmounts = po.optBoolean("hideAmounts", false),
             reviewSeen = po.optInt("reviewSeen", 0),
+            myName = po.optString("myName", ""),
+            shareId = po.optString("shareId", ""),
             customPal = po.optJSONObject("customPal")?.let { o ->
                 CustomPal(
                     name = o.optString("name", "我的配色"),

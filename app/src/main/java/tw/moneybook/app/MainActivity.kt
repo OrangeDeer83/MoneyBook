@@ -40,7 +40,15 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        openRequest.value = intent.getStringExtra("open")
+        openRequest.value = sharedOpen(intent) ?: intent.getStringExtra("open")
+    }
+
+    /** 從別的 App 分享文字過來（欠款分享）：記下文字、打開匯入畫面；不是分享回傳 null */
+    private fun sharedOpen(intent: Intent?): String? {
+        if (intent?.action != Intent.ACTION_SEND) return null
+        val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() ?: return null
+        vm.shareText = text
+        return "share-import"
     }
 
     /**
@@ -88,7 +96,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) openRequest.value = intent?.getStringExtra("open")
+        if (savedInstanceState == null) openRequest.value = sharedOpen(intent) ?: intent?.getStringExtra("open")
         // 自組小工具過了半夜換天（見 WidgetTick）
         tw.moneybook.app.widget.WidgetTick.schedule(this)
         // 離開、回到 App：超過設定的時間就重新鎖起來（見 Lock.kt）

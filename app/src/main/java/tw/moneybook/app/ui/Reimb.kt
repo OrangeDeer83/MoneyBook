@@ -739,7 +739,7 @@ private sealed class ReimbPage {
  * 同一個人兩個方向都有時可以互相抵銷。
  */
 @Composable
-fun ReimbScreen(vm: MoneyViewModel, onEdit: (Long) -> Unit, onBack: () -> Unit) {
+fun ReimbScreen(vm: MoneyViewModel, onEdit: (Long) -> Unit, onImport: () -> Unit = {}, onBack: () -> Unit) {
     // 從人頁點帳單去記一筆修改，回來時這一頁會重新建立：停在原本那個人的頁面（記在 vm 裡）
     var page by remember { mutableStateOf<ReimbPage>(vm.reimbPerson?.let { ReimbPage.Person(it) } ?: ReimbPage.Home) }
     androidx.compose.runtime.SideEffect {
@@ -758,7 +758,7 @@ fun ReimbScreen(vm: MoneyViewModel, onEdit: (Long) -> Unit, onBack: () -> Unit) 
     fun back() { page = fromPerson?.let { ReimbPage.Person(it) } ?: ReimbPage.Home }
     when (val p = page) {
         is ReimbPage.Home -> ReimbHome(
-            vm, onEdit, leave,
+            vm, onEdit, leave, onImport = onImport,
             onReceive = { fromPerson = null; page = ReimbPage.Receive(it) },
             onPerson = { page = ReimbPage.Person(it) },
             onRepay = { fromPerson = null; page = ReimbPage.Repay(it) },
@@ -864,6 +864,8 @@ private fun ReimbHome(
     onSettle: () -> Unit,
     /** 修改某次分帳結清 */
     onEditSettle: (Long) -> Unit,
+    /** 匯入別人分享的帳（見 ShareUi.kt） */
+    onImport: () -> Unit = {},
 ) {
     val d = vm.data
     val cute = LocalCute.current
@@ -898,6 +900,8 @@ private fun ReimbHome(
             if (people.isNotEmpty()) item {
                 Button(colors = fillButtonColors(), onClick = onSettle, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("依分帳結論結清", style = MaterialTheme.typography.titleSmall) }
             }
+            // 朋友用記帳本分享過來的帳：貼上整則訊息匯入（從 LINE 直接分享給記帳本也可以）
+            item { SoftButton("匯入別人分享的帳", onImport, Modifier.fillMaxWidth()) }
             item { PillSegment(listOf("依對象", "依帳單", "紀錄"), tab, { tab = it }, Modifier.fillMaxWidth(), equal = true) }
 
             when (tab) {
@@ -1784,7 +1788,12 @@ private fun ReimbPersonPage(
             else -> "紀錄 ${recs.size}"
         }
     }
-    SubPage(ownerLabel(who), onBack) {
+    // 分享給這個人（見 ShareUi.kt）：沒填對象的不能分享
+    var sharing by remember { mutableStateOf(false) }
+    if (sharing) ShareDebtDialog(vm, who) { sharing = false }
+    SubPage(ownerLabel(who), onBack, actions = if (who.isBlank() || (owed <= 0L && groups.isEmpty())) null else ({
+        CuteChip("分享", false, { sharing = true }, icon = "vec:export", modifier = Modifier.padding(end = 12.dp))
+    })) {
         Column(Modifier.fillMaxSize()) {
             LazyColumn(
                 Modifier.weight(1f),

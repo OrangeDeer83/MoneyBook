@@ -36,6 +36,12 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- 別人用 LINE 等傳來的欠款分享：長按訊息 → 分享 → 記帳本，打開匯入畫面（見 DebtShare.kt） -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
         </activity>
         <receiver
             android:name=".widget.QuickAddWidgetReceiver"

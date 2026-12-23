@@ -1,0 +1,338 @@
+package tw.moneybook.app.ui
+
+import android.content.Intent
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import java.time.LocalDate
+import tw.moneybook.app.AppData
+import tw.moneybook.app.MoneyViewModel
+import tw.moneybook.app.ShareItem
+import tw.moneybook.app.SharePack
+import tw.moneybook.app.TxType
+import tw.moneybook.app.amountText
+import tw.moneybook.app.formatMoney
+import tw.moneybook.app.label
+import tw.moneybook.app.matchShareCat
+import tw.moneybook.app.parseShare
+import tw.moneybook.app.shareAccounts
+import tw.moneybook.app.shareDefaultAccount
+import tw.moneybook.app.shareDraft
+import tw.moneybook.app.shareImported
+import tw.moneybook.app.shareItems
+import tw.moneybook.app.shareLooksRecorded
+import tw.moneybook.app.text
+
+/*
+ * 欠款分享（使用者 12/23，草圖 ci-out/debt_share.png）：
+ * ① 某個人的頁面右上角「分享」→ ShareDebtDialog：自己在對方那邊叫什麼、要分享哪些 → 用 Android 分享交給 LINE 等
+ * ③ 對方把訊息分享給記帳本（或在報銷頁按「匯入別人分享的帳」貼上）→ ShareImportScreen：這是誰、勾要匯入哪些 → 一次記好
+ */
+
+/** 分享給 who：還沒結清的「他欠我」「我欠他」可以各自勾要不要分享 */
+@Composable
+fun ShareDebtDialog(vm: MoneyViewModel, who: String, onDismiss: () -> Unit) {
+    val d = vm.data
+    val cute = LocalCute.current
+    val ctx = LocalContext.current
+    val all = remember(d, who) { d.shareItems(who, "") }
+    val a = all.filter { it.dir == 0 }
+    val b = all.filter { it.dir == 1 }
+    var name by rememberSaveable { mutableStateOf(d.prefs.myName) }
+    var withA by rememberSaveable { mutableStateOf(true) }
+    var withB by rememberSaveable { mutableStateOf(true) }
+    val tries = rememberNeedTries()
+    val need = firstNeed(
+        if (name.isBlank()) Need("name", "請輸入你在${who}那邊的名字") else null,
+        if ((a.isEmpty() || !withA) && (b.isEmpty() || !withB)) Need("pick", "請勾要分享哪些") else null,
+    )
+    val nv = NeedView(need, tries.count)
+    fun total(l: List<ShareItem>) = (if (l.any { it.cur.isNotEmpty() }) "約 " else "") + formatMoney(l.sumOf { it.amount })
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("分享給$who") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (all.isEmpty()) {
+                    Text("跟${who}的帳都結清了，沒有可以分享的。", style = MaterialTheme.typography.bodyMedium)
+                    return@Column
+                }
+                Text("你在${who}那邊叫什麼？", style = MaterialTheme.typography.bodySmall, color = cute.sub)
+                OutlinedTextField(
+                    name, { name = it.take(20) }, singleLine = true, placeholder = { Text("例如 小明") },
+                    isError = nv.on("name"), supportingText = nv.supporting("name"),
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = "我的名字" },
+                )
+                Text("要分享哪些（還沒結清的）", style = MaterialTheme.typography.bodySmall, color = cute.sub, modifier = Modifier.padding(top = 4.dp))
+                @Composable
+                fun pick(text: String, on: Boolean, set: (Boolean) -> Unit) {
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { set(!on) }.needFrame(nv, "pick", RoundedCornerShape(12.dp)),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(on, set)
+                        Text(text, style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+                if (a.isNotEmpty()) pick("${who}欠我 ${a.size} 筆 ${total(a)}", withA) { withA = it }
+                if (b.isNotEmpty()) pick("我欠${who} ${b.size} 筆 ${total(b)}", withB) { withB = it }
+                nv.Message("pick")
+                Text(
+                    "會變成一段文字，用 LINE 等傳給${who}；${who}也用記帳本的話，可以一次匯入。不會上傳到任何地方。",
+                    style = MaterialTheme.typography.bodySmall, color = cute.sub, modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        },
+        confirmButton = {
+            if (all.isNotEmpty()) TextButton(onClick = {
+                if (need != null) { tries.count++; return@TextButton }
+                val id = vm.prepareShare(name)
+                val items = vm.data.shareItems(who, id, oweMe = withA, iOwe = withB)
+                val text = SharePack(name.trim(), who, LocalDate.now().toEpochDay(), items).text()
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, text)
+                }
+                onDismiss()
+                ctx.startActivity(Intent.createChooser(send, "分享給$who"))
+            }) { Text("分享") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(if (all.isEmpty()) "關閉" else "取消") } },
+    )
+}
+
+/** 帳本裡出現過的對象（報銷、欠款），用過越多次越前面 */
+private fun AppData.sharePeople(): List<String> {
+    val n = HashMap<String, Int>()
+    for (t in bookTxns) {
+        t.items.forEach { r -> r.who.trim().takeIf { it.isNotEmpty() }?.let { n[it] = (n[it] ?: 0) + 1 } }
+        t.debtItems.forEach { r -> r.who.trim().takeIf { it.isNotEmpty() }?.let { n[it] = (n[it] ?: 0) + 1 } }
+    }
+    return n.entries.sortedByDescending { it.value }.map { it.key }
+}
+
+/**
+ * 匯入別人分享的帳：vm.shareText 是從別的 App 分享過來的文字；沒有（或讀不懂）時先貼上。
+ * 匯入好了呼叫 onDone（那個人的名字），回到報銷頁那個人的頁面。
+ */
+@Composable
+fun ShareImportScreen(vm: MoneyViewModel, onDone: (String) -> Unit, onBack: () -> Unit) {
+    val d = vm.data
+    val cute = LocalCute.current
+    val clip = LocalClipboardManager.current
+    var raw by rememberSaveable { mutableStateOf(vm.shareText ?: "") }
+    val pack = remember(raw) { parseShare(raw) }
+    // 從別的 App 分享過來但讀不懂：顯示貼上的畫面和提示
+    var pasteTries by remember { mutableStateOf(if (vm.shareText != null && pack == null) 1 else 0) }
+    val close = { vm.shareText = null; onBack() }
+    SubPage(if (pack != null && pack.from.isNotEmpty()) "匯入${pack.from}分享的帳" else "匯入別人分享的帳", close) {
+        if (pack == null) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "朋友用記帳本按「分享」傳給你的訊息，長按訊息 → 分享 → 記帳本就能直接匯入；也可以複製整則訊息貼在下面。",
+                    style = MaterialTheme.typography.bodySmall, color = cute.sub,
+                )
+                var input by rememberSaveable { mutableStateOf("") }
+                val bad = pasteTries > 0
+                OutlinedTextField(
+                    input, { input = it }, label = { Text("貼上訊息") },
+                    isError = bad, supportingText = if (bad) ({ Text("這段文字裡沒有記帳本分享的帳，請貼上整則訊息（最後一行是 #MB1: 開頭的代碼）") }) else null,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp).semantics { contentDescription = "貼上訊息" },
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SoftButton("從剪貼簿貼上", { input = clip.getText()?.text ?: "" }, Modifier.weight(1f))
+                    Button(
+                        colors = fillButtonColors(), modifier = Modifier.weight(1f),
+                        onClick = { if (parseShare(input) == null) pasteTries++ else { pasteTries = 0; raw = input } },
+                    ) { Text("下一步") }
+                }
+            }
+            return@SubPage
+        }
+        ShareImportBody(vm, pack) { who, list ->
+            vm.importShared(list)
+            vm.shareText = null
+            onDone(who)
+        }
+    }
+}
+
+@Composable
+private fun ShareImportBody(vm: MoneyViewModel, pack: SharePack, onImport: (String, List<Pair<tw.moneybook.app.TxnDraft, String>>) -> Unit) {
+    val d = vm.data
+    val cute = LocalCute.current
+    val people = remember(d) { d.sharePeople() }
+    var who by rememberSaveable { mutableStateOf(pack.from) }
+    // 每一筆：勾了沒、分類、帳戶（只有「他欠我」要選帳戶）；key 是對方那筆的代號。
+    // 這三個只存使用者自己改過的，沒改過的照預設算：分類照名稱對、帳戶照預設、好像記過了的先不勾（名字改了跟著重新判斷）
+    val checked = remember { mutableStateMapOf<String, Boolean>() }
+    val cats = remember { mutableStateMapOf<String, Long?>() }
+    val accs = remember { mutableStateMapOf<String, Long?>() }
+    fun catOf(i: ShareItem): Long? = if (i.key in cats) cats[i.key] else d.matchShareCat(i.top, i.sub)
+    fun accOf(i: ShareItem): Long? = if (i.key in accs) accs[i.key] else d.shareDefaultAccount(i)
+    fun onOf(i: ShareItem): Boolean = !d.shareImported(i) && (checked[i.key] ?: !d.shareLooksRecorded(i, who))
+    var catFor by remember { mutableStateOf<String?>(null) }
+    var accFor by remember { mutableStateOf<String?>(null) }
+    val chosen = pack.items.filter { onOf(it) }
+    val tries = rememberNeedTries()
+    val need = firstNeed(
+        if (who.isBlank()) Need("who", "請輸入這是誰") else null,
+        chosen.firstOrNull { it.dir == 1 && accOf(it) == null }?.let { Need("acc:" + it.key, "請選從哪個帳戶付的") },
+        if (chosen.isEmpty()) Need("none", "沒有勾要匯入的帳") else null,
+    )
+    val nv = NeedView(need, tries.count)
+    val name = who.trim().ifEmpty { "對方" }
+    Column(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item(key = "who") {
+                Column {
+                    Text("這是誰？", style = MaterialTheme.typography.bodySmall, color = cute.sub)
+                    OutlinedTextField(
+                        who, { who = it.take(20) }, singleLine = true,
+                        isError = nv.on("who"),
+                        supportingText = nv.supporting("who") ?: if (who.trim() in people) ({ Text("已經有這個人，會跟以前的帳放在一起") }) else null,
+                        modifier = Modifier.fillMaxWidth().needInView(nv, "who").semantics { contentDescription = "這是誰" },
+                    )
+                    val sugg = people.filter { it != who.trim() }.take(8)
+                    if (sugg.isNotEmpty()) {
+                        Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            sugg.forEach { p -> CuteChip(p, false, { who = p }) }
+                        }
+                    }
+                }
+            }
+            for (dir in 0..1) {
+                val list = pack.items.filter { it.dir == dir }
+                if (list.isEmpty()) continue
+                item(key = "head$dir") {
+                    Text(
+                        if (dir == 0) "我欠$name（記成欠款支出，不從帳戶扣）" else "${name}欠我（記成報銷：當時是你付的）",
+                        style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+                items(list, key = { it.key }) { i ->
+                    val done = d.shareImported(i)
+                    val looks = !done && d.shareLooksRecorded(i, who)
+                    val on = onOf(i)
+                    CuteCard(Modifier.fillMaxWidth().needFrame(nv, "acc:" + i.key, RoundedCornerShape(24.dp)), padding = PaddingValues(start = 4.dp, end = 16.dp, top = 8.dp, bottom = 10.dp)) {
+                        Row(verticalAlignment = Alignment.Top) {
+                            Checkbox(on, { v -> if (!done) checked[i.key] = v }, enabled = !done)
+                            Column(Modifier.weight(1f).padding(top = 12.dp)) {
+                                val dd = LocalDate.ofEpochDay(i.day)
+                                Row {
+                                    Text("${dd.monthValue}/${dd.dayOfMonth} ${i.label()}", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                                    Text(i.amountText(), style = MaterialTheme.typography.titleSmall, color = if (dir == 0) cute.expense else cute.income)
+                                }
+                                if (i.shop.isNotEmpty() && i.shop != i.label()) Text("店家：${i.shop}", style = MaterialTheme.typography.labelMedium, color = cute.sub)
+                                when {
+                                    done -> Text("已匯入過", style = MaterialTheme.typography.labelMedium, color = cute.sub)
+                                    else -> {
+                                        val c = catOf(i)?.let { d.catMap[it] }
+                                        Text(
+                                            "分類：" + (c?.let { cc -> d.topOf(cc).let { p -> if (p.id != cc.id) "${p.name}・${cc.name}" else cc.name } } ?: "未分類") + " ›",
+                                            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.padding(top = 4.dp).clickable { catFor = i.key },
+                                        )
+                                        if (dir == 1) {
+                                            Text(
+                                                "從哪個帳戶付的：" + (accOf(i)?.let { d.accMap[it]?.name } ?: "請選") + " ›",
+                                                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.padding(top = 4.dp).clickable { accFor = i.key },
+                                            )
+                                        }
+                                        if (looks) Text("好像記過了（同一個人、同金額、日期差 1 天內）", style = MaterialTheme.typography.labelMedium, color = cute.expense, modifier = Modifier.padding(top = 2.dp))
+                                    }
+                                }
+                                nv.Message("acc:" + i.key)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            nv.Message("none")
+            Button(
+                colors = fillButtonColors(), modifier = Modifier.fillMaxWidth().height(48.dp),
+                onClick = {
+                    if (need != null) { tries.count++; return@Button }
+                    val name2 = who.trim()
+                    onImport(name2, chosen.map { i -> shareDraft(i, name2, catOf(i), accOf(i)?.let { d.accMap[it] }) to i.key })
+                },
+            ) { Text(if (chosen.isEmpty()) "匯入" else "匯入 ${chosen.size} 筆", style = MaterialTheme.typography.titleSmall) }
+        }
+    }
+    catFor?.let { key ->
+        ShareCatDialog(d, catOf(pack.items.first { it.key == key }), { cats[key] = it; catFor = null }) { catFor = null }
+    }
+    accFor?.let { key ->
+        val i = pack.items.first { it.key == key }
+        AccountPickDialog(vm, d.shareAccounts(i), accOf(i), { a -> accs[key] = a.id; accFor = null }, { accFor = null }, title = "從哪個帳戶付的")
+    }
+}
+
+/** 選支出分類：大分類、底下的子分類縮排；最上面「未分類」 */
+@Composable
+private fun ShareCatDialog(d: AppData, selected: Long?, onPick: (Long?) -> Unit, onDismiss: () -> Unit) {
+    val exp = d.categories.filter { it.kind == TxType.EXPENSE }.sortedBy { it.order }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("選分類") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                @Composable
+                fun line(text: String, on: Boolean, indent: Boolean, pick: () -> Unit) {
+                    Text(
+                        text, style = MaterialTheme.typography.bodyLarge,
+                        color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = pick)
+                            .padding(start = if (indent) 28.dp else 8.dp, top = 10.dp, bottom = 10.dp, end = 8.dp),
+                    )
+                }
+                line("未分類", selected == null, false) { onPick(null) }
+                exp.filter { it.parentId == null }.forEach { top ->
+                    line(top.name, selected == top.id, false) { onPick(top.id) }
+                    exp.filter { it.parentId == top.id }.forEach { c -> line(c.name, selected == c.id, true) { onPick(c.id) } }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("關閉") } },
+    )
+}

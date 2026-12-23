@@ -209,6 +209,11 @@ data class Txn(
      * 下次同一家店的通知用它對到這筆，照這筆的店家、備註、分類帶（見 Shop.kt）
      */
     val bankShop: String = "",
+    /**
+     * 從別人分享的帳匯入的（見 DebtShare.kt）：對方那一筆的代號（分享者的 shareId:那筆 id:第幾項:方向）；
+     * 同一筆再匯入一次時認得出來。自己記的是空白
+     */
+    val shareKey: String = "",
 ) {
     val date: LocalDate get() = LocalDate.ofEpochDay(day)
     val month: YearMonth get() = YearMonth.from(LocalDate.ofEpochDay(day))
@@ -341,6 +346,10 @@ data class Prefs(
     val reviewSeen: Int = 0,
     /** 自訂配色（見 ui/Palettes.kt 的 autoPal）；palette 是 "custom" 時用這一套，沒建過是 null */
     val customPal: CustomPal? = null,
+    /** 分享欠款時，自己在對方那邊叫什麼（第一次分享時問，見 DebtShare.kt） */
+    val myName: String = "",
+    /** 分享欠款用的代號（第一次分享時隨機產生）：對方匯入時用它認出同一筆帳 */
+    val shareId: String = "",
 )
 
 /**

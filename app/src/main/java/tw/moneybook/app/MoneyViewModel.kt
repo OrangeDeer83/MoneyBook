@@ -153,6 +153,8 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
     var homeCalendar by mutableStateOf(false)
     // 日曆選到的日期：切到別的分頁再回來要還在
     var calSelected by mutableLongStateOf(LocalDate.now().toEpochDay())
+    /** 別人分享的帳（從 LINE 等分享給記帳本、或在報銷頁貼上的文字）：匯入畫面讀它，見 DebtShare.kt */
+    var shareText by mutableStateOf<String?>(null)
     // 報銷／欠款頁：正在看誰的頁面、總覽在哪個分頁；從那裡點帳單去記一筆修改，回來要停在原處
     var reimbPerson by mutableStateOf<String?>(null)
     /**
@@ -484,26 +486,7 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
         val n = if (dr.type == TxType.EXPENSE && !debt) dr.installments.coerceIn(1, 60) else 1
         val list = ArrayList<Txn>()
         if (n == 1) {
-            list.add(
-                Txn(
-                    id = next++, bookId = bookId, type = dr.type, amount = dr.amount,
-                    categoryId = dr.categoryId, accountId = dr.accountId, toAccountId = dr.toAccountId,
-                    day = dr.day, note = dr.note, tags = dr.tags, time = dr.time,
-                    fee = dr.fee, discount = if (dr.type == TxType.EXPENSE) dr.discount else 0L,
-                    fxAmount = dr.fxAmount,
-                    billMonth = dr.billMonth,
-                    // 分期（n > 1）不支援外幣消費：這裡只有單筆
-                    fxSpendAmount = dr.fxSpendAmount, fxSpendCur = dr.fxSpendCur, fxPending = dr.fxPending && dr.fxSpendAmount > 0L,
-                    budgetOut = if (dr.type == TxType.EXPENSE) dr.budgetOut else 0,
-                    noti = dr.noti,
-                    shop = if (dr.type == TxType.TRANSFER) "" else dr.shop, bankShop = if (dr.type == TxType.TRANSFER) "" else dr.bankShop,
-                ).withRefund(d, dr.refundOf).copy(est = dr.est && dr.type == TxType.EXPENSE).let { withDebt(it, dr.debtItems) }.let {
-                    it.withItems(
-                        if (dr.type == TxType.EXPENSE) capItems(it, dr.reimbItems.map { i -> i.copy(pays = emptyList(), closed = false) })
-                        else emptyList()
-                    )
-                }
-            )
+            list.add(singleTxn(d, dr, next++, bookId))
         } else {
             list.addAll(buildInst(dr, n, next, bookId))
             next += list.size
@@ -515,6 +498,52 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
             if (dr.instPaid > 0) "已建立 ${list.size} 期分期（已繳 ${n - list.size} 期），${instPaidText(dr.amount, n, n - list.size)}"
             else "已建立 $n 期分期，${instSplitText(dr.amount, n)}"
         )
+    }
+
+    /** 新增一筆（不分期）：記一筆和匯入別人分享的帳共用 */
+    private fun singleTxn(d: AppData, dr: TxnDraft, id: Long, bookId: Long): Txn =
+        Txn(
+            id = id, bookId = bookId, type = dr.type, amount = dr.amount,
+            categoryId = dr.categoryId, accountId = dr.accountId, toAccountId = dr.toAccountId,
+            day = dr.day, note = dr.note, tags = dr.tags, time = dr.time,
+            fee = dr.fee, discount = if (dr.type == TxType.EXPENSE) dr.discount else 0L,
+            fxAmount = dr.fxAmount,
+            billMonth = dr.billMonth,
+            // 分期（n > 1）不支援外幣消費：這裡只有單筆
+            fxSpendAmount = dr.fxSpendAmount, fxSpendCur = dr.fxSpendCur, fxPending = dr.fxPending && dr.fxSpendAmount > 0L,
+            budgetOut = if (dr.type == TxType.EXPENSE) dr.budgetOut else 0,
+            noti = dr.noti,
+            shop = if (dr.type == TxType.TRANSFER) "" else dr.shop, bankShop = if (dr.type == TxType.TRANSFER) "" else dr.bankShop,
+        ).withRefund(d, dr.refundOf).copy(est = dr.est && dr.type == TxType.EXPENSE).let { withDebt(it, dr.debtItems) }.let {
+            it.withItems(
+                if (dr.type == TxType.EXPENSE) capItems(it, dr.reimbItems.map { i -> i.copy(pays = emptyList(), closed = false) })
+                else emptyList()
+            )
+        }
+
+    /**
+     * 匯入別人分享的帳（見 DebtShare.kt）：每一筆是 (草稿, 對方那筆的代號)，一次記好，可以復原。
+     */
+    fun importShared(list: List<Pair<TxnDraft, String>>) {
+        if (list.isEmpty()) return
+        val d = data
+        var next = d.nextId
+        val bookId = d.currentBook.id
+        val added = list.map { (dr, key) -> singleTxn(d, dr, next++, bookId).copy(shareKey = key) }
+        val ids = added.map { it.id }.toSet()
+        commit(d.copy(txns = sortTxns(d.txns + added), nextId = next))
+        _messages.tryEmit(UiMsg("已匯入 ${added.size} 筆", "復原") {
+            val now = data
+            commit(now.copy(txns = now.txns.filter { it.id !in ids }))
+        })
+    }
+
+    /** 分享欠款：記住自己在對方那邊的名字；第一次分享時產生代號。回傳代號 */
+    fun prepareShare(myName: String): String {
+        val p = data.prefs
+        val id = p.shareId.ifEmpty { newShareId() }
+        if (p.myName != myName.trim() || p.shareId != id) update { it.copy(prefs = it.prefs.copy(myName = myName.trim(), shareId = id)) }
+        return id
     }
 
     /** 照 dr 拆成 n 期分期的記錄，id 從 startId 開始（也是分組 id）；記一筆和整組重新編輯共用 */
