@@ -130,8 +130,11 @@ fun ShareDebtDialog(vm: MoneyViewModel, who: String, onDismiss: () -> Unit) {
                     type = "text/plain"
                     putExtra(Intent.EXTRA_TEXT, text)
                 }
+                // 分享選單裡不要出現記帳本自己
+                val chooser = Intent.createChooser(send, "分享給$who")
+                    .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(android.content.ComponentName(ctx, tw.moneybook.app.MainActivity::class.java)))
                 onDismiss()
-                ctx.startActivity(Intent.createChooser(send, "分享給$who"))
+                ctx.startActivity(chooser)
             }) { Text("分享") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(if (all.isEmpty()) "關閉" else "取消") } },

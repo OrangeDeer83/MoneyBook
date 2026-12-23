@@ -179,7 +179,8 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
             "est" -> { stack = emptyList(); tab = 0; vm.remindAsk = "est" }
             "reimb" -> { stack = emptyList(); push(Route.Page("reimb")) }
             // 別人用 LINE 等分享過來的欠款（見 DebtShare.kt）：打開匯入畫面
-            "share-import" -> { stack = emptyList(); push(Route.Page("shareimport")) }
+            // 報銷頁記著的人也清掉，之後打開報銷頁從總覽開始
+            "share-import" -> { stack = emptyList(); vm.reimbPerson = null; push(Route.Page("shareimport")) }
             "templates" -> { stack = emptyList(); push(Route.Page("templates")) }
             // 預購的「買了嗎？」通知：點通知本身打開預購清單
             "preorders" -> { stack = emptyList(); vm.preorderMonth = null; push(Route.Page("preorders")) }
