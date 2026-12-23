@@ -10873,8 +10873,9 @@ def t_debt_share():
     d.tap_text("分享", exact=True, lowest=True)
     d.time.sleep(2.5)
     focus = d.sh("dumpsys window | grep mCurrentFocus")
-    d.shot("Android 的分享選單")
+    ns = d.shot("Android 的分享選單")
     d.check("按分享：跳出 Android 的分享選單（選 LINE 等）", "Chooser" in focus or "Resolver" in focus or "intentresolver" in focus.lower(), focus.strip()[:200])
+    d.check("分享選單裡沒有記帳本自己", not any(n.text.startswith("記帳本") for n in ns), [n.text for n in ns if n.text][:25])
     d.back()
     d.time.sleep(1)
     if not d.has(d.nodes(), "分享", True):
