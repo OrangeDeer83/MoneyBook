@@ -164,7 +164,8 @@ fun ShareImportScreen(vm: MoneyViewModel, onDone: (String) -> Unit, onBack: () -
     val pack = remember(raw) { parseShare(raw) }
     // 從別的 App 分享過來但讀不懂：顯示貼上的畫面和提示
     var pasteTries by remember { mutableStateOf(if (vm.shareText != null && pack == null) 1 else 0) }
-    val close = { vm.shareText = null; onBack() }
+    // 返回：報銷頁從總覽開始（從報銷頁進來的也是從總覽按的；換頁動畫時前一頁可能又記了某個人，所以在這裡清）
+    val close = { vm.shareText = null; vm.reimbPerson = null; onBack() }
     SubPage(if (pack != null && pack.from.isNotEmpty()) "匯入${pack.from}分享的帳" else "匯入別人分享的帳", close) {
         if (pack == null) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
