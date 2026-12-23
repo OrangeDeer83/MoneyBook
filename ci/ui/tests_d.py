@@ -10811,3 +10811,149 @@ def t_tpl_meta_dialog():
     d.time.sleep(0.8)
     ns = d.shot("存為常用：儲存")
     d.check("提示「已存成常用：7-11 milk」", d.has(ns, "已存成常用：7-11 milk", True), [n.text for n in ns if n.text][:25])
+
+
+def share_code(frm, to, day, items):
+    """照 DebtShare.kt 產生分享代碼：JSON（短的鍵）→ zlib 壓縮 → Base64（網址安全、不補等號）。
+    items：(key, 方向, day, 備註, 店家, 大分類, 子分類, 金額)"""
+    import base64
+    import json
+    import zlib
+    arr = []
+    for k, r, dd, n, s, c, b, a in items:
+        o = dict(k=k, r=r, d=dd, a=a)
+        if n:
+            o["n"] = n
+        if s:
+            o["s"] = s
+        if c:
+            o["c"] = c
+        if b:
+            o["b"] = b
+        arr.append(o)
+    js = json.dumps(dict(v=1, f=frm, t=to, d=day, i=arr), ensure_ascii=False, separators=(",", ":"))
+    return "#MB1:" + base64.urlsafe_b64encode(zlib.compress(js.encode("utf-8"), 9)).decode().rstrip("=")
+
+
+def share_send(text):
+    """模擬從 LINE 長按訊息 → 分享 → 記帳本（文字只能用英數字，adb 傳中文不穩）"""
+    d.sh(f"am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '{text}' -n {d.PKG}/tw.moneybook.app.MainActivity")
+
+
+@case(D, "欠款分享：某個人的頁面按分享，勾他欠我／我欠他、填自己的名字（沒填亮紅框）→ 交給 Android 分享；對方從 LINE 分享給記帳本，勾要匯入哪些（好像記過了的先不勾、已匯入過的灰掉），我欠他記成欠款、他欠我記成報銷；報銷頁也能貼上匯入", visual=True)
+def t_debt_share():
+    # 使用者 12/23（草圖 ci-out/debt_share.png）
+    t = f.today()
+    s = S.Seed(t)
+    s.expense(-3, 1000, S.C_FOOD, note="r1", reimb=1, reimb_amount=1000, items=[S.reimb_item("Ming", 1000)])
+    s.expense(-1, 500, S.C_TRAFFIC, note="r2", reimb=1, reimb_amount=500, items=[S.reimb_item("Ming", 500)])
+    dt = s.expense(-2, 200, S.C_BREAKFAST, acc=None, note="brunch")
+    dt.update(debtItems=[dict(who="Ming", amount=200, units=0, done=False, pays=[])], debtSelf=0)
+    d.fresh(s.json())
+    f.open_reimb_home()
+    f.tap_person("Ming")
+    f.person_page()
+    d.tap_text("分享", exact=True)
+    try:
+        d.wait_text("分享給Ming", timeout=8)
+    except TimeoutError:
+        d.check("某個人的頁面右上角有「分享」，點了跳出分享視窗", False, [n.text for n in d.nodes() if n.text][:25])
+        return
+    d.time.sleep(0.6)
+    ns = d.shot("分享給 Ming")
+    d.check("分享視窗：Ming欠我 2 筆 $1,500、我欠Ming 1 筆 $200 都勾著",
+            d.has(ns, "Ming欠我 2 筆 $1,500", True) and d.has(ns, "我欠Ming 1 筆 $200", True), [n.text for n in ns if n.text][:25])
+    d.tap_text("分享", exact=True, lowest=True)
+    d.time.sleep(0.8)
+    ns = d.shot("沒填名字就按分享")
+    d.check("沒填自己的名字：亮紅框「請輸入你在Ming那邊的名字」", d.has(ns, "請輸入你在Ming那邊的名字", True), [n.text for n in ns if n.text][:25])
+    d.fill(d.wait(lambda n: n.desc == "我的名字", 5, "我的名字"), "Amy")
+    d.hide_ime()
+    d.time.sleep(0.4)
+    d.tap_text("分享", exact=True, lowest=True)
+    d.time.sleep(2.5)
+    focus = d.sh("dumpsys window | grep mCurrentFocus")
+    d.shot("Android 的分享選單")
+    d.check("按分享：跳出 Android 的分享選單（選 LINE 等）", "Chooser" in focus or "Resolver" in focus or "intentresolver" in focus.lower(), focus.strip()[:200])
+    d.back()
+    d.time.sleep(1)
+    if not d.has(d.nodes(), "分享", True):
+        d.back()
+        d.time.sleep(1)
+    d.tap_text("分享", exact=True)
+    d.wait_text("分享給Ming", timeout=8)
+    d.check("再打開分享：記住了名字 Amy", any(e.text == "Amy" for e in d.edits()), [e.text for e in d.edits()])
+    d.tap_text("取消", exact=True)
+
+    # 對方（另一支手機）：本來就欠 Ming 一筆 300（前天），收到 Ming 分享的 3 筆
+    s = S.Seed(t)
+    old = s.expense(-2, 300, S.C_PLAY, acc=None, note="movie")
+    old.update(debtItems=[dict(who="Ming", amount=300, units=0, done=False, pays=[])], debtSelf=0)
+    d.fresh(s.json())
+    code = share_code("Ming", "Amy", s.day(0), [
+        ("mg:1:0:0", 0, s.day(-3), "dinner", "Din", "餐飲", "晚餐", 450),
+        ("mg:2:0:0", 0, s.day(-2), "movie", "", "娛樂", "", 300),
+        ("mg:3:0:1", 1, s.day(-4), "brunch", "", "餐飲", "早餐", 200),
+    ])
+    share_send(code)
+    try:
+        d.wait_text("匯入Ming分享的帳", timeout=10)
+    except TimeoutError:
+        d.check("從別的 App 分享過來：打開「匯入Ming分享的帳」", False, [n.text for n in d.nodes() if n.text][:25])
+        return
+    d.time.sleep(1)
+    ns = d.shot("匯入Ming分享的帳")
+    d.check("這是誰：Ming，已經有這個人", any(e.text == "Ming" for e in d.edits()) and d.has(ns, "已經有這個人，會跟以前的帳放在一起", True), [n.text for n in ns if n.text][:30])
+    d.check("分兩段：我欠Ming（記成欠款）、Ming欠我（記成報銷）",
+            d.has(ns, "我欠Ming（記成欠款支出，不從帳戶扣）", True) and d.has(ns, "Ming欠我（記成報銷：當時是你付的）", True), [n.text for n in ns if n.text][:30])
+    d.check("分類照名稱對好：餐飲・晚餐、娛樂、餐飲・早餐；他欠我的有帳戶",
+            d.has(ns, "分類：餐飲・晚餐 ›", True) and d.has(ns, "分類：娛樂 ›", True) and d.has(ns, "分類：餐飲・早餐 ›", True)
+            and any(n.text.startswith("從哪個帳戶付的：") and "請選" not in n.text for n in ns), [n.text for n in ns if n.text][:30])
+    d.check("movie 300 好像記過了（先不勾），按鈕寫「匯入 2 筆」",
+            d.has(ns, "好像記過了（同一個人、同金額、日期差 1 天內）", True) and d.has(ns, "匯入 2 筆", True), [n.text for n in ns if n.text][:30])
+    d.tap_text("匯入 2 筆", exact=True)
+    d.time.sleep(0.6)
+    ns = d.nodes()
+    d.check("提示「已匯入 2 筆」可以復原", d.has(ns, "已匯入 2 筆", True) and d.has(ns, "復原", True), [n.text for n in ns if n.text][:25])
+    try:
+        f.person_page()
+    except TimeoutError:
+        d.check("匯入好了到 Ming 的頁面", False, [n.text for n in d.nodes() if n.text][:25])
+        return
+    ns = d.shot("匯入好了：Ming 的頁面")
+    d.check("Ming 的頁面：我欠 300＋450＝$750、Ming 欠我 $200，淨額你還欠Ming $550",
+            d.has(ns, "你還欠Ming $550", True), [n.text for n in ns if n.text][:30])
+
+    # 同一則再分享一次：匯入過的灰掉
+    share_send(code)
+    d.wait_text("匯入Ming分享的帳", timeout=10)
+    d.time.sleep(1)
+    ns = d.shot("同一則再匯入一次")
+    d.check("匯入過的兩筆寫「已匯入過」", sum(1 for n in ns if n.text == "已匯入過") == 2, [n.text for n in ns if n.text][:30])
+    d.tap_text("匯入", exact=True)
+    d.time.sleep(0.6)
+    ns = d.shot("沒有勾就按匯入")
+    d.check("沒勾就按匯入：提示「沒有勾要匯入的帳」", d.has(ns, "沒有勾要匯入的帳", True), [n.text for n in ns if n.text][:30])
+    d.tap_back()
+    d.time.sleep(1)
+
+    # 報銷頁：貼上匯入
+    f.open_reimb_home()
+    d.tap_text("匯入別人分享的帳", exact=True)
+    d.wait(lambda n: n.desc == "貼上訊息", 8, "貼上訊息")
+    d.fill(d.wait(lambda n: n.desc == "貼上訊息", 5, "貼上訊息"), "hello")
+    d.hide_ime()
+    d.tap_text("下一步", exact=True)
+    d.time.sleep(0.8)
+    ns = d.shot("貼上讀不懂的文字")
+    d.check("貼上不是分享的文字：提示沒有記帳本分享的帳",
+            any(n.text.startswith("這段文字裡沒有記帳本分享的帳") for n in ns), [n.text for n in ns if n.text][:25])
+    d.fill(d.wait(lambda n: n.desc == "貼上訊息", 5, "貼上訊息"), code)
+    d.hide_ime()
+    d.tap_text("下一步", exact=True)
+    try:
+        d.wait_text("匯入Ming分享的帳", timeout=8)
+        d.check("貼上整段代碼：一樣打開匯入的清單", True)
+    except TimeoutError:
+        d.check("貼上整段代碼：一樣打開匯入的清單", False, [n.text for n in d.nodes() if n.text][:25])
+    d.shot("貼上後的匯入清單")
