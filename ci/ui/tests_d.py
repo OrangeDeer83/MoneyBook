@@ -10949,12 +10949,18 @@ def t_debt_share():
     ns = d.shot("貼上讀不懂的文字")
     d.check("貼上不是分享的文字：提示沒有記帳本分享的帳",
             any(n.text.startswith("這段文字裡沒有記帳本分享的帳") for n in ns), [n.text for n in ns if n.text][:25])
-    d.fill(d.wait(lambda n: n.desc == "貼上訊息", 5, "貼上訊息"), code)
+    # 代碼很長，adb 一次打完會掉字：分段打
+    d.tap(d.wait(lambda n: n.desc == "貼上訊息", 5, "貼上訊息"))
+    d.select_all_delete()
+    for k in range(0, len(code), 40):
+        d.type_text(code[k:k + 40])
     d.hide_ime()
+    d.time.sleep(0.4)
+    typed = next((e.text for e in d.edits()), "")
     d.tap_text("下一步", exact=True)
     try:
         d.wait_text("匯入Ming分享的帳", timeout=8)
         d.check("貼上整段代碼：一樣打開匯入的清單", True)
     except TimeoutError:
-        d.check("貼上整段代碼：一樣打開匯入的清單", False, [n.text for n in d.nodes() if n.text][:25])
+        d.check("貼上整段代碼：一樣打開匯入的清單", False, f"打進去 {len(typed)}／{len(code)} 字：{typed[-30:]}")
     d.shot("貼上後的匯入清單")
