@@ -190,7 +190,10 @@ fun parseShare(text: String): SharePack? {
             out.write(buf, 0, n)
             if (out.size() > 2_000_000) return null
         }
+        // 讀到最後的檢查碼才算完整：代碼被截掉一段（少了檢查碼）就不算
+        val whole = inf.finished()
         inf.end()
+        if (!whole) return null
         val o = JSONObject(out.toString(Charsets.UTF_8.name()))
         if (o.optInt("v", 0) != 1) return null
         val arr = o.optJSONArray("i") ?: return null
