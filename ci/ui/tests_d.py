@@ -10315,7 +10315,13 @@ def t_land_rail_right():
         upd = d.first(ns, "更新餘額")
         d.check("記一筆在左邊，帳戶明細收到右邊（更新餘額還看得到）", bool(note) and note.cx < 0.5 * w and bool(upd) and upd.cx > note.cx,
                 [(n.text, n.cx) for n in ns if n.text][:25])
-        d.check("導覽列的 ＋ 帶入這個帳戶（測試銀行）", any(n.text == "測試銀行" and n.cx < 0.5 * w for n in ns), [(n.text, n.cx) for n in ns if n.text][:30])
+        # 橫拿時記一筆的帳戶欄捲在上面看不到：記 $50，看測試銀行的餘額有沒有少 50
+        f.keypad("50")
+        c = [n for n in d.nodes() if n.text == "完成" and n.cx < 0.5 * w]
+        d.tap(max(c, key=lambda n: n.cy))
+        d.time.sleep(2)
+        ns = d.shot("記了 $50")
+        d.check("導覽列的 ＋ 帶入這個帳戶：測試銀行 $95,300 → $95,250", d.has(ns, "$95,250", True), [n.text for n in ns if n.text.startswith("$")][:8])
     finally:
         land(False)
 
