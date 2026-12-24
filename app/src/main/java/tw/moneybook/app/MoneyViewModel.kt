@@ -524,9 +524,12 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * 匯入別人分享的帳（見 DebtShare.kt）：每一筆是 (草稿, 對方那筆的代號)，一次記好，可以復原。
      */
-    fun importShared(list: List<Pair<TxnDraft, String>>) {
+    fun importShared(list: List<Pair<TxnDraft, String>>, msgName: String = "", who: String = "") {
         if (list.isEmpty()) return
-        val d = data
+        // 記住訊息裡的名字記成誰，下次匯入直接填好、分享時訊息裡也寫這個名字（使用者 12/24）
+        val d0 = data
+        val al = if (msgName.isBlank()) d0.prefs.shareAlias else d0.prefs.shareAlias.withAlias(who, msgName)
+        val d = if (al == d0.prefs.shareAlias) d0 else d0.copy(prefs = d0.prefs.copy(shareAlias = al))
         var next = d.nextId
         val bookId = d.currentBook.id
         val added = list.map { (dr, key) -> singleTxn(d, dr, next++, bookId).copy(shareKey = key) }
@@ -534,7 +537,9 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
         commit(d.copy(txns = sortTxns(d.txns + added), nextId = next))
         _messages.tryEmit(UiMsg("已匯入 ${added.size} 筆", "復原") {
             val now = data
-            commit(now.copy(txns = now.txns.filter { it.id !in ids }))
+            // 名字對照也改回去（之後沒再改過的話）
+            val p = if (now.prefs.shareAlias == al) now.prefs.copy(shareAlias = d0.prefs.shareAlias) else now.prefs
+            commit(now.copy(txns = now.txns.filter { it.id !in ids }, prefs = p))
         })
     }
 
@@ -547,7 +552,7 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
         val id = p.shareId.ifEmpty { newShareId() }
         val w = who.trim()
         val a = alias.trim()
-        val al = if (w.isEmpty()) p.shareAlias else if (a.isEmpty() || a == w) p.shareAlias - w else p.shareAlias + (w to a)
+        val al = if (w.isEmpty()) p.shareAlias else if (a.isEmpty()) p.shareAlias - w else p.shareAlias.withAlias(w, a)
         if (p.myName != myName.trim() || p.shareId != id || al != p.shareAlias) {
             update { it.copy(prefs = it.prefs.copy(myName = myName.trim(), shareId = id, shareAlias = al)) }
         }

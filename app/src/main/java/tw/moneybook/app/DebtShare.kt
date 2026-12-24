@@ -306,3 +306,28 @@ fun sharePeopleMatch(people: List<String>, typed: String): List<String> {
         }
     }.filter { it.second > 0 }.sortedByDescending { it.second }.map { it.first }
 }
+
+/*
+ * 對方名字的對照（使用者 12/24，草圖 ci-out/share_alias.png）：Prefs.shareAlias 是「這邊記的名字 → 訊息裡的名字」。
+ * 分享時「對方叫什麼」、匯入時「訊息裡的名字要記成誰」共用這一份：匯入時把 Ming 記成 Mingo 一次，
+ * 之後匯入 Ming 的帳直接填 Mingo，分享給 Mingo 時訊息裡也寫 Ming。
+ */
+
+/** 訊息裡叫 msgName 的人，這邊記成誰；沒記過回傳 null */
+fun Map<String, String>.aliasLocal(msgName: String): String? {
+    val m = msgName.trim()
+    if (m.isEmpty()) return null
+    return entries.firstOrNull { it.value == m }?.key
+}
+
+/**
+ * 記住「這邊的 local ＝ 訊息裡的 msgName」。一個訊息名字只對到一個人：別人原本對到 msgName 的拿掉；
+ * 兩個名字一樣就不用記（跟沒記一樣）
+ */
+fun Map<String, String>.withAlias(local: String, msgName: String): Map<String, String> {
+    val l = local.trim()
+    val m = msgName.trim()
+    if (l.isEmpty()) return this
+    val rest = filter { (k, v) -> k != l && v != m }
+    return if (m.isEmpty() || m == l) rest else rest + (l to m)
+}

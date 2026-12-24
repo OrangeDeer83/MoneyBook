@@ -258,4 +258,29 @@ class DebtShareTest {
         assertEquals(1, j.dir)
         assertEquals("k", j.key)
     }
+
+    @Test
+    fun aliasRemembersWhoMessageNameIs() {
+        // 匯入時把 Ming 記成 Mingo：之後 Ming 對到 Mingo，分享給 Mingo 時訊息裡寫 Ming（同一份）
+        var al = emptyMap<String, String>().withAlias("Mingo", "Ming")
+        assertEquals(mapOf("Mingo" to "Ming"), al)
+        assertEquals("Mingo", al.aliasLocal("Ming"))
+        assertEquals("Mingo", al.aliasLocal(" Ming "))
+        assertNull(al.aliasLocal("Bob"))
+        assertNull(al.aliasLocal(""))
+        // 一個訊息名字只對到一個人：改記成 Bob，Mingo 就不再對到
+        al = al.withAlias("Bob", "Ming")
+        assertEquals(mapOf("Bob" to "Ming"), al)
+        // 記成跟訊息一樣的名字：不用記，原本的對照也拿掉
+        al = al.withAlias("Ming", "Ming")
+        assertTrue(al.isEmpty())
+        assertNull(al.aliasLocal("Ming"))
+        // 同一個人換訊息名字：只留新的
+        al = emptyMap<String, String>().withAlias("Mingo", "Ming").withAlias("Mingo", "明明")
+        assertEquals(mapOf("Mingo" to "明明"), al)
+        // 其他人的對照不受影響；沒填這邊的名字就不動
+        al = al.withAlias("Amy", "Amy Lin")
+        assertEquals(mapOf("Mingo" to "明明", "Amy" to "Amy Lin"), al)
+        assertEquals(al, al.withAlias(" ", "X"))
+    }
 }

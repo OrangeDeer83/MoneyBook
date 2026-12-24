@@ -11060,3 +11060,66 @@ def t_debt_share2():
         return
     ns = d.shot("匯入好了：Amy 的頁面")
     d.check("Amy 的頁面：Amy 欠我 450（午餐）、我欠 Amy 200，淨額 Amy還欠你 $250", d.has(ns, "Amy還欠你 $250", True), [n.text for n in ns if n.text][:30])
+
+
+@case(D, "欠款分享記住對方記成誰：匯入時把 Ming 記成 Mingo 一次，下次匯入 Ming 的帳直接填好 Mingo、寫「上次 Ming 記成 Mingo」；分享給 Mingo 時對方叫什麼自動帶 Ming、寫「上次分享或匯入時記住的」", visual=True)
+def t_debt_share_alias():
+    # 使用者 12/24（草圖 ci-out/share_alias.png）
+    t = f.today()
+    s = S.Seed(t)
+    for who, amt in (("Mingo", 100), ("Bob", 200)):
+        s.expense(-5, amt, S.C_SHOP, note="x" + who, reimb=1, reimb_amount=amt, items=[S.reimb_item(who, amt)])
+    d.fresh(s.json())
+    share_send(share_code("Ming", "Amy", s.day(0), [("al:1:0:0", 0, s.day(-3), "dinner", "", "餐飲", "晚餐", 450)]))
+    d.wait_text("匯入Ming分享的帳", timeout=10)
+    d.time.sleep(1)
+    ns = d.shot("第一次匯入 Ming 的帳")
+    d.check("第一次：填 Ming、寫「新的人」", any(e.text == "Ming" for e in d.edits()) and d.has(ns, "新的人：會新增「Ming」", True),
+            [n.text for n in ns if n.text][:30])
+    chips = [n for n in ns if n.text == "Mingo" and not n.cls.endswith("EditText")]
+    if not chips:
+        d.check("下面列出 Mingo", False, [n.text for n in ns if n.text][:30])
+        return
+    d.tap(chips[0])
+    d.time.sleep(0.6)
+    ns = d.shot("點 Mingo")
+    d.check("點 Mingo：寫「已經有這個人，會跟以前的帳放在一起」（還沒記過，不寫上次）",
+            d.has(ns, "已經有這個人，會跟以前的帳放在一起", True) and not any("上次" in n.text for n in ns), [n.text for n in ns if n.text][:30])
+    d.tap(d.wait(lambda n: n.text == "匯入 1 筆", 5, "匯入 1 筆"))
+    try:
+        f.person_page()
+    except TimeoutError:
+        d.check("匯入好了到 Mingo 的頁面", False, [n.text for n in d.nodes() if n.text][:25])
+        return
+    d.time.sleep(2.5)
+
+    # 第二次：Ming 又分享了一筆
+    share_send(share_code("Ming", "Amy", s.day(0), [("al:2:0:0", 0, s.day(-1), "taxi", "", "交通", "", 300)]))
+    d.wait_text("匯入Ming分享的帳", timeout=10)
+    d.time.sleep(1)
+    ns = d.shot("第二次匯入 Ming 的帳：直接填好 Mingo")
+    d.check("第二次：直接填好 Mingo", any(e.text == "Mingo" for e in d.edits()), [e.text for e in d.edits()])
+    d.check("寫「已經有這個人（上次 Ming 記成 Mingo）」", d.has(ns, "已經有這個人（上次 Ming 記成 Mingo）", True), [n.text for n in ns if n.text][:30])
+    d.check("段落是「我欠Mingo」", d.has(ns, "我欠Mingo（記成欠款支出，不從帳戶扣）", True), [n.text for n in ns if n.text][:30])
+    d.back()
+    d.time.sleep(1.2)
+
+    # 分享給 Mingo：對方叫什麼自動帶 Ming
+    try:
+        d.wait_text("別人欠我", timeout=8)
+    except TimeoutError:
+        f.open_reimb_home()
+    f.tap_person("Mingo")
+    f.person_page()
+    d.tap_text("分享", exact=True)
+    d.wait_text("分享給Mingo", timeout=8)
+    d.time.sleep(0.5)
+    other = d.wait(lambda n: n.desc == "對方的名字", 5, "對方的名字")
+    ns = d.shot("分享給 Mingo：對方叫什麼帶 Ming")
+    d.check("分享給 Mingo：對方叫什麼自動帶 Ming", other.text == "Ming", other.text)
+    d.check("寫「上次分享或匯入時記住的」", d.has(ns, "上次分享或匯入時記住的", True), [n.text for n in ns if n.text][:30])
+    d.fill(other, "Mingming")
+    d.time.sleep(0.5)
+    ns = d.shot("改了名字：小字不見")
+    d.check("改了名字：小字不見", not d.has(ns, "上次分享或匯入時記住的", True), [n.text for n in ns if n.text][:30])
+    d.tap_text("取消", exact=True)

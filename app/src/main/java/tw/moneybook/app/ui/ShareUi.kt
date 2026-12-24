@@ -59,6 +59,7 @@ import tw.moneybook.app.shareImported
 import tw.moneybook.app.shareItems
 import tw.moneybook.app.shareLooksRecorded
 import tw.moneybook.app.sharePeopleMatch
+import tw.moneybook.app.aliasLocal
 import tw.moneybook.app.text
 
 /*
@@ -67,6 +68,7 @@ import tw.moneybook.app.text
  * ③ 對方把訊息分享給記帳本（或在報銷頁按「匯入別人分享的帳」貼上）→ ShareImportScreen：這是誰、勾要匯入哪些 → 一次記好
  * 第二版（使用者 12/24，草圖 ci-out/share2.png）：分享時對方的名字也能改（會記住）；匯入時選我是訊息裡的哪一個、
  * 對方用填的（下面列名字有一樣字的現有的人，打新的名字就是新的人）；每一筆和選分類都有圖示
+ * 第三版（使用者 12/24，草圖 ci-out/share_alias.png）：匯入時訊息裡的名字記成誰會記住，跟分享的「對方叫什麼」同一份
  */
 
 /** 分享給 who：還沒結清的「他欠我」「我欠他」可以各自勾要不要分享 */
@@ -107,9 +109,13 @@ fun ShareDebtDialog(vm: MoneyViewModel, who: String, onDismiss: () -> Unit) {
                     modifier = Modifier.fillMaxWidth().semantics { contentDescription = "我的名字" },
                 )
                 Text("對方叫什麼（訊息裡寫的名字）", style = MaterialTheme.typography.bodySmall, color = cute.sub)
+                // 記住的名字（分享或匯入時記的，使用者 12/24）：還沒改的話寫一下是記住的
+                val remembered = d.prefs.shareAlias[who]
                 OutlinedTextField(
                     other, { other = it.take(20) }, singleLine = true,
-                    isError = nv.on("other"), supportingText = nv.supporting("other"),
+                    isError = nv.on("other"),
+                    supportingText = nv.supporting("other")
+                        ?: if (remembered != null && other.trim() == remembered) ({ Text("上次分享或匯入時記住的") }) else null,
                     modifier = Modifier.fillMaxWidth().semantics { contentDescription = "對方的名字" },
                 )
                 Text("要分享哪些（還沒結清的）", style = MaterialTheme.typography.bodySmall, color = cute.sub, modifier = Modifier.padding(top = 4.dp))
@@ -202,8 +208,8 @@ fun ShareImportScreen(vm: MoneyViewModel, onDone: (String) -> Unit, onBack: () -
             }
             return@SubPage
         }
-        ShareImportBody(vm, pack) { who, list ->
-            vm.importShared(list)
+        ShareImportBody(vm, pack) { who, msgName, list ->
+            vm.importShared(list, msgName, who)
             vm.shareText = null
             onDone(who)
         }
@@ -212,7 +218,7 @@ fun ShareImportScreen(vm: MoneyViewModel, onDone: (String) -> Unit, onBack: () -
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ShareImportBody(vm: MoneyViewModel, pack: SharePack, onImport: (String, List<Pair<tw.moneybook.app.TxnDraft, String>>) -> Unit) {
+private fun ShareImportBody(vm: MoneyViewModel, pack: SharePack, onImport: (String, String, List<Pair<tw.moneybook.app.TxnDraft, String>>) -> Unit) {
     val d = vm.data
     val cute = LocalCute.current
     val people = remember(d) { d.sharePeople() }
@@ -221,7 +227,10 @@ private fun ShareImportBody(vm: MoneyViewModel, pack: SharePack, onImport: (Stri
     var meFrom by rememberSaveable { mutableStateOf(false) }
     val items = remember(pack, meFrom) { if (meFrom) pack.items.map { it.copy(dir = 1 - it.dir) } else pack.items }
     val otherName = if (meFrom) pack.to else pack.from
-    var who by rememberSaveable { mutableStateOf(pack.from) }
+    // 訊息裡的名字以前記成誰（使用者 12/24，草圖 ci-out/share_alias.png）：記過就直接填好
+    val alias = d.prefs.shareAlias
+    fun localOf(msg: String) = alias.aliasLocal(msg) ?: msg
+    var who by rememberSaveable { mutableStateOf(localOf(pack.from)) }
     // 每一筆：勾了沒、分類、帳戶（只有「他欠我」要選帳戶）；key 是對方那筆的代號。
     // 這三個只存使用者自己改過的，沒改過的照預設算：分類照名稱對、帳戶照預設、好像記過了的先不勾（名字改了跟著重新判斷）
     val checked = remember { mutableStateMapOf<String, Boolean>() }
@@ -247,8 +256,8 @@ private fun ShareImportBody(vm: MoneyViewModel, pack: SharePack, onImport: (Stri
                 Column {
                     Text("訊息裡是「${pack.from}」和「${pack.to}」，我是哪一個？", style = MaterialTheme.typography.bodySmall, color = cute.sub)
                     Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        CuteChip(pack.to, !meFrom, { if (meFrom) { meFrom = false; who = pack.from } })
-                        CuteChip(pack.from, meFrom, { if (!meFrom) { meFrom = true; who = pack.to } })
+                        CuteChip(pack.to, !meFrom, { if (meFrom) { meFrom = false; who = localOf(pack.from) } })
+                        CuteChip(pack.from, meFrom, { if (!meFrom) { meFrom = true; who = localOf(pack.to) } })
                     }
                     Text("選錯了換一個，下面的欠我／我欠會對調", style = MaterialTheme.typography.labelSmall, color = cute.sub, modifier = Modifier.padding(top = 2.dp))
                 }
@@ -261,6 +270,8 @@ private fun ShareImportBody(vm: MoneyViewModel, pack: SharePack, onImport: (Stri
                         who, { who = it.take(20) }, singleLine = true,
                         isError = nv.on("who"),
                         supportingText = nv.supporting("who") ?: when {
+                            typed in people && typed != otherName.trim() && alias.aliasLocal(otherName) == typed ->
+                                ({ Text("已經有這個人（上次 ${otherName.trim()} 記成 $typed）") })
                             typed in people -> ({ Text("已經有這個人，會跟以前的帳放在一起") })
                             typed.isNotEmpty() -> ({ Text("新的人：會新增「$typed」") })
                             else -> null
@@ -335,7 +346,7 @@ private fun ShareImportBody(vm: MoneyViewModel, pack: SharePack, onImport: (Stri
                 onClick = {
                     if (need != null) { tries.count++; return@Button }
                     val name2 = who.trim()
-                    onImport(name2, chosen.map { i -> shareDraft(i, name2, catOf(i), accOf(i)?.let { d.accMap[it] }) to i.key })
+                    onImport(name2, otherName, chosen.map { i -> shareDraft(i, name2, catOf(i), accOf(i)?.let { d.accMap[it] }) to i.key })
                 },
             ) { Text(if (chosen.isEmpty()) "匯入" else "匯入 ${chosen.size} 筆", style = MaterialTheme.typography.titleSmall) }
         }
