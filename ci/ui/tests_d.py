@@ -10999,8 +10999,10 @@ def t_debt_share2():
         d.time.sleep(1)
     d.tap_text("分享", exact=True)
     d.wait_text("分享給Ming", timeout=8)
-    other = d.wait(lambda n: n.desc == "對方的名字", 5, "對方的名字")
-    d.check("再打開分享：記住了對方的名字 Mingo", other.text == "Mingo", other.text)
+    d.wait(lambda n: n.desc == "對方的名字", 5, "對方的名字")
+    d.time.sleep(0.4)
+    # 有「上次…記住的」小字時，標了名字的是外框，字在裡面的輸入框
+    d.check("再打開分享：記住了對方的名字 Mingo", any(e.text == "Mingo" for e in d.edits()), [e.text for e in d.edits()])
     d.tap_text("取消", exact=True)
 
     # 另一支手機：本來就有 Mingo、Bob 兩個人
@@ -11116,7 +11118,7 @@ def t_debt_share_alias():
     d.time.sleep(0.5)
     other = d.wait(lambda n: n.desc == "對方的名字", 5, "對方的名字")
     ns = d.shot("分享給 Mingo：對方叫什麼帶 Ming")
-    d.check("分享給 Mingo：對方叫什麼自動帶 Ming", other.text == "Ming", other.text)
+    d.check("分享給 Mingo：對方叫什麼自動帶 Ming", any(e.text == "Ming" for e in d.edits()), [e.text for e in d.edits()])
     d.check("寫「上次分享或匯入時記住的」", d.has(ns, "上次分享或匯入時記住的", True), [n.text for n in ns if n.text][:30])
     d.fill(other, "Mingming")
     d.time.sleep(0.5)
