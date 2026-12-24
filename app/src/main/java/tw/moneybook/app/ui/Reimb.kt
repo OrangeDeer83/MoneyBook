@@ -207,6 +207,14 @@ private fun billLabel(d: AppData, t: Txn): String {
     return billNote(t).ifEmpty { catPath(d, t) } + " " + md
 }
 
+/** 這筆帳的分類圖示（使用者 12/24：報銷／欠款的條目有圖示比較快認出是哪筆） */
+@Composable
+private fun BillIcon(d: AppData, t: Txn, size: androidx.compose.ui.unit.Dp = 32.dp, end: androidx.compose.ui.unit.Dp = 10.dp) {
+    val c = t.categoryId?.let { d.catMap[it] }
+    CatBubble(c?.emoji ?: "img:cat_box", c?.color ?: 8, size)
+    Spacer(Modifier.width(end))
+}
+
 private fun daysSince(day: Long): Long = ChronoUnit.DAYS.between(LocalDate.ofEpochDay(day), LocalDate.now()).coerceAtLeast(0L)
 
 // ───────────────────────── 記一筆：這筆的報銷／欠款（整頁） ─────────────────────────
@@ -941,10 +949,13 @@ private fun ReimbHome(
                                 val got = m.claims.sumOf { it.item.received }
                                 progress("${ownerLabel(m.who)}欠我 ${formatMoney(m.oweMe)}（共 ${m.claims.size} 筆）", cute.income, "已收 ${pctOf(got, due)}%", got.toFloat() / due.coerceAtLeast(1L), cute.income)
                                 val oldest = m.claims.minWith(compareBy({ it.txn.day }, { it.txn.id }))
-                                Text(
-                                    "欠最久：${billLabel(d, oldest.txn)} ${formatMoney(oldest.item.remaining)}" + if (m.claims.size > 1) "（另有 ${m.claims.size - 1} 筆）" else "",
-                                    style = MaterialTheme.typography.bodySmall, color = cute.sub,
-                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    BillIcon(d, oldest.txn, 20.dp, 6.dp)
+                                    Text(
+                                        "欠最久：${billLabel(d, oldest.txn)} ${formatMoney(oldest.item.remaining)}" + if (m.claims.size > 1) "（另有 ${m.claims.size - 1} 筆）" else "",
+                                        style = MaterialTheme.typography.bodySmall, color = cute.sub,
+                                    )
+                                }
                                 Spacer(Modifier.height(4.dp))
                             }
                             if (m.debts.isNotEmpty()) {
@@ -1506,6 +1517,7 @@ private fun ReimbReceivePage(vm: MoneyViewModel, who: String, onBack: () -> Unit
                     CuteCard(Modifier.fillMaxWidth().alpha(if (isOn(c)) 1f else 0.55f)) {
                       Row(verticalAlignment = Alignment.Top) {
                         androidx.compose.material3.Checkbox(checked = isOn(c), onCheckedChange = { selected[c.key] = it })
+                        Row(Modifier.padding(top = 8.dp)) { BillIcon(d, c.txn) }
                         Column(Modifier.weight(1f)) {
                         if (single && !eligible0) {
                             Text(billLabel(d, c.txn), style = MaterialTheme.typography.bodyLarge, color = cute.sub)
@@ -1567,6 +1579,7 @@ private fun ReimbReceivePage(vm: MoneyViewModel, who: String, onBack: () -> Unit
                         CuteCard(Modifier.fillMaxWidth().alpha(if (on) 1f else 0.55f)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 androidx.compose.material3.Checkbox(checked = on, onCheckedChange = { debtPick[r.key] = it })
+                                BillIcon(d, r.t)
                                 Column(Modifier.weight(1f)) {
                                     Text(billLabel(d, r.t), style = MaterialTheme.typography.bodyLarge)
                                     if (billNote(r.t).isNotEmpty()) Text(catPath(d, r.t), style = MaterialTheme.typography.labelSmall, color = cute.sub)
@@ -1681,6 +1694,7 @@ private fun ClaimBill(d: tw.moneybook.app.AppData, c: Claim, onClick: () -> Unit
     }
     CuteCard(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            BillIcon(d, c.txn, 38.dp, 12.dp)
             Column(Modifier.weight(1f)) {
                 Text(billLabel(d, c.txn), style = MaterialTheme.typography.bodyLarge)
                 if (billFromShop(c.txn)) Text(catPath(d, c.txn), style = MaterialTheme.typography.labelSmall, color = cute.sub)
@@ -1707,6 +1721,7 @@ private fun DebtBill(d: tw.moneybook.app.AppData, r: DebtRef, onClick: () -> Uni
     }
     CuteCard(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            BillIcon(d, r.t, 38.dp, 12.dp)
             Column(Modifier.weight(1f)) {
                 Text(billLabel(d, r.t), style = MaterialTheme.typography.bodyLarge)
                 if (billFromShop(r.t)) Text(catPath(d, r.t), style = MaterialTheme.typography.labelSmall, color = cute.sub)
@@ -2162,6 +2177,7 @@ private fun DebtRepayPage(vm: MoneyViewModel, who: String, onBack: () -> Unit, o
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 androidx.compose.material3.Checkbox(checked = isOn(r), onCheckedChange = { selected[r.key] = it; c.s.amountText = null })
+                                BillIcon(d, r.t)
                                 Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
                                     Text(billLabel(d, r.t), style = MaterialTheme.typography.bodyLarge)
                                     if (billNote(r.t).isNotEmpty()) Text(catPath(d, r.t), style = MaterialTheme.typography.labelSmall, color = cute.sub)
@@ -2238,6 +2254,7 @@ private fun DebtRepayPage(vm: MoneyViewModel, who: String, onBack: () -> Unit, o
                             CuteCard(Modifier.fillMaxWidth().alpha(if (on) 1f else 0.55f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     androidx.compose.material3.Checkbox(checked = on, onCheckedChange = { claimPick[cl.key] = it; secs[""]?.amountText = null })
+                                    BillIcon(d, cl.txn)
                                     Column(Modifier.weight(1f)) {
                                         Text(billLabel(d, cl.txn), style = MaterialTheme.typography.bodyLarge)
                                         if (billNote(cl.txn).isNotEmpty()) Text(catPath(d, cl.txn), style = MaterialTheme.typography.labelSmall, color = cute.sub)
@@ -2387,6 +2404,7 @@ private fun OffsetPage(vm: MoneyViewModel, who: String, onBack: () -> Unit, onDo
                 claims.forEach { c ->
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(cute.card).padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         androidx.compose.material3.Checkbox(checked = selR[c.key] != false, onCheckedChange = { selR[c.key] = it })
+                        BillIcon(d, c.txn, 28.dp, 8.dp)
                         Text(billLabel(d, c.txn), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                         Text("剩 ${formatMoney(c.item.remaining)}", style = MaterialTheme.typography.bodyMedium, color = cute.income)
                     }
@@ -2395,6 +2413,7 @@ private fun OffsetPage(vm: MoneyViewModel, who: String, onBack: () -> Unit, onDo
                 refs.forEach { r ->
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(cute.card).padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         androidx.compose.material3.Checkbox(checked = selD[r.key] != false, onCheckedChange = { selD[r.key] = it })
+                        BillIcon(d, r.t, 28.dp, 8.dp)
                         Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
                             Text(billLabel(d, r.t), style = MaterialTheme.typography.bodyMedium)
                             if (r.currency.isNotEmpty()) {
@@ -2518,6 +2537,7 @@ private fun WaivePage(vm: MoneyViewModel, who: String, onBack: () -> Unit, onDon
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         androidx.compose.material3.Checkbox(checked = sel[k] == true, onCheckedChange = { sel[k] = it })
+                        BillIcon(d, c.txn, 28.dp, 8.dp)
                         Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
                             Text(billLabel(d, c.txn), style = MaterialTheme.typography.bodyMedium)
                             Text(
@@ -2534,6 +2554,7 @@ private fun WaivePage(vm: MoneyViewModel, who: String, onBack: () -> Unit, onDon
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         androidx.compose.material3.Checkbox(checked = sel[k] == true, onCheckedChange = { sel[k] = it })
+                        BillIcon(d, r.t, 28.dp, 8.dp)
                         Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
                             Text(billLabel(d, r.t), style = MaterialTheme.typography.bodyMedium)
                             val back = r.item.pays.sumOf { it.amount }
@@ -2780,6 +2801,7 @@ private fun SettlePage(vm: MoneyViewModel, editId: Long? = null, onBack: () -> U
                                 list.forEach { s ->
                                     Row(Modifier.padding(start = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                                         androidx.compose.material3.Checkbox(s.id !in off, { on -> if (on) off.remove(s.id) else off.add(s.id) })
+                                        BillIcon(d, s.txn, 24.dp, 6.dp)
                                         Text(billLabel(d, s.txn), style = MaterialTheme.typography.bodyMedium, color = if (s.id in off) cute.sub else cute.ink, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Text(
                                             formatMoney(s.twd) + if (s.fx.isNotEmpty()) "（${s.fx}）" else "",
@@ -2952,6 +2974,7 @@ private fun SettlePage(vm: MoneyViewModel, editId: Long? = null, onBack: () -> U
                                                                 }
                                                             }
                                                         })
+                                                        BillIcon(d, s.txn, 24.dp, 6.dp)
                                                         Text(billLabel(d, s.txn), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                                         Text(formatMoney(s.twd), style = MaterialTheme.typography.bodyMedium, color = cute.sub)
                                                         keepSplit[s.id]?.let {
