@@ -50,6 +50,9 @@ import tw.moneybook.app.SharePack
 import tw.moneybook.app.amountText
 import tw.moneybook.app.formatMoney
 import tw.moneybook.app.label
+import tw.moneybook.app.isDebt
+import tw.moneybook.app.paidUnits
+import tw.moneybook.app.remainingTwd
 import tw.moneybook.app.matchShareCat
 import tw.moneybook.app.parseShare
 import tw.moneybook.app.shareAccounts
@@ -242,6 +245,8 @@ private fun ShareImportBody(vm: MoneyViewModel, pack: SharePack, onImport: (Stri
     fun onOf(i: ShareItem): Boolean = !d.shareImported(i) && (checked[i.key] ?: !d.shareLooksRecorded(i, who))
     var catFor by remember { mutableStateOf<String?>(null) }
     var accFor by remember { mutableStateOf<String?>(null) }
+    // 點「好像記過了」：看那一筆（使用者 12/24，草圖 ci-out/looks_view.png）
+    var seeFor by remember { mutableStateOf<String?>(null) }
     val chosen = items.filter { onOf(it) }
     val tries = rememberNeedTries()
     val need = firstNeed(
@@ -336,8 +341,9 @@ private fun ShareImportBody(vm: MoneyViewModel, pack: SharePack, onImport: (Stri
                                             val sd = LocalDate.ofEpochDay(seen.t.day)
                                             val other = d.books.firstOrNull { it.id == seen.t.bookId }?.takeIf { it.id != d.currentBook.id }
                                             Text(
-                                                "好像記過了：${sd.monthValue}/${sd.dayOfMonth} 記了 ${formatMoney(seen.amount)}" + (other?.let { "（在「${it.name}」帳本）" } ?: ""),
-                                                style = MaterialTheme.typography.labelMedium, color = cute.expense, modifier = Modifier.padding(top = 2.dp),
+                                                "好像記過了：${sd.monthValue}/${sd.dayOfMonth} 記了 ${formatMoney(seen.amount)}" + (other?.let { "（在「${it.name}」帳本）" } ?: "") + "　查看 ›",
+                                                style = MaterialTheme.typography.labelMedium, color = cute.expense,
+                                                modifier = Modifier.padding(top = 2.dp).clip(RoundedCornerShape(6.dp)).clickable { seeFor = i.key },
                                             )
                                         }
                                     }
@@ -368,4 +374,79 @@ private fun ShareImportBody(vm: MoneyViewModel, pack: SharePack, onImport: (Stri
         val i = items.first { it.key == key }
         AccountPickDialog(vm, d.shareAccounts(i), accOf(i), { a -> accs[key] = a.id; accFor = null }, { accFor = null }, title = "從哪個帳戶付的")
     }
+    seeFor?.let { key ->
+        val i = items.firstOrNull { it.key == key }
+        val seen = i?.let { d.shareRecordedLike(it, who) }
+        if (i != null && seen != null) SeenDialog(
+            d, i, seen, who.trim(),
+            onImport = { checked[key] = true; seeFor = null },
+            onSkip = { checked[key] = false; seeFor = null },
+            onDismiss = { seeFor = null },
+        )
+    }
+}
+
+/** 好像記過的那一筆：跟明細一樣的一列，加上日期、欠誰／誰欠我、帳戶、備註，下面對照對方寫的 */
+@Composable
+private fun SeenDialog(d: AppData, i: ShareItem, seen: tw.moneybook.app.ShareSeen, who: String, onImport: () -> Unit, onSkip: () -> Unit, onDismiss: () -> Unit) {
+    val cute = LocalCute.current
+    val t = seen.t
+    val other = d.books.firstOrNull { it.id == t.bookId }?.takeIf { it.id != d.currentBook.id }
+    val day = LocalDate.ofEpochDay(t.day)
+    val week = "日一二三四五六"[day.dayOfWeek.value % 7]
+    val person = if (i.dir == 0) {
+        t.debtItems.firstOrNull { it.who.trim() == who }?.let { r ->
+            "欠誰" to "$who ${formatMoney(r.amount)}（" + when {
+                r.done -> "已還清"
+                r.paidUnits > 0L -> "還欠 ${formatMoney(r.remainingTwd)}"
+                else -> "還沒還"
+            } + "）"
+        }
+    } else {
+        t.items.firstOrNull { it.who.trim() == who }?.let { r ->
+            "誰欠我" to "$who ${formatMoney(r.amount)}（" + when {
+                r.closed -> "已結清"
+                r.received > 0L -> "還欠 ${formatMoney(r.remaining)}"
+                else -> "還沒收"
+            } + "）"
+        }
+    }
+    val acc = when {
+        t.accountId != null -> d.accMap[t.accountId]?.name ?: "?"
+        t.isDebt -> "不從帳戶扣（欠款）"
+        else -> "沒有"
+    }
+    val od = LocalDate.ofEpochDay(i.day)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Column {
+                Text("你記過的這一筆")
+                if (other != null) Text("在「${other.name}」帳本", style = MaterialTheme.typography.bodySmall, color = cute.sub)
+            }
+        },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                TxnRow(d, t) {}
+                @Composable
+                fun line(k: String, v: String) {
+                    Row(Modifier.padding(top = 2.dp)) {
+                        Text(k, style = MaterialTheme.typography.bodyMedium, color = cute.sub, modifier = Modifier.width(64.dp))
+                        Text(v, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    }
+                }
+                line("日期", "${day.monthValue}/${day.dayOfMonth}（$week）")
+                person?.let { line(it.first, it.second) }
+                line("帳戶", acc)
+                if (t.note.isNotBlank()) line("備註", t.note.trim())
+                Text(
+                    "對方寫的：${od.monthValue}/${od.dayOfMonth} ${i.label()} ${i.amountText()}",
+                    style = MaterialTheme.typography.bodySmall, color = cute.sub, modifier = Modifier.padding(top = 6.dp),
+                )
+                SoftButton("不是同一筆，要匯入", onImport, Modifier.fillMaxWidth().padding(top = 6.dp))
+                Button(onClick = onSkip, colors = fillButtonColors(), modifier = Modifier.fillMaxWidth()) { Text("是同一筆，不匯入") }
+            }
+        },
+        confirmButton = {},
+    )
 }

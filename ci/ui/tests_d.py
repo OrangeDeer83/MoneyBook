@@ -11136,7 +11136,7 @@ def t_debt_share_alias():
     d.tap_text("取消", exact=True)
 
 
-@case(D, "欠款分享匯入時「好像記過了」放寬：日期差 3 天內、金額差一點（5% 或 $10 內）也算、別本帳本記過的也算，提醒寫記了哪天多少、在哪一本", visual=True)
+@case(D, "欠款分享匯入時「好像記過了」放寬：日期差 3 天內、金額差一點（5% 或 $10 內）也算、別本帳本記過的也算，提醒寫記了哪天多少、在哪一本；點提醒看那一筆，可以選不是同一筆要匯入、是同一筆不匯入", visual=True)
 def t_debt_share_looks():
     # 使用者 12/24：放寬到 3 天、金額差一點、所有帳本
     t = f.today()
@@ -11162,4 +11162,32 @@ def t_debt_share_looks():
     d.check("movie 300：記在別本帳本，寫「在「帳本02」帳本」",
             any(x.startswith("好像記過了：") and x.endswith("記了 $300（在「帳本02」帳本）") for x in texts), texts[:30])
     d.check("taxi 480 沒記過：照樣勾，按鈕寫「匯入 1 筆」", d.has(ns, "匯入 1 筆", True), texts[:30])
+
+    # 點提醒看那一筆（使用者 12/24，草圖 ci-out/looks_view.png）
+    d.tap(d.wait(lambda n: n.text.startswith("好像記過了：") and "記了 $455" in n.text, 5, "dinner 的好像記過了"))
+    try:
+        d.wait_text("你記過的這一筆", timeout=6)
+    except TimeoutError:
+        d.check("點好像記過了跳出「你記過的這一筆」", False, [n.text for n in d.nodes() if n.text][:25])
+        return
+    d.time.sleep(0.6)
+    ns = d.shot("你記過的這一筆：dinner")
+    texts = [n.text for n in ns if n.text]
+    d.check("寫欠誰 Ming $455（還沒還）、帳戶不從帳戶扣、對照對方寫的 dinner $450",
+            d.has(ns, "Ming $455（還沒還）", True) and d.has(ns, "不從帳戶扣（欠款）", True)
+            and any(x.startswith("對方寫的：") and x.endswith("dinner $450") for x in texts) and not any("帳本02" in x for x in texts), texts[:30])
+    d.tap_text("不是同一筆，要匯入", exact=True)
+    d.time.sleep(0.8)
+    ns = d.shot("不是同一筆：勾起來")
+    d.check("按「不是同一筆，要匯入」：dinner 勾起來，按鈕寫「匯入 2 筆」", d.has(ns, "匯入 2 筆", True), [n.text for n in ns if n.text][:30])
+    d.tap(d.wait(lambda n: n.text.startswith("好像記過了：") and "帳本02" in n.text, 5, "movie 的好像記過了"))
+    d.wait_text("你記過的這一筆", timeout=6)
+    d.time.sleep(0.6)
+    ns = d.shot("你記過的這一筆：別本帳本")
+    d.check("別本帳本的：寫「在「帳本02」帳本」、誰欠我 Ming $300（還沒收）",
+            d.has(ns, "在「帳本02」帳本", True) and d.has(ns, "誰欠我", True) and d.has(ns, "Ming $300（還沒收）", True), [n.text for n in ns if n.text][:30])
+    d.tap_text("是同一筆，不匯入", exact=True)
+    d.time.sleep(0.8)
+    ns = d.shot("是同一筆：維持不勾")
+    d.check("按「是同一筆，不匯入」：關掉、還是「匯入 2 筆」", not d.has(ns, "你記過的這一筆", True) and d.has(ns, "匯入 2 筆", True), [n.text for n in ns if n.text][:30])
 
