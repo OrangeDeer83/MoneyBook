@@ -94,6 +94,11 @@ class CustomPalTest {
         // 主色是綠的：收入換藍綠；主色是紅的：支出換別的顏色，才分得出來
         assertNotEquals(0xFF4FA774, autoPal(CustomPal(primary = 0xFF4FB38F)).inc)
         assertNotEquals(0xFFE0675B, autoPal(CustomPal(primary = 0xFFE05050)).exp)
+        // 棕、橘的主色（奶茶可可、蜜桃橘的主色）支出照樣紅色，跟手調的配色一樣（使用者 12/24）
+        assertEquals(0xFFE0675B, autoPal(CustomPal(primary = 0xFFB07F57)).exp)
+        assertEquals(0xFFE0675B, autoPal(CustomPal(primary = 0xFFF58A5C)).exp)
+        // 灰灰的紅（不太飽和）也照樣紅色
+        assertEquals(0xFFE0675B, autoPal(CustomPal(primary = 0xFF9A7A78)).exp)
         // 名字空白用「我的配色」
         assertEquals("我的配色", autoPal(CustomPal(name = " ")).name)
         assertEquals(CUSTOM_PAL, autoPal(CustomPal()).key)

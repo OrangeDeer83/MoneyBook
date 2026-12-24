@@ -80,11 +80,14 @@ fun autoAccent(primary: Long, mode: Int): Long {
     return hsl(h + (if (mode == 1) 150.0 else 30.0) / 360, 0.74, minOf(1.0, s * 0.9 + 0.25))
 }
 
-/** 收入、支出自動的顏色：綠、紅；主色本身是綠的收入換藍綠，主色是紅橘的支出換粉紅或橘，才分得出來 */
+/**
+ * 收入、支出自動的顏色：綠、紅；主色本身是綠的收入換藍綠，主色真的是紅色的支出換橘色，才分得出來。
+ * 棕、橘的主色支出照樣用紅色，跟手調的奶茶可可、蜜桃橘一樣（使用者 12/24，草圖 ci-out/expense_pink.png ③）
+ */
 fun autoInc(primary: Long): Long = if (hueDist(Contrast.toHsl(primary).first, 145.0) < 35) 0xFF3FA0C0 else 0xFF4FA774
 fun autoExp(primary: Long): Long {
-    val h = Contrast.toHsl(primary).first
-    return if (hueDist(h, 6.0) < 30) (if (hueDist(h, 350.0) > 20) 0xFFE06A9A else 0xFFE08A4B) else 0xFFE0675B
+    val (h, _, s) = Contrast.toHsl(primary)
+    return if (hueDist(h, 0.0) <= 12 && s >= 0.35) 0xFFE08A4B else 0xFFE0675B
 }
 
 /** 自動算的背景：主色的色相，很淡 */
