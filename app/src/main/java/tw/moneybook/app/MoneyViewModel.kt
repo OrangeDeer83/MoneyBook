@@ -538,11 +538,19 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
         })
     }
 
-    /** 分享欠款：記住自己在對方那邊的名字；第一次分享時產生代號。回傳代號 */
-    fun prepareShare(myName: String): String {
+    /**
+     * 分享欠款：記住自己在對方那邊的名字、訊息裡寫的對方名字（who 是這邊記的名字，alias 跟它一樣就不用記）；
+     * 第一次分享時產生代號。回傳代號
+     */
+    fun prepareShare(myName: String, who: String = "", alias: String = ""): String {
         val p = data.prefs
         val id = p.shareId.ifEmpty { newShareId() }
-        if (p.myName != myName.trim() || p.shareId != id) update { it.copy(prefs = it.prefs.copy(myName = myName.trim(), shareId = id)) }
+        val w = who.trim()
+        val a = alias.trim()
+        val al = if (w.isEmpty()) p.shareAlias else if (a.isEmpty() || a == w) p.shareAlias - w else p.shareAlias + (w to a)
+        if (p.myName != myName.trim() || p.shareId != id || al != p.shareAlias) {
+            update { it.copy(prefs = it.prefs.copy(myName = myName.trim(), shareId = id, shareAlias = al)) }
+        }
         return id
     }
 

@@ -2,9 +2,10 @@ package tw.moneybook.app.ui
 
 import android.content.Intent
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -46,7 +47,6 @@ import tw.moneybook.app.AppData
 import tw.moneybook.app.MoneyViewModel
 import tw.moneybook.app.ShareItem
 import tw.moneybook.app.SharePack
-import tw.moneybook.app.TxType
 import tw.moneybook.app.amountText
 import tw.moneybook.app.formatMoney
 import tw.moneybook.app.label
@@ -58,12 +58,15 @@ import tw.moneybook.app.shareDraft
 import tw.moneybook.app.shareImported
 import tw.moneybook.app.shareItems
 import tw.moneybook.app.shareLooksRecorded
+import tw.moneybook.app.sharePeopleMatch
 import tw.moneybook.app.text
 
 /*
  * 欠款分享（使用者 12/23，草圖 ci-out/debt_share.png）：
  * ① 某個人的頁面右上角「分享」→ ShareDebtDialog：自己在對方那邊叫什麼、要分享哪些 → 用 Android 分享交給 LINE 等
  * ③ 對方把訊息分享給記帳本（或在報銷頁按「匯入別人分享的帳」貼上）→ ShareImportScreen：這是誰、勾要匯入哪些 → 一次記好
+ * 第二版（使用者 12/24，草圖 ci-out/share2.png）：分享時對方的名字也能改（會記住）；匯入時選我是訊息裡的哪一個、
+ * 對方用填的（下面列名字有一樣字的現有的人，打新的名字就是新的人）；每一筆和選分類都有圖示
  */
 
 /** 分享給 who：還沒結清的「他欠我」「我欠他」可以各自勾要不要分享 */
@@ -76,11 +79,14 @@ fun ShareDebtDialog(vm: MoneyViewModel, who: String, onDismiss: () -> Unit) {
     val a = all.filter { it.dir == 0 }
     val b = all.filter { it.dir == 1 }
     var name by rememberSaveable { mutableStateOf(d.prefs.myName) }
+    // 訊息裡寫的對方名字：預設是這邊記的名字，改過會記住（使用者 12/24）
+    var other by rememberSaveable { mutableStateOf(d.prefs.shareAlias[who] ?: who) }
     var withA by rememberSaveable { mutableStateOf(true) }
     var withB by rememberSaveable { mutableStateOf(true) }
     val tries = rememberNeedTries()
     val need = firstNeed(
         if (name.isBlank()) Need("name", "請輸入你在${who}那邊的名字") else null,
+        if (other.isBlank()) Need("other", "請輸入對方的名字") else null,
         if ((a.isEmpty() || !withA) && (b.isEmpty() || !withB)) Need("pick", "請勾要分享哪些") else null,
     )
     val nv = NeedView(need, tries.count)
@@ -94,11 +100,17 @@ fun ShareDebtDialog(vm: MoneyViewModel, who: String, onDismiss: () -> Unit) {
                     Text("跟${who}的帳都結清了，沒有可以分享的。", style = MaterialTheme.typography.bodyMedium)
                     return@Column
                 }
-                Text("你在${who}那邊叫什麼？", style = MaterialTheme.typography.bodySmall, color = cute.sub)
+                Text("你叫什麼（${who}那邊會看到的名字）", style = MaterialTheme.typography.bodySmall, color = cute.sub)
                 OutlinedTextField(
                     name, { name = it.take(20) }, singleLine = true, placeholder = { Text("例如 小明") },
                     isError = nv.on("name"), supportingText = nv.supporting("name"),
                     modifier = Modifier.fillMaxWidth().semantics { contentDescription = "我的名字" },
+                )
+                Text("對方叫什麼（訊息裡寫的名字）", style = MaterialTheme.typography.bodySmall, color = cute.sub)
+                OutlinedTextField(
+                    other, { other = it.take(20) }, singleLine = true,
+                    isError = nv.on("other"), supportingText = nv.supporting("other"),
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = "對方的名字" },
                 )
                 Text("要分享哪些（還沒結清的）", style = MaterialTheme.typography.bodySmall, color = cute.sub, modifier = Modifier.padding(top = 4.dp))
                 @Composable
@@ -123,9 +135,9 @@ fun ShareDebtDialog(vm: MoneyViewModel, who: String, onDismiss: () -> Unit) {
         confirmButton = {
             if (all.isNotEmpty()) TextButton(onClick = {
                 if (need != null) { tries.count++; return@TextButton }
-                val id = vm.prepareShare(name)
+                val id = vm.prepareShare(name, who, other)
                 val items = vm.data.shareItems(who, id, oweMe = withA, iOwe = withB)
-                val text = SharePack(name.trim(), who, LocalDate.now().toEpochDay(), items).text()
+                val text = SharePack(name.trim(), other.trim(), LocalDate.now().toEpochDay(), items).text()
                 val send = Intent(Intent.ACTION_SEND).apply {
                     type = "text/plain"
                     putExtra(Intent.EXTRA_TEXT, text)
@@ -198,11 +210,17 @@ fun ShareImportScreen(vm: MoneyViewModel, onDone: (String) -> Unit, onBack: () -
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ShareImportBody(vm: MoneyViewModel, pack: SharePack, onImport: (String, List<Pair<tw.moneybook.app.TxnDraft, String>>) -> Unit) {
     val d = vm.data
     val cute = LocalCute.current
     val people = remember(d) { d.sharePeople() }
+    // 我是訊息裡的哪一個（使用者 12/24）：預設是分享給的那個人（to）；選了分享的人（from），欠我／我欠對調
+    val canSwap = pack.to.isNotBlank() && pack.from.isNotBlank() && pack.to != pack.from
+    var meFrom by rememberSaveable { mutableStateOf(false) }
+    val items = remember(pack, meFrom) { if (meFrom) pack.items.map { it.copy(dir = 1 - it.dir) } else pack.items }
+    val otherName = if (meFrom) pack.to else pack.from
     var who by rememberSaveable { mutableStateOf(pack.from) }
     // 每一筆：勾了沒、分類、帳戶（只有「他欠我」要選帳戶）；key 是對方那筆的代號。
     // 這三個只存使用者自己改過的，沒改過的照預設算：分類照名稱對、帳戶照預設、好像記過了的先不勾（名字改了跟著重新判斷）
@@ -214,7 +232,7 @@ private fun ShareImportBody(vm: MoneyViewModel, pack: SharePack, onImport: (Stri
     fun onOf(i: ShareItem): Boolean = !d.shareImported(i) && (checked[i.key] ?: !d.shareLooksRecorded(i, who))
     var catFor by remember { mutableStateOf<String?>(null) }
     var accFor by remember { mutableStateOf<String?>(null) }
-    val chosen = pack.items.filter { onOf(it) }
+    val chosen = items.filter { onOf(it) }
     val tries = rememberNeedTries()
     val need = firstNeed(
         if (who.isBlank()) Need("who", "請輸入這是誰") else null,
@@ -225,25 +243,42 @@ private fun ShareImportBody(vm: MoneyViewModel, pack: SharePack, onImport: (Stri
     val name = who.trim().ifEmpty { "對方" }
     Column(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (canSwap) item(key = "me") {
+                Column {
+                    Text("訊息裡是「${pack.from}」和「${pack.to}」，我是哪一個？", style = MaterialTheme.typography.bodySmall, color = cute.sub)
+                    Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        CuteChip(pack.to, !meFrom, { if (meFrom) { meFrom = false; who = pack.from } })
+                        CuteChip(pack.from, meFrom, { if (!meFrom) { meFrom = true; who = pack.to } })
+                    }
+                    Text("選錯了換一個，下面的欠我／我欠會對調", style = MaterialTheme.typography.labelSmall, color = cute.sub, modifier = Modifier.padding(top = 2.dp))
+                }
+            }
             item(key = "who") {
                 Column {
-                    Text("這是誰？", style = MaterialTheme.typography.bodySmall, color = cute.sub)
+                    Text("${otherName.ifBlank { "對方" }}要記成誰？", style = MaterialTheme.typography.bodySmall, color = cute.sub)
+                    val typed = who.trim()
                     OutlinedTextField(
                         who, { who = it.take(20) }, singleLine = true,
                         isError = nv.on("who"),
-                        supportingText = nv.supporting("who") ?: if (who.trim() in people) ({ Text("已經有這個人，會跟以前的帳放在一起") }) else null,
+                        supportingText = nv.supporting("who") ?: when {
+                            typed in people -> ({ Text("已經有這個人，會跟以前的帳放在一起") })
+                            typed.isNotEmpty() -> ({ Text("新的人：會新增「$typed」") })
+                            else -> null
+                        },
                         modifier = Modifier.fillMaxWidth().needInView(nv, "who").semantics { contentDescription = "這是誰" },
                     )
-                    val sugg = people.filter { it != who.trim() }.take(8)
+                    // 現有的人：有重複的字就列出來（使用者 12/24），點了填進去
+                    val sugg = sharePeopleMatch(people, who).filter { it.trim() != typed }.take(12)
                     if (sugg.isNotEmpty()) {
-                        Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(if (typed.isEmpty()) "現有的人" else "現有的人（名字有一樣的字）", style = MaterialTheme.typography.labelSmall, color = cute.sub, modifier = Modifier.padding(top = 2.dp))
+                        FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             sugg.forEach { p -> CuteChip(p, false, { who = p }) }
                         }
                     }
                 }
             }
             for (dir in 0..1) {
-                val list = pack.items.filter { it.dir == dir }
+                val list = items.filter { it.dir == dir }
                 if (list.isEmpty()) continue
                 item(key = "head$dir") {
                     Text(
@@ -258,6 +293,8 @@ private fun ShareImportBody(vm: MoneyViewModel, pack: SharePack, onImport: (Stri
                     CuteCard(Modifier.fillMaxWidth().needFrame(nv, "acc:" + i.key, RoundedCornerShape(24.dp)), padding = PaddingValues(start = 4.dp, end = 16.dp, top = 8.dp, bottom = 10.dp)) {
                         Row(verticalAlignment = Alignment.Top) {
                             Checkbox(on, { v -> if (!done) checked[i.key] = v }, enabled = !done)
+                            val cc = catOf(i)?.let { d.catMap[it] }
+                            Row(Modifier.padding(top = 8.dp, end = 10.dp)) { CatBubble(cc?.emoji ?: "img:cat_box", cc?.color ?: 8, 38.dp) }
                             Column(Modifier.weight(1f).padding(top = 12.dp)) {
                                 val dd = LocalDate.ofEpochDay(i.day)
                                 Row {
@@ -304,39 +341,10 @@ private fun ShareImportBody(vm: MoneyViewModel, pack: SharePack, onImport: (Stri
         }
     }
     catFor?.let { key ->
-        ShareCatDialog(d, catOf(pack.items.first { it.key == key }), { cats[key] = it; catFor = null }) { catFor = null }
+        SubCatPickDialog(d, catOf(items.first { it.key == key }), { cats[key] = it; catFor = null }) { catFor = null }
     }
     accFor?.let { key ->
-        val i = pack.items.first { it.key == key }
+        val i = items.first { it.key == key }
         AccountPickDialog(vm, d.shareAccounts(i), accOf(i), { a -> accs[key] = a.id; accFor = null }, { accFor = null }, title = "從哪個帳戶付的")
     }
-}
-
-/** 選支出分類：大分類、底下的子分類縮排；最上面「未分類」 */
-@Composable
-private fun ShareCatDialog(d: AppData, selected: Long?, onPick: (Long?) -> Unit, onDismiss: () -> Unit) {
-    val exp = d.categories.filter { it.kind == TxType.EXPENSE }.sortedBy { it.order }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("選分類") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                @Composable
-                fun line(text: String, on: Boolean, indent: Boolean, pick: () -> Unit) {
-                    Text(
-                        text, style = MaterialTheme.typography.bodyLarge,
-                        color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = pick)
-                            .padding(start = if (indent) 28.dp else 8.dp, top = 10.dp, bottom = 10.dp, end = 8.dp),
-                    )
-                }
-                line("未分類", selected == null, false) { onPick(null) }
-                exp.filter { it.parentId == null }.forEach { top ->
-                    line(top.name, selected == top.id, false) { onPick(top.id) }
-                    exp.filter { it.parentId == top.id }.forEach { c -> line(c.name, selected == c.id, true) { onPick(c.id) } }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("關閉") } },
-    )
 }

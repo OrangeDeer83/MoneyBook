@@ -207,16 +207,19 @@ class DebtShareTest {
     @Test
     fun newFieldsSurviveSaveAndOldDataReads() {
         val d = base(debt(1, 450, 20, "小明").copy(shareKey = "abc:1:0:0"))
-            .let { it.copy(prefs = it.prefs.copy(myName = "Amy", shareId = "abc")) }
+            .let { it.copy(prefs = it.prefs.copy(myName = "Amy", shareId = "abc", shareAlias = mapOf("小明" to "Ming"))) }
         val back = Codec.decode(Codec.encode(d))
         assertEquals("abc:1:0:0", back.txns.first { it.id == 1L }.shareKey)
         assertEquals("Amy", back.prefs.myName)
         assertEquals("abc", back.prefs.shareId)
+        assertEquals(mapOf("小明" to "Ming"), back.prefs.shareAlias)
         // 舊資料沒有這些欄位
         val old = Codec.decode(Codec.encode(base(debt(1, 450, 20, "小明"))))
         assertEquals("", old.txns.first().shareKey)
         assertEquals("", old.prefs.myName)
         assertEquals("", old.prefs.shareId)
+        assertEquals(emptyMap<String, String>(), old.prefs.shareAlias)
+        assertFalse(Codec.encode(base(debt(1, 450, 20, "小明"))).contains("shareAlias"))
         assertFalse(Codec.encode(base(debt(1, 450, 20, "小明"))).contains("shareKey"))
     }
 
@@ -226,5 +229,33 @@ class DebtShareTest {
         assertEquals(8, a.length)
         assertNotNull(a)
         assertTrue(a != newShareId())
+    }
+
+    @Test
+    fun peopleSuggestionsShareCharacters() {
+        val people = listOf("小明", "明明", "阿華", "Ming", "Bob", "Mingo")
+        // 沒打字：全部照原本順序
+        assertEquals(people, sharePeopleMatch(people, ""))
+        // 中文一個字一個字比，重複越多越前面；一模一樣的不列
+        assertEquals(listOf("小明", "明明"), sharePeopleMatch(people, "小明明"))
+        assertEquals(listOf("明明"), sharePeopleMatch(people, "小明"))
+        assertEquals(listOf("阿華"), sharePeopleMatch(people, "阿美"))
+        assertEquals(listOf("阿華"), sharePeopleMatch(people, "華"))
+        // 英文照字串比、不分大小寫：ming → Mingo（Ming 跟打的一樣就不列）
+        assertEquals(listOf("Mingo"), sharePeopleMatch(people, "ming"))
+        assertEquals(listOf("Ming", "Mingo"), sharePeopleMatch(people, "min"))
+        // 只有一個字母一樣的不算
+        assertEquals(emptyList<String>(), sharePeopleMatch(people, "Amy"))
+        // 新的名字：沒有一樣的字就沒有建議
+        assertEquals(emptyList<String>(), sharePeopleMatch(people, "Carol"))
+    }
+
+    @Test
+    fun swappedItemsFlipDirection() {
+        // 匯入時選「我是分享的人」：欠我／我欠對調，代號不變（已匯入過照樣認得）
+        val i = ShareItem("k", 0, 1, "", "", "", "", 10)
+        val j = i.copy(dir = 1 - i.dir)
+        assertEquals(1, j.dir)
+        assertEquals("k", j.key)
     }
 }

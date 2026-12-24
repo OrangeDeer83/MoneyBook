@@ -287,3 +287,22 @@ fun AppData.shareDefaultAccount(i: ShareItem): Long? {
     if (i.cur.isNotEmpty()) list.firstOrNull { it.currency == i.cur }?.let { return it.id }
     return defaultAccount(list.filter { !it.isForeign }) ?: list.firstOrNull()?.id
 }
+
+/**
+ * 匯入時「這是誰」下面的建議（使用者 12/24：一個欄位用填的，有重複的字就列在下面，打新的名字就是新的人）：
+ * 英文照字串比（打的字是名字的一部分，或反過來），中文一個字一個字比；重複越多越前面，一樣多照原本的順序（用過越多次越前面）。
+ * 沒打字列全部；跟打的一模一樣的不列（已經選了）
+ */
+fun sharePeopleMatch(people: List<String>, typed: String): List<String> {
+    val t = typed.trim().lowercase()
+    if (t.isEmpty()) return people
+    val cjk = t.filter { it.code > 0x7F && !it.isWhitespace() }.toSet()
+    return people.map { p ->
+        val q = p.trim().lowercase()
+        p to when {
+            q == t -> -1
+            q.contains(t) || t.contains(q) -> 100 + minOf(q.length, t.length)
+            else -> q.toSet().count { it in cjk }
+        }
+    }.filter { it.second > 0 }.sortedByDescending { it.second }.map { it.first }
+}

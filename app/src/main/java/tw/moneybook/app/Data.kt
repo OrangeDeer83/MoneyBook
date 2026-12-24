@@ -350,6 +350,8 @@ data class Prefs(
     val myName: String = "",
     /** 分享欠款用的代號（第一次分享時隨機產生）：對方匯入時用它認出同一筆帳 */
     val shareId: String = "",
+    /** 分享給某個人時訊息裡寫的對方名字（使用者 12/24：可以改、要記住）；只存跟這邊記的名字不同的，key 是這邊記的名字 */
+    val shareAlias: Map<String, String> = emptyMap(),
 )
 
 /**
