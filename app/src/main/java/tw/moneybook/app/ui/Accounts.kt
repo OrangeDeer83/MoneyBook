@@ -421,8 +421,8 @@ fun AccountDetailScreen(
                 modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp).fillMaxWidth().height(52.dp),
             ) { Text("改入帳月份（${picked.size} 筆）", style = MaterialTheme.typography.titleSmall) }
         }
-        // 右下角：在這個帳戶記一筆（帳戶自動帶入）
-        if (!selecting) Box(
+        // 右下角：在這個帳戶記一筆（帳戶自動帶入）。橫拿時導覽列已經有 ＋（也會帶這個帳戶），不重複放（使用者 12/24）
+        if (!selecting && !isWide()) Box(
             Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = 20.dp, bottom = 20.dp)

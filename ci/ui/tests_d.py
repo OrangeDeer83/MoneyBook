@@ -10304,6 +10304,8 @@ def t_land_rail_right():
         d.time.sleep(1)
         ns = d.shot("帳戶明細有導覽列")
         d.check("帳戶明細頁也有導覽列（右邊的我的）", any(n.text == "我的" and n.cx > 0.8 * w for n in ns))
+        # 使用者 12/24：橫拿時帳戶明細頁不放自己的 ＋，只有導覽列那個（會帶這個帳戶）
+        d.check("帳戶明細只有導覽列一個 ＋", len([n for n in ns if n.desc == "記一筆"]) == 1, [(n.desc, n.cx) for n in ns if n.desc == "記一筆"])
         plus = [n for n in ns if n.desc == "記一筆" and n.cx > 0.8 * w]
         d.tap(plus[0])
         d.wait_text("備註（選填）", timeout=15)
@@ -10313,6 +10315,7 @@ def t_land_rail_right():
         upd = d.first(ns, "更新餘額")
         d.check("記一筆在左邊，帳戶明細收到右邊（更新餘額還看得到）", bool(note) and note.cx < 0.5 * w and bool(upd) and upd.cx > note.cx,
                 [(n.text, n.cx) for n in ns if n.text][:25])
+        d.check("導覽列的 ＋ 帶入這個帳戶（測試銀行）", any(n.text == "測試銀行" and n.cx < 0.5 * w for n in ns), [(n.text, n.cx) for n in ns if n.text][:30])
     finally:
         land(False)
 

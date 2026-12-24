@@ -528,9 +528,12 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
                         else { stack = keepPanel(stack, emptyList()); tab = i }
                     },
                     // 在日曆上選了日期再按記一筆，就預設那一天
+                    // 在帳戶明細按：帳戶自動帶入（帳戶明細頁橫拿時沒有自己的 ＋，使用者 12/24）
                     onAdd = {
                         val onTabs = stack.none { it !is Route.Edit }
-                        openEdit(Route.Edit(null, presetDay = if (onTabs && tab == 0 && vm.homeCalendar) vm.calSelected else null))
+                        val accPage = (stack.lastOrNull { it !is Route.Edit } as? Route.Page)?.name
+                            ?.takeIf { it.startsWith("account:") }?.removePrefix("account:")?.toLongOrNull()
+                        openEdit(Route.Edit(null, presetDay = if (onTabs && tab == 0 && vm.homeCalendar) vm.calSelected else null, presetAcc = accPage))
                     },
                     right = railRight,
                 )
