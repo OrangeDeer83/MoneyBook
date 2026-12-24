@@ -155,8 +155,13 @@ class DebtShareTest {
         val a = ShareItem("k:1:0:0", 0, 21, "", "", "", "", 450)        // 差 1 天、同金額、同一個人
         assertTrue(d.shareLooksRecorded(a, "小明"))
         assertFalse(d.shareLooksRecorded(a, "Amy"))                       // 名字不一樣
-        assertFalse(d.shareLooksRecorded(a.copy(day = 23), "小明"))       // 差 3 天
-        assertFalse(d.shareLooksRecorded(a.copy(amount = 451), "小明"))
+        // 放寬（使用者 12/24）：日期差 3 天內、金額差 5% 或 $10 內（取大的）
+        assertTrue(d.shareLooksRecorded(a.copy(day = 23), "小明"))        // 差 3 天
+        assertFalse(d.shareLooksRecorded(a.copy(day = 24), "小明"))       // 差 4 天
+        assertTrue(d.shareLooksRecorded(a.copy(amount = 451), "小明"))
+        assertTrue(d.shareLooksRecorded(a.copy(amount = 430), "小明"))     // 差 $20，450 的 5% 是 $21
+        assertFalse(d.shareLooksRecorded(a.copy(amount = 420), "小明"))    // 差 $30
+        assertEquals(450L, d.shareRecordedLike(a.copy(amount = 451), "小明")?.amount)
         assertTrue(d.shareLooksRecorded(ShareItem("k:2:0:1", 1, 18, "", "", "", "", 200), "小明"))
         assertFalse(d.shareLooksRecorded(ShareItem("k:2:0:1", 0, 18, "", "", "", "", 200), "小明")) // 方向不一樣
         assertTrue(d.shareImported(ShareItem("k:9:0:0", 0, 1, "", "", "", "", 1)))
@@ -282,5 +287,29 @@ class DebtShareTest {
         al = al.withAlias("Amy", "Amy Lin")
         assertEquals(mapOf("Mingo" to "明明", "Amy" to "Amy Lin"), al)
         assertEquals(al, al.withAlias(" ", "X"))
+    }
+
+    @Test
+    fun amountCloseRule() {
+        assertTrue(shareAmountClose(105, 100, true))     // 小金額照 $10
+        assertFalse(shareAmountClose(111, 100, true))
+        assertTrue(shareAmountClose(1050, 1000, true))   // 大金額照 5%
+        assertFalse(shareAmountClose(1051, 1000, true))
+        assertTrue(shareAmountClose(1000, 1000, false))
+        assertTrue(shareAmountClose(105, 100, false))    // 外幣只看 5%（沒有 $10）
+        assertFalse(shareAmountClose(106, 100, false))
+    }
+
+    @Test
+    fun looksRecordedSearchesAllBooksPreferringCurrent() {
+        // 別本帳本記過的也算；兩本都有時挑目前帳本的
+        val other = debt(5, 450, 20, "小明")
+        val d0 = base(debt(6, 448, 21, "小明"))
+        val d = d0.copy(txns = d0.txns + other.copy(bookId = 999L))
+        val a = ShareItem("k:1:0:0", 0, 20, "", "", "", "", 450)
+        assertEquals(6L, d.shareRecordedLike(a, "小明")?.t?.id)
+        val onlyOther = d0.copy(txns = listOf(other.copy(bookId = 999L)))
+        assertEquals(5L, onlyOther.shareRecordedLike(a, "小明")?.t?.id)
+        assertNull(onlyOther.shareRecordedLike(a, " "))
     }
 }

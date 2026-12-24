@@ -10920,7 +10920,7 @@ def t_debt_share():
             d.has(ns, "分類：餐飲・晚餐 ›", True) and d.has(ns, "分類：娛樂 ›", True) and d.has(ns, "分類：餐飲・早餐 ›", True)
             and any(n.text.startswith("從哪個帳戶付的：") and "請選" not in n.text for n in ns), [n.text for n in ns if n.text][:30])
     d.check("movie 300 好像記過了（先不勾），按鈕寫「匯入 2 筆」",
-            d.has(ns, "好像記過了（同一個人、同金額、日期差 1 天內）", True) and d.has(ns, "匯入 2 筆", True), [n.text for n in ns if n.text][:30])
+            any(n.text.startswith("好像記過了：") and n.text.endswith("記了 $300") for n in ns) and d.has(ns, "匯入 2 筆", True), [n.text for n in ns if n.text][:30])
     d.tap_text("匯入 2 筆", exact=True)
     d.time.sleep(0.6)
     ns = d.nodes()
@@ -11134,3 +11134,32 @@ def t_debt_share_alias():
     ns = d.shot("改了名字：小字不見")
     d.check("改了名字：小字不見", not d.has(ns, "上次分享或匯入時記住的", True), [n.text for n in ns if n.text][:30])
     d.tap_text("取消", exact=True)
+
+
+@case(D, "欠款分享匯入時「好像記過了」放寬：日期差 3 天內、金額差一點（5% 或 $10 內）也算、別本帳本記過的也算，提醒寫記了哪天多少、在哪一本", visual=True)
+def t_debt_share_looks():
+    # 使用者 12/24：放寬到 3 天、金額差一點、所有帳本
+    t = f.today()
+    s = S.Seed(t, extra_books=1)
+    # 目前帳本：前 3 天欠 Ming 455（對方寫 450）
+    a = s.expense(-3, 455, S.C_FOOD, acc=None, note="dinner")
+    a.update(debtItems=[dict(who="Ming", amount=455, units=0, done=False, pays=[])], debtSelf=0)
+    # 別本帳本（帳本02）：前 1 天幫 Ming 付了 300（他要還我）
+    b = s.expense(-1, 300, S.C_PLAY, note="movie", reimb=1, reimb_amount=300, items=[S.reimb_item("Ming", 300)])
+    b.update(bookId=700)
+    d.fresh(s.json())
+    share_send(share_code("Ming", "Amy", s.day(0), [
+        ("lk:1:0:0", 0, s.day(0), "dinner", "", "餐飲", "晚餐", 450),
+        ("lk:2:0:1", 1, s.day(-2), "movie", "", "娛樂", "", 300),
+        ("lk:3:0:0", 0, s.day(-1), "taxi", "", "交通", "", 480),
+    ]))
+    d.wait_text("匯入Ming分享的帳", timeout=10)
+    d.time.sleep(1)
+    ns = d.shot("好像記過了：放寬")
+    texts = [n.text for n in ns if n.text]
+    d.check("dinner 450：前 3 天記了 455，算記過（日期差 3 天、金額差 $5）",
+            any(x.startswith("好像記過了：") and x.endswith("記了 $455") for x in texts), texts[:30])
+    d.check("movie 300：記在別本帳本，寫「在「帳本02」帳本」",
+            any(x.startswith("好像記過了：") and x.endswith("記了 $300（在「帳本02」帳本）") for x in texts), texts[:30])
+    d.check("taxi 480 沒記過：照樣勾，按鈕寫「匯入 1 筆」", d.has(ns, "匯入 1 筆", True), texts[:30])
+

@@ -236,19 +236,37 @@ fun AppData.matchShareCat(top: String, sub: String): Long? {
 /** 這一筆以前匯入過了（同一個代號） */
 fun AppData.shareImported(i: ShareItem): Boolean = txns.any { it.shareKey == i.key }
 
-/**
- * 好像自己記過了：同一個人、同金額（外幣比外幣）、日期差 1 天內。
- * dir 0 要記成欠款：看有沒有欠他這麼多的欠款；dir 1 要記成報銷：看有沒有他要還我這麼多的報銷
- */
-fun AppData.shareLooksRecorded(i: ShareItem, who: String): Boolean {
-    val name = who.trim()
-    return bookTxns.any { t ->
-        t.type == TxType.EXPENSE && kotlin.math.abs(t.day - i.day) <= 1L && when (i.dir) {
-            0 -> t.debtItems.any { it.who.trim() == name && (if (i.cur.isNotEmpty()) t.debtCurrency == i.cur && it.totalUnits == i.units else it.amount == i.amount) }
-            else -> t.reimb != 0 && t.items.any { it.who.trim() == name && it.amount == i.amount }
-        }
-    }
+/** 好像自己記過的那筆：t 是那筆記錄，amount 是記給那個人的金額（台幣） */
+data class ShareSeen(val t: Txn, val amount: Long)
+
+/** 金額差不多：差 5% 以內，台幣再放寬到差 $10 以內（取大的）；外幣只看 5%（使用者 12/24） */
+internal fun shareAmountClose(a: Long, b: Long, twd: Boolean): Boolean {
+    val diff = kotlin.math.abs(a - b)
+    val pct = kotlin.math.abs(b) * 5 / 100
+    return diff <= if (twd) maxOf(10L, pct) else pct
 }
+
+/**
+ * 好像自己記過了：同一個人、金額差不多（外幣比外幣）、日期差 3 天內，所有帳本都找（使用者 12/24 放寬，原本同金額、1 天內、目前帳本）。
+ * dir 0 要記成欠款：看有沒有欠他差不多這麼多的欠款；dir 1 要記成報銷：看有沒有他要還我差不多這麼多的報銷。
+ * 好幾筆都像時挑最像的：目前帳本的優先，再來日期最近、金額最近
+ */
+fun AppData.shareRecordedLike(i: ShareItem, who: String): ShareSeen? {
+    val name = who.trim()
+    if (name.isEmpty()) return null
+    val bid = currentBook.id
+    val hits = txns.asSequence().filter { t -> t.type == TxType.EXPENSE && kotlin.math.abs(t.day - i.day) <= 3L }.mapNotNull { t ->
+        when (i.dir) {
+            0 -> t.debtItems.firstOrNull {
+                it.who.trim() == name && (if (i.cur.isNotEmpty()) t.debtCurrency == i.cur && shareAmountClose(it.totalUnits, i.units, false) else shareAmountClose(it.amount, i.amount, true))
+            }?.let { ShareSeen(t, it.amount) }
+            else -> if (t.reimb == 0) null else t.items.firstOrNull { it.who.trim() == name && shareAmountClose(it.amount, i.amount, true) }?.let { ShareSeen(t, it.amount) }
+        }
+    }.toList()
+    return hits.minWithOrNull(compareBy<ShareSeen>({ if (it.t.bookId == bid) 0 else 1 }, { kotlin.math.abs(it.t.day - i.day) }, { kotlin.math.abs(it.amount - i.amount) }))
+}
+
+fun AppData.shareLooksRecorded(i: ShareItem, who: String): Boolean = shareRecordedLike(i, who) != null
 
 /**
  * 匯入一筆要記成什麼（都是支出，日期是對方那筆的日期，店家、備註照抄）：

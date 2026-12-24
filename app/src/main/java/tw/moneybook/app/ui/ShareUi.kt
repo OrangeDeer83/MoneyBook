@@ -58,6 +58,7 @@ import tw.moneybook.app.shareDraft
 import tw.moneybook.app.shareImported
 import tw.moneybook.app.shareItems
 import tw.moneybook.app.shareLooksRecorded
+import tw.moneybook.app.shareRecordedLike
 import tw.moneybook.app.sharePeopleMatch
 import tw.moneybook.app.aliasLocal
 import tw.moneybook.app.text
@@ -299,7 +300,8 @@ private fun ShareImportBody(vm: MoneyViewModel, pack: SharePack, onImport: (Stri
                 }
                 items(list, key = { it.key }) { i ->
                     val done = d.shareImported(i)
-                    val looks = !done && d.shareLooksRecorded(i, who)
+                    val seen = if (done) null else d.shareRecordedLike(i, who)
+                    val looks = seen != null
                     val on = onOf(i)
                     CuteCard(Modifier.fillMaxWidth().needFrame(nv, "acc:" + i.key, RoundedCornerShape(24.dp)), padding = PaddingValues(start = 4.dp, end = 16.dp, top = 8.dp, bottom = 10.dp)) {
                         Row(verticalAlignment = Alignment.Top) {
@@ -329,7 +331,15 @@ private fun ShareImportBody(vm: MoneyViewModel, pack: SharePack, onImport: (Stri
                                                 modifier = Modifier.padding(top = 4.dp).clickable { accFor = i.key },
                                             )
                                         }
-                                        if (looks) Text("好像記過了（同一個人、同金額、日期差 1 天內）", style = MaterialTheme.typography.labelMedium, color = cute.expense, modifier = Modifier.padding(top = 2.dp))
+                                        // 好像記過了：寫是哪一筆（日期、金額，別本帳本寫是哪一本），使用者 12/24
+                                        if (seen != null) {
+                                            val sd = LocalDate.ofEpochDay(seen.t.day)
+                                            val other = d.books.firstOrNull { it.id == seen.t.bookId }?.takeIf { it.id != d.currentBook.id }
+                                            Text(
+                                                "好像記過了：${sd.monthValue}/${sd.dayOfMonth} 記了 ${formatMoney(seen.amount)}" + (other?.let { "（在「${it.name}」帳本）" } ?: ""),
+                                                style = MaterialTheme.typography.labelMedium, color = cute.expense, modifier = Modifier.padding(top = 2.dp),
+                                            )
+                                        }
                                     }
                                 }
                                 nv.Message("acc:" + i.key)
