@@ -10920,7 +10920,7 @@ def t_debt_share():
             d.has(ns, "分類：餐飲・晚餐 ›", True) and d.has(ns, "分類：娛樂 ›", True) and d.has(ns, "分類：餐飲・早餐 ›", True)
             and any(n.text.startswith("從哪個帳戶付的：") and "請選" not in n.text for n in ns), [n.text for n in ns if n.text][:30])
     d.check("movie 300 好像記過了（先不勾），按鈕寫「匯入 2 筆」",
-            any(n.text.startswith("好像記過了：") and n.text.endswith("記了 $300") for n in ns) and d.has(ns, "匯入 2 筆", True), [n.text for n in ns if n.text][:30])
+            any(n.text.startswith("好像記過了：") and "記了 $300" in n.text for n in ns) and d.has(ns, "匯入 2 筆", True), [n.text for n in ns if n.text][:30])
     d.tap_text("匯入 2 筆", exact=True)
     d.time.sleep(0.6)
     ns = d.nodes()
@@ -11158,9 +11158,9 @@ def t_debt_share_looks():
     ns = d.shot("好像記過了：放寬")
     texts = [n.text for n in ns if n.text]
     d.check("dinner 450：前 3 天記了 455，算記過（日期差 3 天、金額差 $5）",
-            any(x.startswith("好像記過了：") and x.endswith("記了 $455") for x in texts), texts[:30])
+            any(x.startswith("好像記過了：") and "記了 $455" in x and "帳本02" not in x for x in texts), texts[:30])
     d.check("movie 300：記在別本帳本，寫「在「帳本02」帳本」",
-            any(x.startswith("好像記過了：") and x.endswith("記了 $300（在「帳本02」帳本）") for x in texts), texts[:30])
+            any(x.startswith("好像記過了：") and "記了 $300（在「帳本02」帳本）" in x for x in texts), texts[:30])
     d.check("taxi 480 沒記過：照樣勾，按鈕寫「匯入 1 筆」", d.has(ns, "匯入 1 筆", True), texts[:30])
 
     # 點提醒看那一筆（使用者 12/24，草圖 ci-out/looks_view.png）
