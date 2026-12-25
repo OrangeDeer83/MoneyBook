@@ -6273,7 +6273,8 @@ def t_card_pend():
     ns = d.shot("復原")
     d.check("按了記再復原：回到 2 筆", d.has(ns, "有 2 筆刷卡等你確認", True) and not d.has(ns, "#刷卡通知", True), pend_texts(ns))
     d.tap(d.wait(lambda n: n.desc == "記 統一超商", 8, "記 統一超商"))
-    d.time.sleep(1.5)
+    # 等下面的提示收起來（停 4 秒）：12 月首頁多一顆「年度回顧」，那一筆的標籤會被提示蓋住、讀不到
+    d.time.sleep(6)
     ns = d.shot("記好統一超商")
     d.check("記好了：剩 1 筆，明細多一筆店家「統一超商」#刷卡通知（錢包不放進店家）",
             d.has(ns, "刷卡等你確認", False) and len(d.find(ns, "統一超商", True)) >= 1 and d.has(ns, "#刷卡通知", True), pend_texts(ns))
