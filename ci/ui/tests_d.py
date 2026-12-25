@@ -11191,3 +11191,114 @@ def t_debt_share_looks():
     ns = d.shot("是同一筆：維持不勾")
     d.check("按「是同一筆，不匯入」：關掉、還是「匯入 2 筆」", not d.has(ns, "你記過的這一筆", True) and d.has(ns, "匯入 2 筆", True), [n.text for n in ns if n.text][:30])
 
+
+
+@case(D, "多筆一起改：搜尋按右上「多選」勾 3 筆改分類（可以復原）、支出收入混在一起不能改分類（紅字）；明細長按一筆開始多選，下面換成改分類、標籤、日期、更多，一起加標籤、一起刪除（可以復原）", visual=True)
+def t_multi_edit():
+    # 使用者 12/25（草圖 ci-out/multi_edit.png）
+    t = f.today()
+    s = S.Seed(t)
+    s.expense(0, 65, S.C_BREAKFAST, note="coffee1")
+    s.expense(0, 120, S.C_LUNCH, note="coffee2")
+    s.expense(0, 480, S.C_FOOD, note="coffee3")
+    s.expense(0, 15, S.C_TRAFFIC, note="bus")
+    s.income(0, 1000, note="coffee job")
+    d.fresh(s.json())
+    f.tab("統計")
+    d.time.sleep(1.5)
+    d.tap(d.wait(lambda n: n.text.startswith("搜尋記錄"), 8, "搜尋記錄"))
+    d.time.sleep(1.2)
+    d.fill(d.edits()[0], "coffee")
+    d.hide_ime()
+    d.time.sleep(1)
+    d.tap_text("多選", exact=True)
+    d.time.sleep(0.6)
+    for k in ("coffee1", "coffee2", "coffee3"):
+        d.tap(d.wait(lambda n, k=k: n.text == k, 5, k))
+    ns = d.shot("搜尋：多選 3 筆")
+    d.check("勾了 3 筆：上面寫「已選 3 筆」，下面有改分類、標籤、日期、更多…",
+            d.has(ns, "已選 3 筆", True) and all(d.has(ns, x, True) for x in ("改分類", "標籤", "日期", "更多…")), [n.text for n in ns if n.text][:30])
+    d.tap_text("改分類", exact=True)
+    try:
+        d.wait_text("3 筆改成哪個分類", timeout=6)
+    except TimeoutError:
+        d.check("點改分類跳出「3 筆改成哪個分類」", False, [n.text for n in d.nodes() if n.text][:25])
+        return
+    d.time.sleep(0.5)
+    d.shot("3 筆改成哪個分類")
+    d.tap_text("交通", exact=True)
+    d.time.sleep(0.4)
+    ns = d.nodes()
+    msg = d.has(ns, "已把 3 筆改成「交通」", True)
+    undo = next((n for n in ns if n.text == "復原"), None)
+    d.shot("改好了")
+    d.check("改好提示「已把 3 筆改成「交通」」、結束多選", msg and not d.has(ns, "已選 3 筆", True), [n.text for n in ns if n.text][:30])
+    d.check("3 筆都變成交通", sum(1 for n in ns if n.text == "交通") >= 3, [n.text for n in ns if n.text][:30])
+    if undo:
+        d.tap(undo)
+        d.time.sleep(1)
+        ns = d.shot("復原")
+        d.check("按復原：分類改回來（有早餐、午餐）", any("早餐" in n.text for n in ns) and any("午餐" in n.text for n in ns), [n.text for n in ns if n.text][:30])
+    # 支出收入混在一起
+    d.tap_text("多選", exact=True)
+    d.time.sleep(0.5)
+    d.tap(d.wait(lambda n: n.text == "coffee1", 5, "coffee1"))
+    d.tap(d.wait(lambda n: n.text == "coffee job", 5, "coffee job"))
+    d.tap_text("改分類", exact=True)
+    d.time.sleep(0.6)
+    ns = d.shot("支出收入混在一起")
+    d.check("支出收入混在一起：紅字「選的有支出也有收入（或轉帳），請只選一種再改分類」",
+            d.has(ns, "選的有支出也有收入（或轉帳），請只選一種再改分類", True) and not d.has(ns, "2 筆改成哪個分類", True), [n.text for n in ns if n.text][:30])
+    d.tap_text("取消", exact=True)
+    d.time.sleep(0.4)
+    d.back()
+    d.time.sleep(1)
+
+    # 明細：長按開始多選
+    f.tab("明細")
+    d.time.sleep(1.2)
+    row = d.wait(lambda n: n.text == "coffee2", 8, "coffee2")
+    d.swipe(row.cx, row.cy, row.cx, row.cy, 900)
+    d.time.sleep(0.8)
+    ns = d.shot("明細長按 coffee2")
+    d.check("長按一筆：開始多選、那筆勾好（已選 1 筆），下面換成改分類那一排（沒有導覽列）",
+            d.has(ns, "已選 1 筆", True) and d.has(ns, "改分類", True) and not d.has(ns, "帳戶", True), [n.text for n in ns if n.text][:30])
+    d.tap(d.wait(lambda n: n.text == "coffee3", 5, "coffee3"))
+    d.time.sleep(0.4)
+    d.tap_text("標籤", exact=True)
+    try:
+        d.wait_text("標籤（選了 2 筆）", timeout=6)
+    except TimeoutError:
+        d.check("點標籤跳出「標籤（選了 2 筆）」", False, [n.text for n in d.nodes() if n.text][:25])
+        return
+    d.fill(d.wait(lambda n: n.desc == "新的標籤", 5, "新的標籤"), "trip")
+    d.hide_ime()
+    d.tap_text("加上", exact=True)
+    d.time.sleep(0.4)
+    ns = d.nodes()
+    d.shot("加上標籤")
+    d.check("一起加標籤：提示「已把 2 筆加上「#trip」」、導覽列回來", d.has(ns, "已把 2 筆加上「#trip」", True) and d.has(ns, "帳戶", True), [n.text for n in ns if n.text][:30])
+    # 一起刪除、復原
+    d.time.sleep(4)
+    row = d.wait(lambda n: n.text == "coffee1", 8, "coffee1")
+    d.swipe(row.cx, row.cy, row.cx, row.cy, 900)
+    d.time.sleep(0.8)
+    d.tap(d.wait(lambda n: n.text == "bus", 5, "bus"))
+    d.tap_text("更多…", exact=True)
+    d.wait_text("更多（選了 2 筆）", timeout=6)
+    d.time.sleep(0.4)
+    d.shot("更多")
+    d.tap_text("刪除", exact=True)
+    d.wait_text("刪除 2 筆？", timeout=6)
+    d.tap_text("刪除", exact=True, lowest=True)
+    d.time.sleep(0.4)
+    ns = d.nodes()
+    undo = next((n for n in ns if n.text == "復原"), None)
+    d.shot("刪除 2 筆")
+    d.check("一起刪除：提示「已刪除 2 筆」、coffee1 和 bus 不見了", d.has(ns, "已刪除 2 筆", True) and not d.has(ns, "coffee1", True) and not d.has(ns, "bus", True),
+            [n.text for n in ns if n.text][:30])
+    if undo:
+        d.tap(undo)
+        d.time.sleep(1)
+        ns = d.shot("刪除後復原")
+        d.check("按復原：coffee1 和 bus 回來了", d.has(ns, "coffee1", True) and d.has(ns, "bus", True), [n.text for n in ns if n.text][:30])

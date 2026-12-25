@@ -95,8 +95,20 @@ fun SearchScreen(vm: MoneyViewModel, onEdit: (Long) -> Unit, onBack: () -> Unit)
         else -> "${catIds.size} 個分類"
     }
 
-    SubPage("搜尋", onBack) {
+    // 多選（使用者 12/25，草圖 ci-out/multi_edit.png ①）：右上「多選」或長按一筆開始；返回鍵＝取消
+    var picking by rememberSaveable { mutableStateOf(false) }
+    var picked by remember { mutableStateOf(setOf<Long>()) }
+    val resultIds = results.map { it.id }.toSet()
+    // 篩選換了：看不到的就不算選了
+    if (picked.any { it !in resultIds }) picked = picked.filter { it in resultIds }.toSet()
+    fun stopPick() { picking = false; picked = emptySet() }
+    androidx.activity.compose.BackHandler(enabled = picking) { stopPick() }
+
+    SubPage("搜尋", onBack, actions = if (!picking) ({ CuteChip("多選", false, { picking = true }) }) else null) {
+      Column {
+        if (picking) PickBar(picked.size, { picked = resultIds }, { stopPick() }, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp))
         LazyColumn(
+            Modifier.weight(1f),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -151,10 +163,17 @@ fun SearchScreen(vm: MoneyViewModel, onEdit: (Long) -> Unit, onBack: () -> Unit)
             results.groupBy { it.day }.forEach { (day, list) ->
                 item(key = "d$day") { DayHeader(day, list) }
                 items(list, key = { it.id }) { t ->
-                    SwipeRow(onDelete = { vm.deleteWithUndo(t.id) }) { TxnRow(d, t) { onEdit(t.id) } }
+                    if (picking) {
+                        val toggle = { picked = if (t.id in picked) picked - t.id else picked + t.id }
+                        PickRow(t.id in picked, toggle) { TxnRow(d, t) { toggle() } }
+                    } else {
+                        SwipeRow(onDelete = { vm.deleteWithUndo(t.id) }, onLongPress = { picking = true; picked = setOf(t.id) }) { TxnRow(d, t) { onEdit(t.id) } }
+                    }
                 }
             }
         }
+        if (picking) PickActions(vm, picked, { stopPick() })
+      }
     }
 
     if (tagDialog) {

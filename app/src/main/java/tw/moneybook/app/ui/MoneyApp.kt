@@ -47,6 +47,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -630,6 +631,9 @@ private fun MainTabs(
     // 寬版：導覽列在旁邊（App 最外面）；帳戶、我的置中最寬 600dp，首頁（摘要＋明細）、日曆（日曆＋當天明細）、統計（兩欄）用整個寬度
     val wide = isWide()
     val center = wide && (tab == 1 || tab == 3)
+    // 明細多選（使用者 12/25）：換到別的分頁、日曆就結束；直拿時下面一排按鈕放在導覽列的位置，寬版浮在下面
+    LaunchedEffect(tab, vm.homeCalendar) { if (tab != 0 || vm.homeCalendar) vm.homePick = null }
+    val pick = vm.homePick.takeIf { tab == 0 && !vm.homeCalendar }
     NavFrame(wide, content = {
         Box(
             Modifier.fillMaxSize().statusBarsPadding().then(if (wide) Modifier.navigationBarsPadding() else Modifier),
@@ -651,10 +655,13 @@ private fun MainTabs(
                 else -> MeScreen(vm, open)
             }
             }
+            if (wide && pick != null) PickActions(vm, pick, { vm.homePick = null }, Modifier.align(Alignment.BottomCenter).widthIn(max = 600.dp))
         }
     }, bar = {
         // 寬版的導覽列在 App 最外面（每一頁都有，見 MoneyApp 的 AppFrame）
-        if (!wide) BottomBar(tab, onTab, onAdd)
+        if (!wide) {
+            if (pick != null) PickActions(vm, pick, { vm.homePick = null }, navPad = true) else BottomBar(tab, onTab, onAdd)
+        }
     })
 }
 

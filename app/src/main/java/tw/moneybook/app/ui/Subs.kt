@@ -657,15 +657,18 @@ private fun MonthDayGrid(on: Set<Int>, onChange: (Set<Int>) -> Unit) {
     }
 }
 
-/** 選支出分類：大分類可以收折，打開時只展開選到的那個大分類 */
+/** 選分類（預設支出；多筆一起改收入時是收入）：大分類可以收折，打開時只展開選到的那個大分類 */
 @Composable
-internal fun SubCatPickDialog(d: AppData, selected: Long?, onPick: (Long) -> Unit, onDismiss: () -> Unit) {
+internal fun SubCatPickDialog(
+    d: AppData, selected: Long?, onPick: (Long) -> Unit, onDismiss: () -> Unit,
+    kind: TxType = TxType.EXPENSE, title: String = "選擇分類",
+) {
     val cute = LocalCute.current
-    val tops = remember(d) { d.topCategories(TxType.EXPENSE) }
+    val tops = remember(d, kind) { d.topCategories(kind) }
     val open = remember { mutableStateListOf<Long>().apply { selected?.let { s -> d.catMap[s]?.let { c -> add(d.topOf(c).id) } } } }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("選擇分類") },
+        title = { Text(title) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 tops.forEach { t ->

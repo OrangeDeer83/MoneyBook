@@ -634,7 +634,7 @@ fun ViewToggle(vm: MoneyViewModel) {
 
 // ───────────────────────── 首頁（明細） ─────────────────────────
 
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
     vm: MoneyViewModel,
@@ -707,6 +707,12 @@ fun HomeScreen(
     val homeSettles = d.settleLines(d.currentBook.id).filter { java.time.YearMonth.from(LocalDate.ofEpochDay(it.s.day)) == month }
     val homeEntries = ledgerEntries(list, homeRecvs, homeSettles)
     val homeGroups = homeEntries.groupBy { it.day }
+    // 多選（使用者 12/25，草圖 ci-out/multi_edit.png ②）：長按一筆開始，換月份就結束；返回鍵＝取消
+    val pick = vm.homePick
+    val monthIds = homeEntries.mapNotNull { it.txn?.id }.toSet()
+    LaunchedEffect(month) { vm.homePick = null }
+    if (pick != null && pick.any { it !in monthIds }) vm.homePick = pick.filter { it in monthIds }.toSet()
+    androidx.activity.compose.BackHandler(enabled = pick != null) { vm.homePick = null }
     // 寬版（橫拿、平板）：左邊摘要、右邊明細各自捲動；右邊只有明細，前面沒有摘要項目
     val wide = isWide()
     val listBase = if (wide) 0 else homeBase
@@ -987,12 +993,18 @@ fun HomeScreen(
         if (homeEntries.isEmpty()) {
             item { EmptyHint(mascot, if (wide) "這個月還沒有記錄\n按${if (LocalRailRight.current) "右" else "左"}邊的 ＋ 記下第一筆吧" else "這個月還沒有記錄\n按下方的 ＋ 記下第一筆吧") }
         }
+        if (pick != null) stickyHeader(key = "pick") {
+            PickBar(pick.size, { vm.homePick = monthIds }, { vm.homePick = null }, Modifier.padding(bottom = 4.dp))
+        }
         homeGroups.forEach { (day, dayList) ->
             item(key = "d$day") { DayHeader(day, dayList.mapNotNull { it.txn }) }
             items(dayList, key = { it.key }) { e ->
                 val t = e.txn
-                if (t != null) {
-                    SwipeRow(onDelete = { vm.deleteWithUndo(t.id) }) { TxnRow(d, t, highlight = t.id == homeHl) { onEdit(t.id) } }
+                if (t != null && pick != null) {
+                    val toggle = { vm.homePick = vm.homePick?.let { p -> if (t.id in p) p - t.id else p + t.id } }
+                    PickRow(t.id in pick, toggle) { TxnRow(d, t) { toggle() } }
+                } else if (t != null) {
+                    SwipeRow(onDelete = { vm.deleteWithUndo(t.id) }, onLongPress = { vm.homePick = setOf(t.id) }) { TxnRow(d, t, highlight = t.id == homeHl) { onEdit(t.id) } }
                 } else if (e.settle != null) {
                     SettleLineRow(d, e.settle, showAcc = d.accounts.size > 1)
                 } else {

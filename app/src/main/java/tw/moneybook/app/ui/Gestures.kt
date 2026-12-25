@@ -65,10 +65,13 @@ class DragCallbacks(
 fun SwipeRow(
     onDelete: () -> Unit,
     drag: DragCallbacks? = null,
+    /** 長按（沒有 drag 時）：例如明細、搜尋長按一筆開始多選（使用者 12/25） */
+    onLongPress: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
     val maxShift = with(density) { 68.dp.toPx() }
+    val longPress by androidx.compose.runtime.rememberUpdatedState(onLongPress)
     var shift by remember { mutableFloatStateOf(0f) }
     var rootPos by remember { mutableStateOf(Offset.Zero) }
     val scope = rememberCoroutineScope()
@@ -111,7 +114,7 @@ fun SwipeRow(
         Box(
             Modifier
                 .offset { IntOffset(shift.roundToInt(), 0) }
-                .pointerInput(drag != null) {
+                .pointerInput(drag != null, onLongPress != null) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         val slop = viewConfiguration.touchSlop
@@ -168,6 +171,18 @@ fun SwipeRow(
                                     ch.consume()
                                 }
                                 if (ended) drag.onEnd() else drag.onCancel()
+                            }
+                            decided == null && onLongPress != null -> {
+                                // 長按：放開前的動作都吃掉，裡面那一列才不會再當成點一下
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                if (shift != 0f) settle(0f)
+                                longPress?.invoke()
+                                while (true) {
+                                    val ev = awaitPointerEvent(PointerEventPass.Initial)
+                                    val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                    ch.consume()
+                                    if (!ch.pressed) break
+                                }
                             }
                             decided == -1 && shift != 0f -> settle(0f)
                             else -> {}

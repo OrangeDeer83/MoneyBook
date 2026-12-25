@@ -151,6 +151,8 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
     var homeWasWide: Boolean? = null
     // 明細與日曆合併成同一個分頁：true 顯示日曆，false 顯示明細列表
     var homeCalendar by mutableStateOf(false)
+    /** 明細多選中選到的記錄（使用者 12/25）；null＝沒有在多選 */
+    var homePick by mutableStateOf<Set<Long>?>(null)
     // 日曆選到的日期：切到別的分頁再回來要還在
     var calSelected by mutableLongStateOf(LocalDate.now().toEpochDay())
     /** 別人分享的帳（從 LINE 等分享給記帳本、或在報銷頁貼上的文字）：匯入畫面讀它，見 DebtShare.kt */
@@ -1293,6 +1295,62 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
     fun autoFetchOnOpen() {
         val d = data
         if (d.prefs.priceFetch && d.prefs.priceFetchDay < LocalDate.now().toEpochDay() && d.trades.isNotEmpty()) refreshPrices(silent = true)
+    }
+
+    /**
+     * 多筆一起改（使用者 12/25）：ids 每一筆照 f 改（回傳一樣的或 null 就不改），連動的買賣日期跟著移。
+     * 存好提示 msg(改了幾筆)，按「復原」改回原本的樣子（之後又被改過的那幾筆不動）。回傳改了幾筆；一筆都沒改提示 none
+     */
+    fun editMany(ids: Set<Long>, none: String, msg: (Int) -> String, f: (Txn) -> Txn?): Int {
+        val d = data
+        val olds = d.txns.filter { it.id in ids }
+        val news = olds.mapNotNull { o -> f(o)?.takeIf { it != o } }
+        if (news.isEmpty()) {
+            toast(none)
+            return 0
+        }
+        val map = news.associateBy { it.id }
+        val oldMap = olds.associateBy { it.id }
+        commit(d.copy(
+            txns = sortTxns(d.txns.map { map[it.id] ?: it }),
+            trades = d.trades.map { tr -> tr.txnId?.let { map[it] }?.let { n -> if (n.day != tr.day) tr.copy(day = n.day) else tr } ?: tr },
+        ))
+        _messages.tryEmit(UiMsg(msg(news.size), "復原") {
+            val now = data
+            val back = news.filter { n -> now.txnMap[n.id] == n }.associate { it.id to oldMap.getValue(it.id) }
+            if (back.isNotEmpty()) commit(now.copy(
+                txns = sortTxns(now.txns.map { back[it.id] ?: it }),
+                trades = now.trades.map { tr -> tr.txnId?.let { back[it] }?.let { o -> tr.copy(day = o.day) } ?: tr },
+            ))
+        })
+        return news.size
+    }
+
+    /** 多筆一起刪（使用者 12/25）：連動買賣的轉帳要和買賣一起刪，不在這裡刪；分期只刪選到的那幾期。可以復原 */
+    fun deleteMany(ids: Set<Long>): Int {
+        val d = data
+        val linked = d.trades.mapNotNull { it.txnId }.toSet()
+        val all = d.txns.filter { it.id in ids }
+        val del = all.filter { it.id !in linked }
+        val skip = skippedNote(all.size - del.size, "連動買賣的轉帳要一筆一筆刪")
+        if (del.isEmpty()) {
+            toast("選的都是連動買賣的轉帳，要一筆一筆刪")
+            return 0
+        }
+        val delIds = del.map { it.id }.toSet()
+        // 退這幾筆的退款：刪掉時連結會拿掉，復原時接回去
+        val refunds = d.txns.filter { it.refundOf in delIds }.associate { it.id to it.refundOf }
+        commit(d.copy(txns = d.txns.filter { it.id !in delIds }))
+        _messages.tryEmit(UiMsg("已刪除 ${del.size} 筆$skip", "復原") {
+            val now = data
+            val have = now.txns.map { it.id }.toSet()
+            val back = del.filter { it.id !in have }
+            if (back.isNotEmpty()) commit(now.copy(txns = sortTxns(now.txns.map { r ->
+                val of = refunds[r.id]
+                if (of != null && r.refundOf == 0L && r.noIncome) r.copy(refundOf = of) else r
+            } + back)))
+        })
+        return del.size
     }
 
     fun moveTxnDay(id: Long, day: Long) {
