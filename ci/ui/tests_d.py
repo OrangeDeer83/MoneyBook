@@ -11304,4 +11304,5 @@ def t_multi_edit():
     if undo:
         d.time.sleep(1)
         ns = d.shot("刪除後復原")
-        d.check("按復原：coffee1 和 bus 回來了", d.has(ns, "coffee1", True) and d.has(ns, "bus", True), [n.text for n in ns if n.text][:30])
+        # coffee1 在畫面下面看不到：看本月支出回到 $680（65＋120＋480＋15）
+        d.check("按復原：bus 回來了、本月支出回到 $680", d.has(ns, "$680", True) and d.has(ns, "bus", True), [n.text for n in ns if n.text][:30])
