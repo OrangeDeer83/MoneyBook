@@ -11308,3 +11308,114 @@ def t_multi_edit():
         ns = d.shot("刪除後復原")
         # coffee1 在畫面下面看不到：看本月支出回到 $680（65＋120＋480＋15）
         d.check("按復原：bus 回來了、本月支出回到 $680", d.has(ns, "$680", True) and d.has(ns, "bus", True), [n.text for n in ns if n.text][:30])
+
+
+# ───────────────────────── 轉方向不取消正在做的事（使用者 12/25） ─────────────────────────
+def rot_check(name, title, words=(), exact=False):
+    """視窗開著時轉成橫的、再轉回直的：標題和填的內容（words）都要還在"""
+    for on, label in ((True, "橫的"), (False, "直的")):
+        land(on)
+        ns = d.shot(f"{name}：轉成{label}")
+        seen = [n.text for n in ns if n.text]
+        d.check(f"{name}：轉成{label}，視窗「{title}」還開著", d.has(ns, title, exact), seen[:30])
+        for w in words:
+            d.check(f"{name}：轉成{label}，填的「{w}」還在", any(w in x for x in seen), seen[:30])
+
+
+@case(D, "轉方向不取消開著的視窗：明細多選打到一半的標籤、首頁預購延後選日期、統計趨勢的自訂期間、投資帳戶填到一半的買進，轉成橫的再轉回來，視窗和填的內容都還在，還能照常完成", visual=True)
+def t_rotate_dialogs():
+    import json
+    s = empty_seed(invest=True)
+    s.expense(0, 120, S.C_LUNCH, note="lunch1")
+    o = json.loads(s.json())
+    o["preorders"] = [dict(id=950, bookId=S.BOOK, amount=2980, categoryId=S.C_3C, accountId=S.CASH, day=s.day(0), note="headphone",
+                           shop="", tags=[], created=s.day(-10), status=0, txnId=0, doneDay=0)]
+    o["nextId"] = max(o.get("nextId", 1), 1000)
+    d.fresh(json.dumps(o, ensure_ascii=False))
+    try:
+        # 明細多選 → 更多 → 改標籤，打到一半
+        row = d.wait(lambda n: n.text == "lunch1", 10, "lunch1")
+        d.swipe(row.cx, row.cy, row.cx, row.cy, 900)
+        d.time.sleep(0.8)
+        d.tap_text("更多…", exact=True)
+        d.tap_text("改標籤", exact=True)
+        d.wait_text("標籤（選了 1 筆）", timeout=8)
+        d.fill(d.wait(lambda n: n.desc == "新的標籤", 5, "新的標籤"), "trip")
+        d.hide_ime()
+        rot_check("多選改標籤", "標籤（選了 1 筆）", ["trip"])
+        d.tap_text("加上", exact=True)
+        d.time.sleep(1.2)
+        ns = d.shot("加上標籤")
+        d.check("轉回來按加上：lunch1 有 #trip", any("#trip" in n.text for n in ns), [n.text for n in ns if n.text][:30])
+        # 首頁提醒：預購延後
+        home_open("預購")
+        d.tap_text("延後", exact=True)
+        d.wait_text("headphone 延後到哪一天", timeout=8)
+        rot_check("預購延後", "headphone 延後到哪一天")
+        d.tap_text("取消", exact=True)
+        d.time.sleep(0.8)
+        # 統計趨勢：自訂期間
+        f.tab("統計")
+        d.time.sleep(1)
+        d.tap_text("趨勢", exact=True)
+        d.time.sleep(1)
+        d.tap_text("自訂", exact=True)
+        d.wait_text("自訂期間", timeout=8)
+        rot_check("趨勢自訂期間", "自訂期間")
+        d.back()
+        d.time.sleep(0.8)
+        # 投資帳戶：買進填到一半（視窗是從清單裡的一列打開的）
+        open_account("測試證券")
+        d.tap_text("買進", exact=True)
+        d.time.sleep(1.2)
+        fill_dialog(["0050", "ETF50"])
+        rot_check("買進", "0050", ["ETF50"])
+    finally:
+        land(False)
+
+
+@case(D, "轉方向不取消打到一半的內容：記一筆備註打到一半轉方向可以接著打；橫拿時新增目標填到一半、旁邊開著記一筆，轉成直的按返回先關記一筆，新增目標填的名稱還在", visual=True)
+def t_rotate_typing():
+    d.fresh(land_seed())
+    try:
+        f.open_add()
+        d.tap_text("備註（選填）", exact=True)
+        d.time.sleep(1)
+        d.type_text("abc")
+        land(True)
+        d.shot("備註打 abc 後轉成橫的")
+        land(False)
+        # 不再點備註，直接接著打
+        d.type_text("def")
+        ns = d.shot("轉回來直接接著打")
+        d.check("轉方向後不用重新點備註，接著打變成 abcdef", d.has(ns, "abcdef"), [n.text for n in ns if n.text][:20])
+        d.hide_ime()
+        # 正在打備註時，第一次返回只是離開備註
+        for _ in range(3):
+            if d.has(d.nodes(), "不儲存", True):
+                d.tap_text("不儲存", exact=True)
+                d.time.sleep(1)
+                break
+            d.back()
+        # 橫拿：新增目標填到一半，旁邊開記一筆
+        f.me_page("存錢目標")
+        d.tap_text("＋ 新增目標", exact=True)
+        d.wait_text("目標金額", timeout=10)
+        d.fill(next(n for n in d.edits() if not d.is_amount(n)), "Japan")
+        d.hide_ime()
+        land(True)
+        ns = d.shot("新增目標：轉成橫的")
+        d.check("新增目標：轉成橫的，名稱 Japan 還在", d.has(ns, "Japan"), [n.text for n in ns if n.text][:20])
+        d.tap(rail(ns, "記一筆"))
+        d.wait_text("備註（選填）", timeout=15)
+        d.time.sleep(1.2)
+        d.shot("旁邊開著記一筆")
+        land(False)
+        ns = d.shot("轉成直的：記一筆蓋在上面")
+        d.check("轉成直的：看到記一筆，底下的新增目標被蓋住", d.has(ns, "備註（選填）") and not d.has(ns, "Japan"), [n.text for n in ns if n.text][:30])
+        d.back()
+        d.time.sleep(1.5)
+        ns = d.shot("返回：回到新增目標")
+        d.check("按返回先關記一筆，回到新增目標、名稱 Japan 還在", d.has(ns, "新增目標", True) and d.has(ns, "Japan"), [n.text for n in ns if n.text][:20])
+    finally:
+        land(False)
