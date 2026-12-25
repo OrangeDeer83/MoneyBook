@@ -224,7 +224,8 @@ fun PicCropDialog(source: Bitmap, corner: Float, onDone: (Bitmap) -> Unit, onDis
     var grid by remember { mutableStateOf(true) }
     val density = LocalDensity.current
     val margin = with(density) { 28.dp.toPx() }
-    fun frame(): Float = min(box.width, box.height) - margin * 2
+    // 橫拿時很矮：框至少留 1px，不會變成 0 或負的
+    fun frame(): Float = (min(box.width, box.height) - margin * 2).coerceAtLeast(1f)
     fun minScale(): Float = frame() / min(source.width, source.height)
     fun reset() {
         scale = minScale()
@@ -255,7 +256,19 @@ fun PicCropDialog(source: Bitmap, corner: Float, onDone: (Bitmap) -> Unit, onDis
             }
             Box(
                 Modifier.fillMaxWidth().weight(1f)
-                    .onSizeChanged { box = it; if (scale == 0f && it.width > 0) reset() }
+                    .onSizeChanged { now ->
+                        // 轉方向：框的大小變了，圖跟著縮放、框裡還是同一塊（使用者 12/25）
+                        val was = box
+                        val oldFrame = frame()
+                        box = now
+                        if (scale == 0f) { if (now.width > 0) reset() }
+                        else if (now.width > 0 && now != was) {
+                            val f = tw.moneybook.app.refitCrop(tw.moneybook.app.CropView(scale, offset.x, offset.y), was.width, was.height, oldFrame, now.width, now.height, frame())
+                            scale = f.scale
+                            offset = Offset(f.x, f.y)
+                            clamp()
+                        }
+                    }
                     .pointerInput(source) {
                         awaitEachGesture {
                             awaitFirstDown(requireUnconsumed = false)
@@ -429,6 +442,12 @@ fun PicCutoutDialog(source: Bitmap, initialKeep: BooleanArray?, onDone: (Bitmap)
             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 val side = min(constraints.maxWidth, constraints.maxHeight).toFloat()
                 val sideDp = with(LocalDensity.current) { side.toDp() }
+                // 轉方向：畫面上的邊長變了，放大後移到的位置跟著換算（使用者 12/25）
+                val lastSide = remember { floatArrayOf(side) }
+                if (lastSide[0] != side) {
+                    if (lastSide[0] > 0f) pan = pan * (side / lastSide[0])
+                    lastSide[0] = side
+                }
                 Box(
                     Modifier.size(sideDp).clip(RoundedCornerShape(6.dp))
                         .pointerInput(mode, side) {
