@@ -368,7 +368,7 @@ private fun ShareImportBody(vm: MoneyViewModel, pack: SharePack, onImport: (Stri
         }
     }
     catFor?.let { key ->
-        SubCatPickDialog(d, catOf(items.first { it.key == key }), { cats[key] = it; catFor = null }) { catFor = null }
+        SubCatPickDialog(d, catOf(items.first { it.key == key }), { cats[key] = it; catFor = null }, { catFor = null })
     }
     accFor?.let { key ->
         val i = items.first { it.key == key }
