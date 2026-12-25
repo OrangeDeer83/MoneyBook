@@ -11280,10 +11280,13 @@ def t_multi_edit():
     d.check("一起加標籤：提示「已把 2 筆加上「#trip」」、導覽列回來", d.has(ns, "已把 2 筆加上「#trip」", True) and d.has(ns, "帳戶", True), [n.text for n in ns if n.text][:30])
     # 一起刪除、復原
     d.time.sleep(4)
-    row = d.wait(lambda n: n.text == "coffee1", 8, "coffee1")
+    row = d.wait(lambda n: n.text == "bus", 8, "bus")
     d.swipe(row.cx, row.cy, row.cx, row.cy, 900)
     d.time.sleep(0.8)
-    d.tap(d.wait(lambda n: n.text == "bus", 5, "bus"))
+    # coffee1 在最下面，往下捲才看得到
+    d.scroll_down(1)
+    d.time.sleep(0.6)
+    d.tap(d.wait(lambda n: n.text == "coffee1", 5, "coffee1"))
     d.tap_text("更多…", exact=True)
     d.wait_text("更多（選了 2 筆）", timeout=6)
     d.time.sleep(0.4)
