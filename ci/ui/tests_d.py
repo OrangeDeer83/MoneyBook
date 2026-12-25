@@ -11231,11 +11231,12 @@ def t_multi_edit():
     ns = d.nodes()
     msg = d.has(ns, "已把 3 筆改成「交通」", True)
     undo = next((n for n in ns if n.text == "復原"), None)
-    d.shot("改好了")
+    # 提示很快就收起來：先按復原再截圖
+    if undo:
+        d.tap(undo, settle=0.2)
     d.check("改好提示「已把 3 筆改成「交通」」、結束多選", msg and not d.has(ns, "已選 3 筆", True), [n.text for n in ns if n.text][:30])
     d.check("3 筆都變成交通", sum(1 for n in ns if n.text == "交通") >= 3, [n.text for n in ns if n.text][:30])
     if undo:
-        d.tap(undo)
         d.time.sleep(1)
         ns = d.shot("復原")
         d.check("按復原：分類改回來（有早餐、午餐）", any("早餐" in n.text for n in ns) and any("午餐" in n.text for n in ns), [n.text for n in ns if n.text][:30])
@@ -11276,7 +11277,6 @@ def t_multi_edit():
     d.tap_text("加上", exact=True)
     d.time.sleep(0.4)
     ns = d.nodes()
-    d.shot("加上標籤")
     d.check("一起加標籤：提示「已把 2 筆加上「#trip」」、導覽列回來", d.has(ns, "已把 2 筆加上「#trip」", True) and d.has(ns, "帳戶", True), [n.text for n in ns if n.text][:30])
     # 一起刪除、復原
     d.time.sleep(4)
@@ -11294,11 +11294,11 @@ def t_multi_edit():
     d.time.sleep(0.4)
     ns = d.nodes()
     undo = next((n for n in ns if n.text == "復原"), None)
-    d.shot("刪除 2 筆")
+    if undo:
+        d.tap(undo, settle=0.2)
     d.check("一起刪除：提示「已刪除 2 筆」、coffee1 和 bus 不見了", d.has(ns, "已刪除 2 筆", True) and not d.has(ns, "coffee1", True) and not d.has(ns, "bus", True),
             [n.text for n in ns if n.text][:30])
     if undo:
-        d.tap(undo)
         d.time.sleep(1)
         ns = d.shot("刪除後復原")
         d.check("按復原：coffee1 和 bus 回來了", d.has(ns, "coffee1", True) and d.has(ns, "bus", True), [n.text for n in ns if n.text][:30])
