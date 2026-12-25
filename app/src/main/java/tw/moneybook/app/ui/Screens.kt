@@ -37,7 +37,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -699,6 +698,11 @@ fun HomeScreen(
     }
     // 那一種都處理完了：收起來
     val openKind = remindOpen?.takeIf { k -> reminds.any { it.first == k } }
+    // 提醒卡片正在處理的東西和視窗放在這一層（使用者 12/25）：直拿、橫拿卡片在不同的清單，放在卡片裡轉方向就不見了；換一種提醒就清掉
+    val pendSt = remember(openKind) { CardPendState() }
+    var subFx by remember(openKind) { mutableStateOf<Pair<tw.moneybook.app.Sub, Long>?>(null) }
+    var preLater by remember(openKind) { mutableStateOf<tw.moneybook.app.Preorder?>(null) }
+    var estFill by remember(openKind) { mutableStateOf<Txn?>(null) }
     // 前面固定的項目：書本列、吉祥物（關掉吉祥物但有提醒時是一排膠囊）、展開的提醒、預算、本月摘要
     val homeBase = 3 + (if (mascot != "none" || reminds.isNotEmpty()) 1 else 0) + (if (openKind != null) 1 else 0)
     // 這個月收到的報銷款也列在明細裡（只顯示，不算進收支），和一般記錄一起照日期時間排
@@ -801,10 +805,10 @@ fun HomeScreen(
             }
         }
         when (openKind) {
-            "subs" -> item(key = "subsDue") { SubDueCard(vm, subsDue) }
-            "pre" -> item(key = "preDue") { PreorderDueCard(vm, preDue, onPreorder) }
-            "pend" -> item(key = "cardPend") { CardPendCard(vm, pends, onEditPend) }
-            "est" -> item(key = "estDue") { EstDueCard(vm, estDue) }
+            "subs" -> item(key = "subsDue") { SubDueCard(vm, subsDue) { s, day -> subFx = s to day } }
+            "pre" -> item(key = "preDue") { PreorderDueCard(vm, preDue, onPreorder) { preLater = it } }
+            "pend" -> item(key = "cardPend") { CardPendCard(vm, pends, pendSt, onEditPend) }
+            "est" -> item(key = "estDue") { EstDueCard(vm, estDue) { estFill = it } }
         }
 
         // 預算沒花完的留到下個月（見 BudgetRoll.kt）：預算＝基本預算＋前面留下的
@@ -1046,6 +1050,12 @@ fun HomeScreen(
         )
     } else listCol()
 
+    // 提醒卡片的視窗
+    CardPendDialogs(vm, pendSt, onEditPend)
+    subFx?.let { (s, day) -> SubDueFxDialog(vm, s, day) { subFx = null } }
+    preLater?.let { p -> PreorderLaterDialog(vm, p) { preLater = null } }
+    estFill?.let { t -> EstFillDialog(vm, t) { estFill = null } }
+
     if (showBudget) BudgetDialog(vm, month) { showBudget = false }
     if (showRank) {
         if (rankBudget) BudgetDialog(vm, month) { rankBudget = false }
@@ -1143,6 +1153,8 @@ fun CalendarScreen(vm: MoneyViewModel, onEdit: (Long) -> Unit) {
     var dragging by remember { mutableStateOf<Txn?>(null) }
     var dragPos by remember { mutableStateOf(Offset.Zero) }
     var boxPos by remember { mutableStateOf(Offset.Zero) }
+    // 拖到一半轉方向：手指的位置對不上了，小卡收起來（那筆留在原本那天）
+    LaunchedEffect(wideCal) { dragging = null }
     val hoverDay: Long? = if (dragging != null) cellRects.entries.firstOrNull { it.value.contains(dragPos) }?.key else null
 
     Box(Modifier.fillMaxSize().onGloballyPositioned { boxPos = it.positionInRoot() }) {

@@ -56,7 +56,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Icon
@@ -184,6 +183,8 @@ fun EditScreen(
     /** 有沒有改過還沒存（寬版點明細換一筆、點導覽列之前要先問；使用者 12/13） */
     reportDirty: (Boolean) -> Unit = {},
     onClose: () -> Unit,
+    /** 橫拿轉成直的：底下那一頁留著、被這一頁蓋住（返回鍵先給這一頁） */
+    covering: Boolean = false,
 ) {
     val d = vm.data
     val todayEp = LocalDate.now().toEpochDay()
@@ -636,6 +637,8 @@ fun EditScreen(
     }
 
     BackHandler { tryClose() }
+    // 橫拿轉成直的、底下那一頁還留著（MoneyApp 的 baseKept）：返回鍵要先給蓋在上面的記一筆，後登記的先收到
+    if (covering) BackHandler { tryClose() }
     SideEffect { reportDirty(dirty && !saved) }
 
     // 買賣外幣：另一邊的金額沒有手動改過，就依匯率帶入（有輸入付出金額、也有匯率時）
@@ -1129,11 +1132,9 @@ fun EditScreen(
             .padding(horizontal = 14.dp),
     ) {
         editHeader(compact)
-        if (compact) {
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) { editFields(true) }
-        } else {
-            editFields(false)
-        }
+        // 只換 Modifier、不換組合結構：轉方向時正在打的店家、備註（游標和鍵盤）才不會中斷（使用者 12/25）
+        val fieldScroll = rememberScrollState()
+        Column(Modifier.weight(1f).fillMaxWidth().then(if (compact) Modifier.verticalScroll(fieldScroll) else Modifier)) { editFields(compact) }
         editKeys(compact)
     }
     }

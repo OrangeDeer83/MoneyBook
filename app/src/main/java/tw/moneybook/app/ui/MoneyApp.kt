@@ -34,7 +34,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
@@ -58,7 +57,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -297,6 +299,14 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
     val railRightNow by rememberUpdatedState(railRight)
     val openNow by rememberUpdatedState(editTop != null)
     val baseCovered by remember { derivedStateOf { !wideNow && openNow && panelAnim.value >= 1f } }
+    // 橫拿時記一筆旁邊的那一頁可能填到一半：轉成直的只蓋住、不拿掉，轉回來才會還在（使用者 12/25）；記一筆關掉就不用再留
+    val baseKept = remember { mutableStateOf(false) }
+    if (editTop == null) { if (baseKept.value) baseKept.value = false } else if (wide && !baseKept.value) baseKept.value = true
+    val baseHidden = baseCovered && baseKept.value
+    // 正在底下那一頁打字時轉成直的：那一頁被蓋住了，收起鍵盤，不要打進看不到的格子
+    var baseFocused by remember { mutableStateOf(false) }
+    val focusMgr = androidx.compose.ui.platform.LocalFocusManager.current
+    LaunchedEffect(baseHidden) { if (baseHidden && baseFocused) focusMgr.clearFocus() }
     val panelP = remember { { if (wideNow) panelAnim.value else 0f } }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -311,9 +321,11 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
             p = { panelAnim.value },
             modifier = Modifier.wideSideInsets(wide),
             base = {
-        if (!baseCovered) AnimatedContent(
+        if (!baseCovered || baseKept.value) AnimatedContent(
             targetState = baseTop,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().onFocusChanged { baseFocused = it.hasFocus }
+                // 蓋住的時候不畫，TalkBack 也不念
+                .then(if (baseHidden) Modifier.drawWithContent {}.then(Modifier.clearAndSetSemantics {}) else Modifier),
             transitionSpec = {
                 // 返回（原本那頁已不在堆疊裡）往右退場；其他頁從右邊滑入（記一筆在 panel 那一格，有自己的動畫）
                 val popping = initialState != null && initialState !in stack
@@ -514,6 +526,7 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
                 },
                 reportDirty = { editDirty[encodeRoute(top)] = it },
                 onClose = { pop() },
+                covering = baseHidden,
             )
                     }
                     }
@@ -634,6 +647,8 @@ private fun MainTabs(
     // 明細多選（使用者 12/25）：換到別的分頁、日曆就結束；直拿時下面一排按鈕放在導覽列的位置，寬版浮在下面
     LaunchedEffect(tab, vm.homeCalendar) { if (tab != 0 || vm.homeCalendar) vm.homePick = null }
     val pick = vm.homePick.takeIf { tab == 0 && !vm.homeCalendar }
+    // 直拿、橫拿那一排按鈕在不同位置：開著的視窗記在這裡、畫在最下面，轉方向才不會不見（使用者 12/25）
+    val pickSt = remember(pick == null) { PickState() }
     NavFrame(wide, content = {
         Box(
             Modifier.fillMaxSize().statusBarsPadding().then(if (wide) Modifier.navigationBarsPadding() else Modifier),
@@ -655,14 +670,15 @@ private fun MainTabs(
                 else -> MeScreen(vm, open)
             }
             }
-            if (wide && pick != null) PickActions(vm, pick, { vm.homePick = null }, Modifier.align(Alignment.BottomCenter).widthIn(max = 600.dp))
+            if (wide && pick != null) PickActions(vm, pick, { vm.homePick = null }, Modifier.align(Alignment.BottomCenter).widthIn(max = 600.dp), host = pickSt)
         }
     }, bar = {
         // 寬版的導覽列在 App 最外面（每一頁都有，見 MoneyApp 的 AppFrame）
         if (!wide) {
-            if (pick != null) PickActions(vm, pick, { vm.homePick = null }, navPad = true) else BottomBar(tab, onTab, onAdd)
+            if (pick != null) PickActions(vm, pick, { vm.homePick = null }, navPad = true, host = pickSt) else BottomBar(tab, onTab, onAdd)
         }
     })
+    if (pick != null) PickDialogs(vm, pick, pickSt) { vm.homePick = null }
 }
 
 @Composable

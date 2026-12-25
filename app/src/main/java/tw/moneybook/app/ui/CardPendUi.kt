@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
@@ -78,39 +77,33 @@ private fun pendWhen(p: CardPend, today: Long): String =
     shortDay(p.day, today) + if (p.minute >= 0) " %02d:%02d".format(p.minute / 60, p.minute % 60) else ""
 
 /**
- * 首頁「有 N 筆刷卡等你確認」：每一筆要按「記」才記；分類直接寫自動帶的（找不到寫「還沒有分類」）。
- * 對不到卡的問是哪張卡；那天那張卡已經有同金額的，問是不是已經記過了。
+ * 刷卡待確認這張卡片正在處理的東西（選卡片、選分類、打到一半的店家…）。
+ * 放在整頁那一層：直拿、橫拿卡片在不同的清單，轉方向時卡片會重來（使用者 12/25，見 KeepDialog.kt）
  */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-/** onEdit：「改一下」打開記一筆（第二個是試刷填的實際金額，沒有就是 null） */
-fun CardPendCard(vm: MoneyViewModel, all: List<CardPend>, onEdit: (Long, Long?) -> Unit) {
-    val d = vm.data
-    val cute = LocalCute.current
-    val today = LocalDate.now().toEpochDay()
-    val waiting = d.pendWaiting(all)
-    val claimed = remember(all) { claimedTxns(all) }
-    var expanded by remember { mutableStateOf(false) }
+@androidx.compose.runtime.Stable
+class CardPendState {
+    var expanded by mutableStateOf(false)
     // 正在處理的那一筆：選卡片、選分類、外幣金額
-    var pickCard by remember { mutableStateOf<CardPend?>(null) }
-    var pickCat by remember { mutableStateOf<Pair<CardPend, Long>?>(null) }
+    var pickCard by mutableStateOf<CardPend?>(null)
+    var pickCat by mutableStateOf<Pair<CardPend, Long>?>(null)
     // 選分類是從「是試刷」來的：選好記成預估，或記成填好的實際金額
-    var pickCatEst by remember { mutableStateOf(false) }
-    var pickCatAmt by remember { mutableStateOf<Long?>(null) }
+    var pickCatEst by mutableStateOf(false)
+    var pickCatAmt by mutableStateOf<Long?>(null)
     // 按了「是試刷」：填實際金額記下來、先記成預估、或不記（草圖 ci-out/noti_test_charge3.png ①）
-    var testAsk by remember { mutableStateOf<CardPend?>(null) }
+    var testAsk by mutableStateOf<CardPend?>(null)
     // 通知沒寫商店（只有玉山一則）：按記先問店家（草圖 ci-out/noti_no_shop.png ② 甲）；後面是 分類、預估、試刷填的金額
-    var shopAsk by remember { mutableStateOf<Pair<CardPend, Long>?>(null) }
-    var shopRest by remember { mutableStateOf(Triple<Long?, Boolean, Long?>(null, false, null)) }
-    var fx by remember { mutableStateOf<Triple<CardPend, Long, Long?>?>(null) }
+    var shopAsk by mutableStateOf<Pair<CardPend, Long>?>(null)
+    var shopRest by mutableStateOf(Triple<Long?, Boolean, Long?>(null, false, null))
+    var fx by mutableStateOf<Triple<CardPend, Long, Long?>?>(null)
     // 對到訂閱、外幣對外幣記在台幣卡又沒有匯率：先問台幣金額
-    var subFx by remember { mutableStateOf<CardPend?>(null) }
+    var subFx by mutableStateOf<CardPend?>(null)
 
     /**
      * 按「記」：沒有分類先選分類；通知沒寫商店先問店家（可以略過）；外幣記在台幣卡、又沒有匯率，先問金額。
      * est＝試刷記成預估；amt＝試刷直接填的實際金額；shop＝問過的店家（null＝還沒問）
      */
-    fun record(p: CardPend, cardId: Long, catId: Long?, est: Boolean = false, shop: String? = null, amt: Long? = null) {
+    fun record(vm: MoneyViewModel, p: CardPend, cardId: Long, catId: Long?, est: Boolean = false, shop: String? = null, amt: Long? = null) {
+        val d = vm.data
         val acc = d.accMap[cardId]
         when {
             // 退款不用選分類（記在「退款」）
@@ -120,10 +113,24 @@ fun CardPendCard(vm: MoneyViewModel, all: List<CardPend>, onEdit: (Long, Long?) 
             else -> vm.recordPend(p.id, cardId, catId, est = est, shop = shop.orEmpty(), amount = amt)
         }
     }
+}
 
+/**
+ * 首頁「有 N 筆刷卡等你確認」：每一筆要按「記」才記；分類直接寫自動帶的（找不到寫「還沒有分類」）。
+ * 對不到卡的問是哪張卡；那天那張卡已經有同金額的，問是不是已經記過了。
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+/** onEdit：「改一下」打開記一筆（第二個是試刷填的實際金額，沒有就是 null） */
+fun CardPendCard(vm: MoneyViewModel, all: List<CardPend>, st: CardPendState, onEdit: (Long, Long?) -> Unit) {
+    val d = vm.data
+    val cute = LocalCute.current
+    val today = LocalDate.now().toEpochDay()
+    val waiting = d.pendWaiting(all)
+    val claimed = remember(all) { claimedTxns(all) }
     CuteCard(Modifier.fillMaxWidth(), padding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
         Text("有 ${waiting.size} 筆刷卡等你確認", style = MaterialTheme.typography.titleSmall)
-        val shown = if (expanded) waiting else waiting.take(PEND_SHOW)
+        val shown = if (st.expanded) waiting else waiting.take(PEND_SHOW)
         shown.forEach { p ->
             val cardId = d.resolveCard(p)
             val card = cardId?.let { d.accMap[it] }
@@ -234,7 +241,7 @@ fun CardPendCard(vm: MoneyViewModel, all: List<CardPend>, onEdit: (Long, Long?) 
                     val name = p.merchant.ifEmpty { pendAmountText(p) }
                     when {
                         card == null -> {
-                            PendMainButton("選卡片", "選卡片 $name") { pickCard = p }
+                            PendMainButton("選卡片", "選卡片 $name") { st.pickCard = p }
                             SoftButton(if (p.kind == PendKind.SPEND) "不是消費" else "不用記", { vm.notSpendPend(p.id) }, compact = true)
                         }
                         pre != null -> {
@@ -242,26 +249,26 @@ fun CardPendCard(vm: MoneyViewModel, all: List<CardPend>, onEdit: (Long, Long?) 
                             SoftButton("是另一筆", { vm.notPrePend(p.id) }, compact = true)
                         }
                         refund || p.kind == PendKind.PREAUTH -> {
-                            PendMainButton(if (refund) "記" else "記成預估", (if (refund) "記 " else "記成預估 ") + name) { record(p, card.id, catId) }
+                            PendMainButton(if (refund) "記" else "記成預估", (if (refund) "記 " else "記成預估 ") + name) { st.record(vm, p, card.id, catId) }
                             SoftButton("改一下", { if (refund) vm.ensureRefundCat(); onEdit(p.id, null) }, compact = true)
                             SoftButton("不用記", { vm.notSpendPend(p.id) }, compact = true)
                         }
                         sm != null -> {
                             PendMainButton(if (sm.exact) "記" else "是訂閱", (if (sm.exact) "記 " else "是訂閱 ") + sm.sub.name) {
-                                if (!vm.recordPendSub(p.id) && sm.sub.isForeign) subFx = p
+                                if (!vm.recordPendSub(p.id) && sm.sub.isForeign) st.subFx = p
                             }
                             SoftButton(if (sm.exact) "不是這個訂閱" else "不是", { vm.notSubPend(p.id) }, compact = true)
                         }
                         had != null -> {
                             PendMainButton("已經記過了", "已經記過了 $name") { vm.hadPend(p.id, had.id) }
-                            SoftButton("還是要記", { record(p, card.id, catId) }, compact = true)
+                            SoftButton("還是要記", { st.record(vm, p, card.id, catId) }, compact = true)
                         }
                         else -> {
-                            PendMainButton("記", "記 $name") { record(p, card.id, catId) }
+                            PendMainButton("記", "記 $name") { st.record(vm, p, card.id, catId) }
                             SoftButton("改一下", { onEdit(p.id, null) }, compact = true)
                             SoftButton("不是消費", { vm.notSpendPend(p.id) }, compact = true)
                             // 剛好 $1：可能是試刷（草圖 ci-out/noti_test_charge2.png）
-                            if (p.maybeTest) SoftButton("是試刷", { testAsk = p }, compact = true)
+                            if (p.maybeTest) SoftButton("是試刷", { st.testAsk = p }, compact = true)
                         }
                     }
                 }
@@ -269,45 +276,52 @@ fun CardPendCard(vm: MoneyViewModel, all: List<CardPend>, onEdit: (Long, Long?) 
         }
         if (waiting.size > PEND_SHOW) {
             Text(
-                if (expanded) "收起來" else "還有 ${waiting.size - PEND_SHOW} 筆 ›",
+                if (st.expanded) "收起來" else "還有 ${waiting.size - PEND_SHOW} 筆 ›",
                 style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(8.dp)).clickable { expanded = !expanded }.padding(4.dp),
+                modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(8.dp)).clickable { st.expanded = !st.expanded }.padding(4.dp),
             )
         }
     }
+}
 
-    pickCard?.let { p ->
-        CardPickDialog(d, p, onDismiss = { pickCard = null }) { cardId, remember ->
-            pickCard = null
+/** 刷卡待確認的各個視窗（選卡片、選分類、問店家、試刷、外幣金額）：畫在整頁那一層 */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+fun CardPendDialogs(vm: MoneyViewModel, st: CardPendState, onEdit: (Long, Long?) -> Unit) {
+    val d = vm.data
+    val cute = LocalCute.current
+    st.pickCard?.let { p ->
+        CardPickDialog(d, p, onDismiss = { st.pickCard = null }) { cardId, remember ->
+            st.pickCard = null
             vm.pickPendCard(p.id, cardId, remember)
-            record(p, cardId, vm.data.pendCat(p, cardId))
+            st.record(vm, p, cardId, vm.data.pendCat(p, cardId))
         }
     }
-    subFx?.let { p ->
+    st.subFx?.let { p ->
         val s = d.pendSub(p, d.resolveCard(p))?.sub
-        if (s == null) subFx = null
+        if (s == null) st.subFx = null
         else FxSpendDialog(
             vm = vm,
             init = FxSpendInit(cur = s.cur, amount = fxPlain(p.amount, Currencies.of(s.cur).decimals), pending = true, twd = 0L),
             hasValue = false,
-            onConfirm = { _, _, twd, pending -> subFx = null; vm.recordPendSub(p.id, twd, pending) },
-            onClear = { subFx = null },
-            onDismiss = { subFx = null },
+            onConfirm = { _, _, twd, pending -> st.subFx = null; vm.recordPendSub(p.id, twd, pending) },
+            onClear = { st.subFx = null },
+            onDismiss = { st.subFx = null },
             title = s.name,
         )
     }
-    pickCat?.let { (p, cardId) ->
-        SubCatPickDialog(d, null, onPick = { c -> pickCat = null; record(p, cardId, c, pickCatEst, amt = pickCatAmt) }, onDismiss = { pickCat = null })
+    st.pickCat?.let { (p, cardId) ->
+        SubCatPickDialog(d, null, onPick = { c -> st.pickCat = null; st.record(vm, p, cardId, c, st.pickCatEst, amt = st.pickCatAmt) }, onDismiss = { st.pickCat = null })
     }
-    shopAsk?.let { (p, cardId) ->
-        val (catId, est, amt) = shopRest
+    st.shopAsk?.let { (p, cardId) ->
+        val (catId, est, amt) = st.shopRest
         var shop by remember(p.id) { mutableStateOf("") }
         val all = remember(d, catId) { d.shopSuggestions(catId) }
         // 打字時跟著篩選（使用者 12/21：試刷先記 $1 後問店家，用過的店家不會照打的字過濾）；
         // 點了其中一個（跟某個用過的店家一模一樣）就照樣全部列出來，可以直接換點別的
         val sugg = pickSuggestions(all, shop).take(8)
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { shopAsk = null },
+        AlertDialog(
+            onDismissRequest = { st.shopAsk = null },
             title = { Text("${p.label.ifEmpty { "銀行" }} 的通知沒寫商店") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -326,19 +340,19 @@ fun CardPendCard(vm: MoneyViewModel, all: List<CardPend>, onEdit: (Long, Long?) 
                     }
                 }
             },
-            confirmButton = { Button(colors = fillButtonColors(), onClick = { shopAsk = null; record(p, cardId, catId, est, shop.trim(), amt) }) { Text("記") } },
-            dismissButton = { TextButton(onClick = { shopAsk = null; record(p, cardId, catId, est, "", amt) }) { Text("略過") } },
+            confirmButton = { Button(colors = fillButtonColors(), onClick = { st.shopAsk = null; st.record(vm, p, cardId, catId, est, shop.trim(), amt) }) { Text("記") } },
+            dismissButton = { TextButton(onClick = { st.shopAsk = null; st.record(vm, p, cardId, catId, est, "", amt) }) { Text("略過") } },
         )
     }
-    testAsk?.let { p ->
+    st.testAsk?.let { p ->
         val cardId = d.resolveCard(p)
         val name = p.merchant.ifEmpty { "這筆" }
         var amtText by remember(p.id) { mutableStateOf("") }
         val amt = amtText.toLongOrNull()?.takeIf { it > 0 }
         val tries = rememberNeedTries()
         val nv = NeedView(if (amt == null) Need("amt", "要填實際金額") else null, tries.count)
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { testAsk = null },
+        AlertDialog(
+            onDismissRequest = { st.testAsk = null },
             title = { Text("$name ${pendAmountText(p)} 是試刷") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -355,15 +369,15 @@ fun CardPendCard(vm: MoneyViewModel, all: List<CardPend>, onEdit: (Long, Long?) 
                         onClick = {
                             if (amt == null) tries.count++
                             // 使用者 12/8 選乙（草圖 ci-out/test_charge_shop.png）：打開記一筆，店家（列用過的）、分類都能改，按完成才算記好
-                            else { testAsk = null; onEdit(p.id, amt) }
+                            else { st.testAsk = null; onEdit(p.id, amt) }
                         },
                         modifier = Modifier.fillMaxWidth().semantics { contentDescription = "下一步：確認店家、分類" },
                     ) { Text("下一步：確認店家、分類 ›") }
                     SoftButton(
                         "先記 ${pendAmountText(p)}，之後再填",
-                        { testAsk = null; if (cardId != null) record(p, cardId, d.pendCat(p, cardId), est = true) }, Modifier.fillMaxWidth(),
+                        { st.testAsk = null; if (cardId != null) st.record(vm, p, cardId, d.pendCat(p, cardId), est = true) }, Modifier.fillMaxWidth(),
                     )
-                    SoftButton("不記", { testAsk = null; vm.notSpendPend(p.id) }, Modifier.fillMaxWidth())
+                    SoftButton("不記", { st.testAsk = null; vm.notSpendPend(p.id) }, Modifier.fillMaxWidth())
                     Text(
                         "先記：記成預估，隔天起首頁提醒填金額；同一家店的請款通知來了也會問",
                         style = MaterialTheme.typography.bodySmall, color = cute.sub,
@@ -371,17 +385,17 @@ fun CardPendCard(vm: MoneyViewModel, all: List<CardPend>, onEdit: (Long, Long?) 
                 }
             },
             confirmButton = {},
-            dismissButton = { TextButton(onClick = { testAsk = null }) { Text("取消") } },
+            dismissButton = { TextButton(onClick = { st.testAsk = null }) { Text("取消") } },
         )
     }
-    fx?.let { (p, cardId, catId) ->
+    st.fx?.let { (p, cardId, catId) ->
         FxSpendDialog(
             vm = vm,
             init = FxSpendInit(cur = p.cur, amount = fxPlain(p.amount, Currencies.of(p.cur).decimals), pending = true, twd = 0L),
             hasValue = false,
-            onConfirm = { _, _, twd, pending -> fx = null; vm.recordPend(p.id, cardId, catId, twd, pending) },
-            onClear = { fx = null },
-            onDismiss = { fx = null },
+            onConfirm = { _, _, twd, pending -> st.fx = null; vm.recordPend(p.id, cardId, catId, twd, pending) },
+            onClear = { st.fx = null },
+            onDismiss = { st.fx = null },
             title = p.merchant.ifEmpty { "外幣消費" },
         )
     }

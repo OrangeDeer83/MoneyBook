@@ -40,7 +40,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import tw.moneybook.app.MonthPick
 import java.time.YearMonth
 
@@ -50,14 +49,25 @@ fun monthSpan(from: YearMonth, to: YearMonth) = "${from.year}/${from.monthValue}
 /**
  * 「自訂」那顆：還沒選過寫「自訂」，選過（這次打開 App 以後）寫期間；點了跳出月份表。
  * current 是現在畫面上的月份，沒選過時視窗從這段開始。
+ * host：視窗開著沒由外面記著、視窗也由外面畫（CustomMonthDialog），轉方向才不會不見（統計頁用）
  */
 @Composable
 fun CustomMonthChip(
-    on: Boolean, from: YearMonth?, to: YearMonth?, current: List<YearMonth>, onPick: (YearMonth, YearMonth) -> Unit,
+    on: Boolean, from: YearMonth?, to: YearMonth?, current: List<YearMonth>,
+    host: androidx.compose.runtime.MutableState<Boolean>? = null, onPick: (YearMonth, YearMonth) -> Unit,
 ) {
-    var open by remember { mutableStateOf(false) }
+    val own = remember { mutableStateOf(false) }
+    val st = host ?: own
     val picked = from != null && to != null
-    CuteChip(if (picked) monthSpan(from!!, to!!) else "自訂", on, { open = true }, icon = "vec:calendar")
+    CuteChip(if (picked) monthSpan(from!!, to!!) else "自訂", on, { st.value = true }, icon = "vec:calendar")
+    if (host == null) CustomMonthDialog(own, from, to, current, onPick)
+}
+
+@Composable
+fun CustomMonthDialog(
+    st: androidx.compose.runtime.MutableState<Boolean>, from: YearMonth?, to: YearMonth?, current: List<YearMonth>, onPick: (YearMonth, YearMonth) -> Unit,
+) {
+    var open by st
     if (open) {
         MonthRangeDialog(
             from ?: current.first(), to ?: current.last(),

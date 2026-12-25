@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -83,19 +82,21 @@ fun PickRow(on: Boolean, toggle: () -> Unit, content: @Composable () -> Unit) {
 
 /**
  * 多選時下面一排按鈕和各個視窗。ids 是選到的記錄；改好（或刪好、移走）呼叫 onDone 結束多選。
- * navPad：直拿的明細是放在原本導覽列的位置，要自己留系統導覽列的空間
+ * navPad：直拿的明細是放在原本導覽列的位置，要自己留系統導覽列的空間。
+ * host：開著哪個視窗由外面記著、視窗也由外面畫（PickDialogs）；明細直拿、橫拿這一排在不同位置，轉方向視窗才不會不見（使用者 12/25）
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun PickActions(vm: MoneyViewModel, ids: Set<Long>, onDone: () -> Unit, modifier: Modifier = Modifier, navPad: Boolean = false) {
+fun PickActions(vm: MoneyViewModel, ids: Set<Long>, onDone: () -> Unit, modifier: Modifier = Modifier, navPad: Boolean = false, host: PickState? = null) {
+    val own = remember { PickState() }
+    val st = host ?: own
     val d = vm.data
     val cute = LocalCute.current
     val list = d.txns.filter { it.id in ids }
     val n = list.size
     // 不能改時的紅字（選的東西換了就收起來）
-    var err by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(ids) { err = null }
-    var dialog by remember { mutableStateOf("") }
+    var err by st::err
+    var dialog by st::dialog
+    LaunchedEffect(ids) { if (st.errFor != ids) { st.errFor = ids; err = null } }
     fun need(): Boolean {
         if (n == 0) { err = "還沒有選，點一筆勾起來"; return false }
         return true
@@ -121,7 +122,27 @@ fun PickActions(vm: MoneyViewModel, ids: Set<Long>, onDone: () -> Unit, modifier
             SoftButton("更多…", { if (need()) dialog = "more" }, Modifier.weight(1f), compact = true)
         }
     }
+    if (host == null) PickDialogs(vm, ids, own, onDone)
+}
 
+/** 多選那一排按鈕的狀態：不能改時的紅字、開著哪個視窗 */
+@androidx.compose.runtime.Stable
+class PickState {
+    var err by mutableStateOf<String?>(null)
+    var dialog by mutableStateOf("")
+    /** 紅字是選了哪些時寫的（選的東西換了才收起來，轉方向不收） */
+    var errFor: Set<Long>? = null
+}
+
+/** 多選的各個視窗 */
+@Composable
+fun PickDialogs(vm: MoneyViewModel, ids: Set<Long>, st: PickState, onDone: () -> Unit) {
+    val d = vm.data
+    val cute = LocalCute.current
+    val list = d.txns.filter { it.id in ids }
+    val n = list.size
+    var err by st::err
+    var dialog by st::dialog
     fun close() { dialog = "" }
     fun done() { dialog = ""; onDone() }
     when (dialog) {

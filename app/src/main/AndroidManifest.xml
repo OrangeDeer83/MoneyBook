@@ -27,8 +27,10 @@
         android:label="${appLabel}"
         android:supportsRtl="true"
         android:theme="@style/Theme.MoneyBook">
+        <!-- configChanges：轉方向、分割畫面時不要重建畫面，正在做的事（打到一半的字、開著的視窗）才不會取消（使用者 12/25，見 ui/KeepDialog.kt） -->
         <activity
             android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation"
             android:exported="true"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
@@ -68,6 +70,7 @@
         </receiver>
         <activity
             android:name=".widget.WidgetConfigActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation"
             android:exported="true"
             android:excludeFromRecents="true"
             android:taskAffinity=""

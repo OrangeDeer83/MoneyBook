@@ -27,7 +27,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -51,7 +50,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import tw.moneybook.app.Defaults
 import tw.moneybook.app.MoneyViewModel
 import tw.moneybook.app.Txn
@@ -347,9 +345,12 @@ fun FullScreenDialog(onDismissRequest: () -> Unit, content: @Composable () -> Un
         onDismissRequest = onDismissRequest,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
+        // 轉方向時要照新的螢幕高度再設一次（讀了設定，換方向就會重跑下面的 SideEffect）
+        val config = androidx.compose.ui.platform.LocalConfiguration.current
         val window = (androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+        val sizeKey = config.screenWidthDp to config.screenHeightDp
         androidx.compose.runtime.SideEffect {
-            window?.apply {
+            if (sizeKey.first > 0) window?.apply {
                 // 高度用整個螢幕（含手勢列），MATCH_PARENT 會少掉手勢列那一條，露出後面變暗的底色
                 val h = if (android.os.Build.VERSION.SDK_INT >= 30) windowManager.currentWindowMetrics.bounds.height()
                 else android.util.DisplayMetrics().also { @Suppress("DEPRECATION") windowManager.defaultDisplay.getRealMetrics(it) }.heightPixels

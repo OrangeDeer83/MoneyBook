@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -97,7 +96,7 @@ fun SearchScreen(vm: MoneyViewModel, onEdit: (Long) -> Unit, onBack: () -> Unit)
 
     // 多選（使用者 12/25，草圖 ci-out/multi_edit.png ①）：右上「多選」或長按一筆開始；返回鍵＝取消
     var picking by rememberSaveable { mutableStateOf(false) }
-    var picked by remember { mutableStateOf(setOf<Long>()) }
+    var picked by rememberSaveable(stateSaver = androidx.compose.runtime.saveable.listSaver<Set<Long>, Long>({ it.toList() }, { it.toSet() })) { mutableStateOf(setOf<Long>()) }
     val resultIds = results.map { it.id }.toSet()
     // 篩選換了：看不到的就不算選了
     if (picked.any { it !in resultIds }) picked = picked.filter { it in resultIds }.toSet()

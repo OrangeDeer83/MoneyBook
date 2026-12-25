@@ -37,11 +37,10 @@ import tw.moneybook.app.isTestEst
  * 每一筆「填金額」（小算盤，改成實際金額、不再是預估）、「刪掉」（可以復原）。
  */
 @Composable
-fun EstDueCard(vm: MoneyViewModel, due: List<Txn>) {
+fun EstDueCard(vm: MoneyViewModel, due: List<Txn>, onFill: (Txn) -> Unit) {
     val d = vm.data
     val cute = LocalCute.current
     val today = LocalDate.now().toEpochDay()
-    var fill by remember { mutableStateOf<Txn?>(null) }
     CuteCard(Modifier.fillMaxWidth(), padding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
         Text(
             if (due.all { it.isTestEst }) "${due.size} 筆試刷還沒填實際金額" else "${due.size} 筆預估的刷卡還沒填實際金額",
@@ -72,7 +71,7 @@ fun EstDueCard(vm: MoneyViewModel, due: List<Txn>) {
                 }
                 Row(Modifier.padding(start = 44.dp, top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Button(colors = fillButtonColors(),
-                        onClick = { fill = t },
+                        onClick = { onFill(t) },
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
                         modifier = Modifier.height(32.dp).semantics { contentDescription = "填金額 $name" },
                     ) { Text("填金額", style = MaterialTheme.typography.labelLarge) }
@@ -81,14 +80,17 @@ fun EstDueCard(vm: MoneyViewModel, due: List<Txn>) {
             }
         }
     }
-    fill?.let { t ->
-        AmountKeypadDialog(
-            "${d.estName(t)} 實際金額", "", Money.twd, 0, 8,
-            onDone = { v ->
-                fill = null
-                v.filter { it.isDigit() }.toLongOrNull()?.takeIf { it > 0 }?.let { vm.fillEst(t.id, it) }
-            },
-            onDismiss = { fill = null },
-        )
-    }
+}
+
+/** 填實際金額。放在整頁那一層，不放在卡片裡：直拿、橫拿卡片在不同的清單，轉方向時卡片會重來（見 KeepDialog.kt） */
+@Composable
+fun EstFillDialog(vm: MoneyViewModel, t: Txn, onDismiss: () -> Unit) {
+    AmountKeypadDialog(
+        "${vm.data.estName(t)} 實際金額", "", Money.twd, 0, 8,
+        onDone = { v ->
+            onDismiss()
+            v.filter { it.isDigit() }.toLongOrNull()?.takeIf { it > 0 }?.let { vm.fillEst(t.id, it) }
+        },
+        onDismiss = onDismiss,
+    )
 }

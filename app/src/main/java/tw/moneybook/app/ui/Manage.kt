@@ -31,7 +31,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.DropdownMenu
@@ -1705,7 +1704,7 @@ fun DataScreen(vm: MoneyViewModel, onBack: () -> Unit) {
     if (wipeStep == 1) {
         val d = vm.data
         val notiOn = remember { tw.moneybook.app.notify.cardNotiEnabled(context) }
-        androidx.compose.material3.AlertDialog(
+        AlertDialog(
             onDismissRequest = { wipeStep = 0 },
             title = { Text("要清除所有資料嗎？") },
             text = {
@@ -1736,7 +1735,7 @@ fun DataScreen(vm: MoneyViewModel, onBack: () -> Unit) {
         )
     }
     if (wipeStep == 2) {
-        androidx.compose.material3.AlertDialog(
+        AlertDialog(
             onDismissRequest = { wipeStep = 0 },
             title = { Text("真的要清除？") },
             text = { Text("所有記帳資料會被刪掉，不能復原。", style = MaterialTheme.typography.bodyMedium) },

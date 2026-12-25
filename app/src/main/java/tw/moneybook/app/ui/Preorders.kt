@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -302,11 +301,11 @@ private fun PreorderNotifyCard(vm: MoneyViewModel) {
 
 /** 首頁：到了預計那天還沒回答的預購，每一筆「買了」「沒買」「延後」 */
 @Composable
-fun PreorderDueCard(vm: MoneyViewModel, due: List<Preorder>, onPreorder: (String) -> Unit) {
+/** onLater：按了延後（選日期的視窗放在整頁那一層，轉方向才不會不見，見 KeepDialog.kt） */
+fun PreorderDueCard(vm: MoneyViewModel, due: List<Preorder>, onPreorder: (String) -> Unit, onLater: (Preorder) -> Unit) {
     val d = vm.data
     val cute = LocalCute.current
     val today = LocalDate.now().toEpochDay()
-    var later by remember { mutableStateOf<Preorder?>(null) }
     CuteCard(Modifier.fillMaxWidth(), padding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
         Text(
             if (due.size == 1) "買好了嗎？" else "有 ${due.size} 樣預購買好了嗎？",
@@ -335,11 +334,10 @@ fun PreorderDueCard(vm: MoneyViewModel, due: List<Preorder>, onPreorder: (String
                         modifier = Modifier.height(32.dp).semantics { contentDescription = "買了 ${d.preorderName(p)}" },
                     ) { Text("買了", style = MaterialTheme.typography.labelLarge) }
                     SoftButton("沒買", { vm.skipPreorder(p.id) }, compact = true)
-                    SoftButton("延後", { later = p }, compact = true)
+                    SoftButton("延後", { onLater(p) }, compact = true)
                 }
             }
         }
         if (due.size > 5) Text("還有 ${due.size - 5} 樣，在「我的 → 預購清單」", style = MaterialTheme.typography.labelSmall, color = cute.sub, modifier = Modifier.padding(top = 6.dp))
     }
-    later?.let { p -> PreorderLaterDialog(vm, p) { later = null } }
 }

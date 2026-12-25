@@ -23,7 +23,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -709,11 +708,10 @@ private fun CatPickRow(emoji: String, color: Int, name: String, on: Boolean, chi
 
 /** 首頁最上面：到期還沒記的固定扣款，每一筆「略過」「記」，好幾筆時有「全部記」 */
 @Composable
-fun SubDueCard(vm: MoneyViewModel, due: List<Pair<Sub, Long>>) {
+fun SubDueCard(vm: MoneyViewModel, due: List<Pair<Sub, Long>>, onFx: (Sub, Long) -> Unit) {
     val d = vm.data
     val cute = LocalCute.current
     val today = LocalDate.now().toEpochDay()
-    var fx by remember { mutableStateOf<Pair<Sub, Long>?>(null) }
     // 可能已經記過（同帳戶、同金額、前後 3 天已經有一筆自己記的）：「全部記」不記這些
     val hads = remember(d, due) { due.associate { (s, day) -> (s.id to day) to d.subHad(s, day) } }
     val recordable = due.filter { (s, day) -> hads[s.id to day] == null }
@@ -759,7 +757,7 @@ fun SubDueCard(vm: MoneyViewModel, due: List<Pair<Sub, Long>>) {
                             onClick = { vm.subAlready(s.id, day, had.id) },
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp), modifier = Modifier.height(32.dp).semantics { contentDescription = "已經記過了 ${s.name}" },
                         ) { Text("已經記過了", style = MaterialTheme.typography.labelLarge) }
-                        SoftButton("還是要記", { if (s.isForeign && a?.isForeign != true) fx = s to day else vm.recordSub(s.id, day) }, compact = true)
+                        SoftButton("還是要記", { if (s.isForeign && a?.isForeign != true) onFx(s, day) else vm.recordSub(s.id, day) }, compact = true)
                     }
                 }
                 return@forEach
@@ -781,7 +779,7 @@ fun SubDueCard(vm: MoneyViewModel, due: List<Pair<Sub, Long>>) {
                 Button(colors = fillButtonColors(),
                     onClick = {
                         // 外幣扣台幣帳戶：先確認匯率（記成外幣消費）；其他直接記
-                        if (s.isForeign && a?.isForeign != true) fx = s to day else vm.recordSub(s.id, day)
+                        if (s.isForeign && a?.isForeign != true) onFx(s, day) else vm.recordSub(s.id, day)
                     },
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp), modifier = Modifier.height(32.dp).semantics { contentDescription = "記 ${s.name}" },
                 ) { Text("記", style = MaterialTheme.typography.labelLarge) }
@@ -795,15 +793,18 @@ fun SubDueCard(vm: MoneyViewModel, due: List<Pair<Sub, Long>>) {
         }
         if (due.size > 5) Text("還有 ${due.size - 5} 筆，記完上面的就會出現", style = MaterialTheme.typography.labelSmall, color = cute.sub, modifier = Modifier.padding(top = 6.dp))
     }
-    fx?.let { (s, day) ->
-        FxSpendDialog(
-            vm = vm,
-            init = FxSpendInit(cur = s.cur, amount = fxPlain(s.amount, Currencies.of(s.cur).decimals), pending = true, twd = 0L),
-            hasValue = false,
-            onConfirm = { _, minor, twd, pending -> fx = null; vm.recordSub(s.id, day, twd, pending, minor) },
-            onClear = { fx = null },
-            onDismiss = { fx = null },
-            title = s.name,
-        )
-    }
+}
+
+/** 外幣扣款扣台幣帳戶：先問匯率再記。放在整頁那一層，不放在卡片裡，轉方向才不會不見（見 KeepDialog.kt） */
+@Composable
+fun SubDueFxDialog(vm: MoneyViewModel, s: Sub, day: Long, onDismiss: () -> Unit) {
+    FxSpendDialog(
+        vm = vm,
+        init = FxSpendInit(cur = s.cur, amount = fxPlain(s.amount, Currencies.of(s.cur).decimals), pending = true, twd = 0L),
+        hasValue = false,
+        onConfirm = { _, minor, twd, pending -> onDismiss(); vm.recordSub(s.id, day, twd, pending, minor) },
+        onClear = onDismiss,
+        onDismiss = onDismiss,
+        title = s.name,
+    )
 }

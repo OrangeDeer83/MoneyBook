@@ -31,7 +31,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -582,7 +581,7 @@ private fun AdjustBalanceDialog(vm: MoneyViewModel, acc: Account, isCard: Boolea
         expr.startsWith("-") -> "-" + sym + tw.moneybook.app.Calc.pretty(expr.drop(1))
         else -> sym + tw.moneybook.app.Calc.pretty(expr)
     }
-    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+    Dialog(onDismissRequest = onDismiss) {
         Column(
             // 橫拿時高度不夠：可以捲
             Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(cute.card)

@@ -152,18 +152,25 @@ fun periodFilter(list: List<Txn>, mode: Int, vm: MoneyViewModel): List<Txn> = wh
 
 /** 期間切換列：月、年或區間 */
 @Composable
-fun PeriodBar(vm: MoneyViewModel, mode: Int) {
+fun PeriodBar(vm: MoneyViewModel, mode: Int, pick: androidx.compose.runtime.MutableIntState? = null) {
     when (mode) {
         0 -> MonthSwitcher(vm.month, { vm.month = it })
         1 -> YearSwitcher(vm.statYear, { vm.statYear = it })
-        2 -> RangeBar(vm)
+        2 -> RangeBar(vm, pick)
         else -> {}
     }
 }
 
+/**
+ * 區間：開始、結束日期和幾個常用的區間。
+ * host：正在選哪一個日期（1 起, 2 迄）由外面記著，選日期的視窗也由外面畫（RangeDialogs）；統計頁直拿、橫拿是不同的清單，
+ * 放在這裡面轉方向就不見了（使用者 12/25，見 KeepDialog.kt）
+ */
 @Composable
-fun RangeBar(vm: MoneyViewModel) {
-    var pick by remember { mutableIntStateOf(0) } // 1 起, 2 迄
+fun RangeBar(vm: MoneyViewModel, host: androidx.compose.runtime.MutableIntState? = null) {
+    val own = remember { mutableIntStateOf(0) }
+    val st = host ?: own
+    var pick by st
     val today = LocalDate.now()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -180,6 +187,12 @@ fun RangeBar(vm: MoneyViewModel) {
             CuteChip("今年", false, { vm.setRange(today.withDayOfYear(1).toEpochDay(), t) })
         }
     }
+    if (host == null) RangeDialogs(vm, own)
+}
+
+@Composable
+private fun RangeDialogs(vm: MoneyViewModel, st: androidx.compose.runtime.MutableIntState) {
+    var pick by st
     if (pick == 1) CuteDatePickerDialog(vm.rangeStart, { vm.setRange(it, vm.rangeEnd); pick = 0 }, { pick = 0 }, "開始日期")
     if (pick == 2) CuteDatePickerDialog(vm.rangeEnd, { vm.setRange(vm.rangeStart, it); pick = 0 }, { pick = 0 }, "結束日期")
 }
@@ -202,6 +215,12 @@ fun StatsScreen(vm: MoneyViewModel, onSearch: () -> Unit, onDrill: () -> Unit, o
     val page = if (wide) CardPages.landOf(portrait) ?: portrait else portrait
     val layout = vm.cardLayout(page)
     val menu = CardMenu(onHide = { vm.hideCard(page, it) }, onLayout = { onLayout(page.key) })
+
+    // 選日期、自訂期間、切換分類的視窗放在這一層：直拿、橫拿是不同的清單，放在卡片裡轉方向就不見了（使用者 12/25）
+    val rangePick = remember(mode) { mutableIntStateOf(0) }
+    val monthPick = remember(mode) { mutableStateOf(false) }
+    val catPick = remember(mode) { mutableStateOf(false) }
+    val setTrendRange = { a: YearMonth, b: YearMonth -> vm.statTrendFrom = a; vm.statTrendTo = b; trendN = -1 }
 
     // 最上面這幾列固定不動（標題、搜尋、期間），下面才是可以調整排版的卡片
     val header: LazyListScope.() -> Unit = {
@@ -229,13 +248,11 @@ fun StatsScreen(vm: MoneyViewModel, onSearch: () -> Unit, onDrill: () -> Unit, o
                     CuteChip("近 6 個月", trendN == 6, { trendN = 6 })
                     CuteChip("近 12 個月", trendN == 12, { trendN = 12 })
                     CuteChip("全部", trendN == 0, { trendN = 0 })
-                    CustomMonthChip(trendN < 0, vm.statTrendFrom, vm.statTrendTo, trendMonths) { a, b ->
-                        vm.statTrendFrom = a; vm.statTrendTo = b; trendN = -1
-                    }
+                    CustomMonthChip(trendN < 0, vm.statTrendFrom, vm.statTrendTo, trendMonths, monthPick, setTrendRange)
                 }
             }
         } else {
-            item { PeriodBar(vm, mode) }
+            item { PeriodBar(vm, mode, rangePick) }
             // 年度回顧的入口（使用者 12/12）：跟著上面選的年份，可以看以前每一年
             if (mode == 1) item(key = "yearReview") { YearReviewEntry(vm, vm.statYear, onReview) }
         }
@@ -256,7 +273,7 @@ fun StatsScreen(vm: MoneyViewModel, onSearch: () -> Unit, onDrill: () -> Unit, o
                     "savings" -> SavingsCard(t, menu)
                     "bars" -> TrendBarsCard(t, menu)
                     "months" -> MonthsCard(t, menu)
-                    "catTrend" -> CatTrendCard(vm, t.months, menu)
+                    "catTrend" -> CatTrendCard(vm, t.months, menu, catPick)
                 }
             }
         } else {
@@ -273,6 +290,12 @@ fun StatsScreen(vm: MoneyViewModel, onSearch: () -> Unit, onDrill: () -> Unit, o
                 }
             }
         }
+    }
+
+    if (mode == 2) RangeDialogs(vm, rangePick)
+    if (mode == 3) {
+        CustomMonthDialog(monthPick, vm.statTrendFrom, vm.statTrendTo, trendMonths, setTrendRange)
+        CatTrendPick(vm, trendMonths, catPick)
     }
 
     // 長按圖表看數字：資訊框留著，點其他地方才收起來

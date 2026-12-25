@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -245,12 +244,11 @@ internal fun DashMark(color: Color) {
 /** 趨勢頁「分類走勢」卡片：挑 1～3 個分類，每個月花多少疊在一起；「切換分類」換要看的分類 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun CatTrendCard(vm: MoneyViewModel, months: List<YearMonth>, menu: CardMenu) {
+fun CatTrendCard(vm: MoneyViewModel, months: List<YearMonth>, menu: CardMenu, pick: androidx.compose.runtime.MutableState<Boolean>) {
     val d = vm.data
     val cute = LocalCute.current
     val end = months.last()
     val ids = remember(d, end) { d.trendCats(end) }
-    var pick by remember { mutableStateOf(false) }
     val series = remember(d, ids, months) {
         val used = HashSet<Int>()
         ids.mapNotNull { id ->
@@ -279,7 +277,7 @@ fun CatTrendCard(vm: MoneyViewModel, months: List<YearMonth>, menu: CardMenu) {
             Spacer(Modifier.width(8.dp))
             Text(
                 "切換分類", style = MaterialTheme.typography.labelLarge, color = LocalCute.current.onBtn,
-                modifier = Modifier.clip(CircleShape).background(LocalCute.current.btn).clickable { pick = true }
+                modifier = Modifier.clip(CircleShape).background(LocalCute.current.btn).clickable { pick.value = true }
                     .padding(horizontal = 12.dp, vertical = 6.dp),
             )
         }
@@ -292,7 +290,16 @@ fun CatTrendCard(vm: MoneyViewModel, months: List<YearMonth>, menu: CardMenu) {
             Text("長按圖可以看那個月每個分類花多少", style = MaterialTheme.typography.labelSmall, color = cute.sub)
         }
     }
+}
+
+/** 「切換分類」視窗：畫在整頁那一層，不放在卡片裡，轉方向才不會不見（見 KeepDialog.kt） */
+@Composable
+fun CatTrendPick(vm: MoneyViewModel, months: List<YearMonth>, st: androidx.compose.runtime.MutableState<Boolean>) {
+    var pick by st
     if (pick) {
+        val d = vm.data
+        val end = months.last()
+        val ids = remember(d, end) { d.trendCats(end) }
         CatTrendPickDialog(vm, ids, { vm.setTrendCats(it); pick = false }, { pick = false })
     }
 }
