@@ -11193,7 +11193,7 @@ def t_debt_share_looks():
 
 
 
-@case(D, "多筆一起改：搜尋按右上「多選」勾 3 筆改分類（可以復原）、支出收入混在一起不能改分類（紅字）；明細長按一筆開始多選，下面換成改分類、改標籤、改日期、更多，一起加標籤、一起刪除（可以復原）", visual=True)
+@case(D, "多筆一起改：搜尋按右上「多選」勾 3 筆改分類（可以復原）、支出收入混在一起不能改分類（紅字）；明細長按一筆開始多選，下面換成改分類、改帳戶、改日期、更多，一起加標籤（在更多裡）、一起刪除（可以復原）", visual=True)
 def t_multi_edit():
     # 使用者 12/25（草圖 ci-out/multi_edit.png）
     t = f.today()
@@ -11216,8 +11216,8 @@ def t_multi_edit():
     for k in ("coffee1", "coffee2", "coffee3"):
         d.tap(d.wait(lambda n, k=k: n.text == k, 5, k))
     ns = d.shot("搜尋：多選 3 筆")
-    d.check("勾了 3 筆：上面寫「已選 3 筆」，下面有改分類、改標籤、改日期、更多…",
-            d.has(ns, "已選 3 筆", True) and all(d.has(ns, x, True) for x in ("改分類", "改標籤", "改日期", "更多…")), [n.text for n in ns if n.text][:30])
+    d.check("勾了 3 筆：上面寫「已選 3 筆」，下面有改分類、改帳戶、改日期、更多…",
+            d.has(ns, "已選 3 筆", True) and all(d.has(ns, x, True) for x in ("改分類", "改帳戶", "改日期", "更多…")), [n.text for n in ns if n.text][:30])
     d.tap_text("改分類", exact=True)
     try:
         d.wait_text("3 筆改成哪個分類", timeout=6)
@@ -11266,6 +11266,8 @@ def t_multi_edit():
             d.has(ns, "已選 1 筆", True) and d.has(ns, "改分類", True) and not d.has(ns, "帳戶", True), [n.text for n in ns if n.text][:30])
     d.tap(d.wait(lambda n: n.text == "coffee3", 5, "coffee3"))
     d.time.sleep(0.4)
+    d.tap_text("更多…", exact=True)
+    d.wait_text("更多（選了 2 筆）", timeout=6)
     d.tap_text("改標籤", exact=True)
     try:
         d.wait_text("標籤（選了 2 筆）", timeout=6)

@@ -55,7 +55,7 @@ import tw.moneybook.app.withTagRemoved
 /*
  * 多筆一起改的畫面（使用者 12/25，草圖 ci-out/multi_edit.png）：
  * 搜尋右上「多選」或長按一筆、明細長按一筆開始；上面 PickBar（已選幾筆、全選、取消），每一筆前面有勾選框（PickRow），
- * 下面 PickActions：改分類、改標籤、改日期、更多…（改帳戶、改店家、移到別本帳本、刪除），改完都可以復原。
+ * 下面 PickActions：改分類、改帳戶、改日期、更多…（改標籤、改店家、移到別本帳本、刪除），改完都可以復原。
  */
 
 /** 多選時最上面：已選幾筆、全選、取消 */
@@ -113,7 +113,10 @@ fun PickActions(vm: MoneyViewModel, ids: Set<Long>, onDone: () -> Unit, modifier
             SoftButton("改分類", {
                 if (need()) { if (pickKind(list) == null) err = "選的有支出也有收入（或轉帳），請只選一種再改分類" else dialog = "cat" }
             }, Modifier.weight(1f), compact = true)
-            SoftButton("改標籤", { if (need()) dialog = "tag" }, Modifier.weight(1f), compact = true)
+            // 改帳戶放外面、改標籤收進更多（使用者 12/25，草圖 ci-out/pick_bar2.png 丙）
+            SoftButton("改帳戶", {
+                if (need()) { if (list.none { it.canChangeAccount(d) }) err = "選的都是轉帳、分期、外幣或欠款，不能一起改帳戶" else dialog = "acc" }
+            }, Modifier.weight(1f), compact = true)
             SoftButton("改日期", { if (need()) dialog = "day" }, Modifier.weight(1f), compact = true)
             SoftButton("更多…", { if (need()) dialog = "more" }, Modifier.weight(1f), compact = true)
         }
@@ -150,9 +153,7 @@ fun PickActions(vm: MoneyViewModel, ids: Set<Long>, onDone: () -> Unit, modifier
                             if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.labelSmall, color = cute.sub)
                         }
                     }
-                    item("改帳戶", "只改支出、收入；轉帳、分期、外幣、欠款不改") {
-                        if (list.none { it.canChangeAccount(d) }) { err = "選的都是轉帳、分期、外幣或欠款，不能一起改帳戶"; close() } else dialog = "acc"
-                    }
+                    item("改標籤", "加上或拿掉一個標籤") { dialog = "tag" }
                     item("改店家", "整個換掉") {
                         if (list.none { it.canChangeShop() }) { err = "選的都是轉帳，沒有店家"; close() } else dialog = "shop"
                     }
