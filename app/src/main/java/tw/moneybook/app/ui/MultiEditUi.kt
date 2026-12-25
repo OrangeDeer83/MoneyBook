@@ -16,7 +16,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -56,7 +55,7 @@ import tw.moneybook.app.withTagRemoved
 /*
  * 多筆一起改的畫面（使用者 12/25，草圖 ci-out/multi_edit.png）：
  * 搜尋右上「多選」或長按一筆、明細長按一筆開始；上面 PickBar（已選幾筆、全選、取消），每一筆前面有勾選框（PickRow），
- * 下面 PickActions：改分類、標籤、日期、更多…（改帳戶、改店家、移到別本帳本、刪除），改完都可以復原。
+ * 下面 PickActions：改分類、改標籤、改日期、更多…（改帳戶、改店家、移到別本帳本、刪除），改完都可以復原。
  */
 
 /** 多選時最上面：已選幾筆、全選、取消 */
@@ -110,16 +109,12 @@ fun PickActions(vm: MoneyViewModel, ids: Set<Long>, onDone: () -> Unit, modifier
     ) {
         err?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = cute.expense, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)) }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Button(
-                onClick = {
-                    if (!need()) return@Button
-                    if (pickKind(list) == null) err = "選的有支出也有收入（或轉帳），請只選一種再改分類" else dialog = "cat"
-                },
-                colors = fillButtonColors(), modifier = Modifier.weight(1.15f).height(44.dp),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp),
-            ) { Text("改分類", maxLines = 1) }
-            SoftButton("標籤", { if (need()) dialog = "tag" }, Modifier.weight(1f), compact = true)
-            SoftButton("日期", { if (need()) dialog = "day" }, Modifier.weight(1f), compact = true)
+            // 四個一樣淺色、一樣寬，字都寫「改…」（使用者 12/25，草圖 ci-out/pick_bar.png ②）
+            SoftButton("改分類", {
+                if (need()) { if (pickKind(list) == null) err = "選的有支出也有收入（或轉帳），請只選一種再改分類" else dialog = "cat" }
+            }, Modifier.weight(1f), compact = true)
+            SoftButton("改標籤", { if (need()) dialog = "tag" }, Modifier.weight(1f), compact = true)
+            SoftButton("改日期", { if (need()) dialog = "day" }, Modifier.weight(1f), compact = true)
             SoftButton("更多…", { if (need()) dialog = "more" }, Modifier.weight(1f), compact = true)
         }
     }
