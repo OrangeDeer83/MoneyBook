@@ -75,6 +75,7 @@ object Codec {
                         .put("creditLimit", a.creditLimit).put("statementDay", a.statementDay).put("dueDay", a.dueDay)
                         .put("sharedLimitOf", a.sharedLimitOf).put("payAccountId", a.payAccountId)
                         .put("favorite", a.favorite).put("currency", a.currency)
+                        .apply { if (a.holdCash) put("holdCash", true).put("cashFrom", a.cashFrom) }
                         .apply { if (a.cardNos.isNotEmpty()) put("cardNos", CardNoCodec.toJson(a.cardNos)) }
                 )
             }
@@ -261,6 +262,8 @@ object Codec {
                 hidden = o.optBoolean("hidden", false),
                 favorite = o.optBoolean("favorite", false),
                 currency = o.optString("currency", ""),
+                holdCash = o.optBoolean("holdCash", false),
+                cashFrom = o.optLong("cashFrom", 0L),
                 badge = o.optString("badge", ""),
                 badgeColor = o.optInt("badgeColor", 0),
                 badgeFrom = o.optLong("badgeFrom", 0L),

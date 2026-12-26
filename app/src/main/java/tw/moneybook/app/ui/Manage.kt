@@ -91,6 +91,9 @@ import tw.moneybook.app.pendingReimb
 import tw.moneybook.app.ReimbItem
 import tw.moneybook.app.ReimbReceipt
 import tw.moneybook.app.Txn
+import tw.moneybook.app.autoValued
+import tw.moneybook.app.worthOf
+import tw.moneybook.app.hasCash
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -517,7 +520,7 @@ fun AccountsScreen(vm: MoneyViewModel, onOpen: (Long) -> Unit, onAsset: () -> Un
             // 外幣帳戶用目前匯率換成台幣再加總；還沒有匯率的外幣帳戶不算，並提醒
             // 還欠著的欠款先扣掉（那些錢還在帳戶裡，但已經是別人的）
             val debtDue = d.debtOutstanding()
-            val total = d.visibleAccounts.sumOf { d.twdValue(it, bal[it.id] ?: 0L) ?: 0L } - debtDue
+            val total = d.visibleAccounts.sumOf { d.worthOf(it, bal[it.id] ?: 0L) ?: 0L } - debtDue
             val noRate = d.visibleAccounts.filter { it.isForeign && d.rateOf(it.currency) == null && (bal[it.id] ?: 0L) != 0L }
             // 點整張卡片進總資產頁；右邊是近 12 個月的小折線（少於 2 個月就不畫）
             val sum = remember(d) { d.assetSummary() }
@@ -554,7 +557,7 @@ fun AccountsScreen(vm: MoneyViewModel, onOpen: (Long) -> Unit, onAsset: () -> Un
             if (group.isEmpty()) continue
             val collapsed = type.name in d.prefs.collapsedAccTypes && !editing   // 編輯排序時全部展開
             item(key = "head-${type.name}") {
-                val sub = group.filter { !it.hidden }.sumOf { d.twdValue(it, bal[it.id] ?: 0L) ?: 0L }
+                val sub = group.filter { !it.hidden }.sumOf { d.worthOf(it, bal[it.id] ?: 0L) ?: 0L }
                 // 點標題收折／展開這一組
                 Row(
                     Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(12.dp))
@@ -618,7 +621,12 @@ fun AccountsScreen(vm: MoneyViewModel, onOpen: (Long) -> Unit, onAsset: () -> Un
                                     d.goalHeldLine(a.id, b)?.let { gl ->
                                         Text(gl.text, style = MaterialTheme.typography.bodySmall, color = if (gl.over) cute.expense else cute.income)
                                     }
-                                    if (a.isForeign) {
+                                    if (a.hasCash) {
+                                        Text(
+                                            "現金 ${a.fmt(b)}" + if (d.twdValue(a, b) == null) "（還沒有匯率）" else "",
+                                            style = MaterialTheme.typography.bodySmall, color = if (b < 0) cute.expense else cute.sub,
+                                        )
+                                    } else if (a.isForeign) {
                                         val twdv = d.twdValue(a, b)
                                         Text(
                                             if (twdv != null) "約 ${formatMoney(twdv)}" else "還沒有匯率",
@@ -626,7 +634,10 @@ fun AccountsScreen(vm: MoneyViewModel, onOpen: (Long) -> Unit, onAsset: () -> Un
                                         )
                                     }
                                 }
-                                Text(a.fmt(b), color = if (b < 0) cute.expense else cute.ink, style = MaterialTheme.typography.titleMedium)
+                                // 投資帳戶有買賣記錄或放現金：自動算的總值（台幣）
+                                val auto = d.autoValued(a)
+                                val v = if (auto) d.worthOf(a, b) ?: 0L else b
+                                Text(if (auto) formatMoney(v) else a.fmt(b), color = if (v < 0) cute.expense else cute.ink, style = MaterialTheme.typography.titleMedium)
                                 FavoriteStar(a.favorite) { vm.setFavorite(a.id, !a.favorite) }
                                 if (editing) DragHandle(handle)
                             }
@@ -639,7 +650,7 @@ fun AccountsScreen(vm: MoneyViewModel, onOpen: (Long) -> Unit, onAsset: () -> Un
         item {
             Text(
                 if (editing) "按住右邊的 ≡ 拖曳排序，排好按「完成」。"
-                else "點帳戶可以看它的明細。餘額 = 初始金額 + 收入 − 支出 ± 轉帳。外幣帳戶用目前匯率換成台幣加進總資產。",
+                else "點帳戶可以看它的明細。餘額 = 初始金額 + 收入 − 支出 ± 轉帳。有買賣記錄的投資帳戶自動用持股市值（加上帳戶裡的現金）。外幣用目前匯率換成台幣加進總資產。",
                 style = MaterialTheme.typography.bodySmall, color = cute.sub,
             )
         }
@@ -713,13 +724,20 @@ fun AccountDialog(
     // 外幣帳戶的初始金額是外幣（可以有小數）；幣別建立後不能改（金額是用該幣別的最小單位存的）
     var initial by remember {
         mutableStateOf(
-            acc?.initial?.takeIf { it != 0L }?.let { if (acc.isForeign) fxPlain(it, acc.cur.decimals) else it.toString() } ?: ""
+            acc?.initial?.takeIf { it != 0L && !acc.hasCash }?.let { if (acc.isForeign) fxPlain(it, acc.cur.decimals) else it.toString() } ?: ""
         )
     }
     var curChoice by remember { mutableStateOf(acc?.currency?.takeIf { c -> Currencies.builtin.any { it.code == c } } ?: if (acc?.isForeign == true) "" else "USD") }
     var curCustom by remember { mutableStateOf(acc?.currency?.takeIf { c -> Currencies.builtin.none { it.code == c } } ?: "") }
     var pickCur by remember { mutableStateOf(false) }
-    val currency = if (type != AccountType.FOREIGN) "" else if (Currencies.validCode(curCustom)) curCustom.trim().uppercase() else curChoice
+    // 投資帳戶：帳戶裡可以放現金（使用者 12/26，草圖 ci-out/invest_cash.png ①）；cashCur 是現金的幣別（空白＝台幣），cashNow 是現在有多少現金
+    var holdCash by remember { mutableStateOf(acc?.hasCash == true) }
+    var cashCur by remember { mutableStateOf(if (acc?.hasCash == true) acc.currency else "") }
+    var cashNow by remember { mutableStateOf("") }
+    val cashOn = type == AccountType.INVEST && holdCash
+    // 本來就開著、幣別也沒換：現金照記錄算，不用再填
+    val cashKept = cashOn && acc?.hasCash == true && acc.currency == cashCur
+    val currency = if (cashOn) cashCur else if (type != AccountType.FOREIGN) "" else if (Currencies.validCode(curCustom)) curCustom.trim().uppercase() else curChoice
     val curInfo = if (currency.isNotEmpty()) Currencies.of(currency) else null
     var hidden by remember { mutableStateOf(acc?.hidden ?: false) }
     var favorite by remember { mutableStateOf(acc?.favorite ?: false) }
@@ -765,8 +783,11 @@ fun AccountDialog(
         name = name.trim(),
         emoji = emoji,
         type = type,
-        initial = if (curInfo != null) parseFx(initial, curInfo.decimals) ?: 0L else initial.toLongOrNull() ?: 0L,
+        initial = if (cashKept) acc?.initial ?: 0L
+            else if (cashOn) (if (curInfo != null) parseFx(cashNow, curInfo.decimals) else cashNow.toLongOrNull()) ?: 0L
+            else if (curInfo != null) parseFx(initial, curInfo.decimals) ?: 0L else initial.toLongOrNull() ?: 0L,
         currency = currency,
+        holdCash = cashOn,
         order = acc?.order ?: 0,
         hidden = hidden,
         favorite = favorite,
@@ -889,6 +910,8 @@ fun AccountDialog(
                 // 已經存在的帳戶不能在台幣和外幣之間改類型（記錄的金額單位不一樣）
                 val types = when {
                     acc == null -> AccountType.values().toList()
+                    // 放外幣現金的投資帳戶：現金的記錄是外幣，也不能改成別的類型
+                    acc.hasCash && acc.isForeign -> listOf(AccountType.INVEST)
                     acc.isForeign -> listOf(AccountType.FOREIGN)
                     else -> AccountType.values().filter { it != AccountType.FOREIGN }
                 }
@@ -919,31 +942,89 @@ fun AccountDialog(
                         }
                     }
                 }
-                OutlinedTextField(
-                    initial,
-                    { s ->
-                        initial = if (curInfo != null) {
-                            // 外幣：數字、最前面的負號、一個小數點，小數位數不超過幣別的位數
-                            var dot = false
-                            val out = StringBuilder()
-                            for ((i, c) in s.withIndex()) {
-                                when {
-                                    c.isDigit() -> out.append(c)
-                                    i == 0 && c == '-' -> out.append(c)
-                                    c == '.' && !dot && curInfo.decimals > 0 -> { dot = true; out.append(c) }
-                                }
+                // 台幣：數字、最前面的負號；外幣：再加一個小數點，小數位數不超過幣別的位數
+                fun moneyInput(s: String): String {
+                    if (curInfo == null) return s.filterIndexed { i, c -> c.isDigit() || (i == 0 && c == '-') }.take(11)
+                    var dot = false
+                    val out = StringBuilder()
+                    for ((i, c) in s.withIndex()) {
+                        when {
+                            c.isDigit() -> out.append(c)
+                            i == 0 && c == '-' -> out.append(c)
+                            c == '.' && !dot && curInfo.decimals > 0 -> { dot = true; out.append(c) }
+                        }
+                    }
+                    val txt = out.toString()
+                    val at = txt.indexOf('.')
+                    return (if (at >= 0 && txt.length - at - 1 > curInfo.decimals) txt.take(at + 1 + curInfo.decimals) else txt).take(14)
+                }
+                // 有買賣記錄的投資帳戶：總值自動用持股市值算，不用填初始金額
+                val hasTrades = acc != null && vm?.data?.stockValues?.containsKey(acc.id) == true
+                if (type == AccountType.INVEST) {
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(cute.soft.copy(alpha = 0.5f)).padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("帳戶裡可以放現金", modifier = Modifier.weight(1f))
+                            Switch(checked = holdCash, onCheckedChange = { holdCash = it })
+                        }
+                        Text(
+                            "例如 Firstrade 可以先存美金再買股票；國泰證券直接從銀行扣款，就不用開",
+                            style = MaterialTheme.typography.bodySmall, color = cute.sub,
+                        )
+                        if (holdCash) {
+                            Text("現金的幣別", style = MaterialTheme.typography.labelMedium, color = cute.sub)
+                            // 換幣別：原本打的數字不通用，清掉重填
+                            fun useCur(c: String) { if (c != cashCur) { cashCur = c; cashNow = "" } }
+                            val other = cashCur.isNotEmpty() && cashCur != "USD"
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                CuteChip("台幣", cashCur.isEmpty(), { useCur("") })
+                                CuteChip("美金 US$", cashCur == "USD", { useCur("USD") })
+                                CuteChip(if (other) cashCur else "其他…", other, { pickCur = true })
                             }
-                            val txt = out.toString()
-                            val at = txt.indexOf('.')
-                            (if (at >= 0 && txt.length - at - 1 > curInfo.decimals) txt.take(at + 1 + curInfo.decimals) else txt).take(14)
-                        } else s.filterIndexed { i, c -> c.isDigit() || (i == 0 && c == '-') }.take(11)
-                    },
-                    label = { Text(if (type == AccountType.CARD || type == AccountType.LOAN) "初始金額（欠款請填負數）" else "初始金額") },
-                    prefix = { Text(curInfo?.symbol?.trim() ?: tw.moneybook.app.Money.twd) }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
-                    visualTransformation = ThousandsVisual,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                            if (pickCur) {
+                                CurrencyPickDialog(cashCur, { code -> useCur(code); pickCur = false }, { pickCur = false })
+                            }
+                            if (cashKept) {
+                                Text("現金要改成實際的數字，請到帳戶裡按「更新現金」", style = MaterialTheme.typography.bodySmall, color = cute.sub)
+                            } else {
+                                OutlinedTextField(
+                                    cashNow, { cashNow = moneyInput(it) },
+                                    label = { Text("現在有多少現金") },
+                                    prefix = { Text(curInfo?.symbol?.trim() ?: tw.moneybook.app.Money.twd) }, singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                                    visualTransformation = ThousandsVisual,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                if (acc?.hasCash == true) Text(
+                                    "換了幣別，之前的現金記錄不會再算進來",
+                                    style = MaterialTheme.typography.bodySmall, color = cute.expense,
+                                )
+                            }
+                        } else if (acc?.hasCash == true) {
+                            Text("關掉以後，帳戶裡的現金不會再算進總資產", style = MaterialTheme.typography.bodySmall, color = cute.expense)
+                        }
+                    }
+                }
+                if (!cashOn && !(type == AccountType.INVEST && hasTrades)) {
+                    OutlinedTextField(
+                        initial, { initial = moneyInput(it) },
+                        label = { Text(if (type == AccountType.CARD || type == AccountType.LOAN) "初始金額（欠款請填負數）" else "初始金額") },
+                        prefix = { Text(curInfo?.symbol?.trim() ?: tw.moneybook.app.Money.twd) }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                        visualTransformation = ThousandsVisual,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (type == AccountType.INVEST) {
+                    Text(
+                        if (cashOn) "帳戶總值自動算：持股市值＋現金"
+                        else if (hasTrades) "帳戶總值自動算：持股市值"
+                        else "記了買賣（或快速加入庫存）以後，帳戶總值就自動用持股市值算，不看初始金額",
+                        style = MaterialTheme.typography.bodySmall, color = cute.sub,
+                    )
+                }
                 if (type == AccountType.INVEST && vm != null) {
                     val choices = vm.data.visibleAccounts.filter { it.id != acc?.id && it.type != AccountType.INVEST && !it.isForeign }
                     Text("買賣預設的扣款帳戶", style = MaterialTheme.typography.labelMedium, color = cute.sub)
@@ -955,7 +1036,7 @@ fun AccountDialog(
                         },
                         { payPick = true },
                     )
-                    Text("買進從這個帳戶付款、賣出的錢轉回這個帳戶；買賣時還是可以改", style = MaterialTheme.typography.bodySmall, color = cute.sub)
+                    Text(if (cashOn) "買賣預設用帳戶裡的現金；現金的幣別和股票不一樣時，才用這個帳戶" else "買進從這個帳戶付款、賣出的錢轉回這個帳戶；買賣時還是可以改", style = MaterialTheme.typography.bodySmall, color = cute.sub)
                     if (payPick) {
                         AccountPickDialog(
                             vm = vm, accounts = choices, selectedId = pay.takeIf { it > 0L },

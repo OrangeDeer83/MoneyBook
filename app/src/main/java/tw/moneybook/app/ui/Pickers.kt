@@ -30,6 +30,7 @@ import tw.moneybook.app.Account
 import tw.moneybook.app.AccountType
 import tw.moneybook.app.Currencies
 import tw.moneybook.app.MoneyViewModel
+import tw.moneybook.app.shownBalances
 
 /** 欄位樣式的選擇鈕：現在選的是什麼寫在左邊，右邊有往下的小箭頭，點了跳出清單 */
 @Composable
@@ -63,7 +64,7 @@ fun AccountPickDialog(
 ) {
     val d = vm.data
     val cute = LocalCute.current
-    val bal = remember(d) { d.balances() }
+    val bal = remember(d) { d.shownBalances() }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },

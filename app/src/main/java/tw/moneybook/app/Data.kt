@@ -62,6 +62,10 @@ data class Account(
     val favorite: Boolean = false,
     /** 外幣帳戶的幣別代碼（例如 USD）；空白是台幣帳戶。外幣帳戶的初始金額與餘額都用該幣別的最小單位（美元是分） */
     val currency: String = "",
+    /** 投資帳戶裡可以放現金（例如 Firstrade 先存美金再買股票），currency 是現金的幣別、餘額就是現金，見 InvestCash.kt；舊資料沒有這兩個欄位 */
+    val holdCash: Boolean = false,
+    /** 打開「可以放現金」時的下一個 id：比它小的記錄是打開以前的，不算進現金 */
+    val cashFrom: Long = 0L,
     /** 信用卡的卡號末四碼（可以好幾組：實體卡、手機綁定的虛擬卡號、舊卡），刷卡通知分辨是哪張卡用；舊資料沒有這個欄位 */
     val cardNos: List<CardNo> = emptyList(),
 )
@@ -408,6 +412,13 @@ data class AppData(
     val catMap: Map<Long, Category> by lazy { categories.associateBy { it.id } }
     val accMap: Map<Long, Account> by lazy { accounts.associateBy { it.id } }
     val txnMap: Map<Long, Txn> by lazy { txns.associateBy { it.id } }
+    /** 買賣一起記的那筆記錄 id → 買賣 */
+    val tradeByTxn: Map<Long, Trade> by lazy { trades.filter { it.txnId != null }.associateBy { it.txnId!! } }
+    /** 有買賣記錄的投資帳戶 id → 現在的持股市值（台幣）；全部賣光是 0 */
+    val stockValues: Map<Long, Long> by lazy {
+        val pos = if (trades.isEmpty()) emptyList() else portfolio().positions
+        trades.map { it.accountId }.distinct().associateWith { id -> pos.filter { it.accountId == id }.sumOf { p -> p.value } }
+    }
 
     val currentBook: Book
         get() = books.firstOrNull { it.id == prefs.bookId } ?: books.first()
@@ -478,13 +489,13 @@ data class AppData(
 
     fun topOf(c: Category): Category = c.parentId?.let { catMap[it] } ?: c
 
-    /** 各帳戶目前餘額（所有帳本合計） */
+    /** 各帳戶目前餘額（所有帳本合計）；有放現金的投資帳戶是現金，持股不在裡面（總值見 [worthOf]） */
     fun balances(): Map<Long, Long> {
         val m = HashMap<Long, Long>()
         for (a in accounts) m[a.id] = a.initial
         for (t in txns) {
-            t.accountId?.let { id -> accMap[id]?.let { a -> m[id] = (m[id] ?: 0L) + t.flowFor(a) } }
-            t.toAccountId?.let { id -> if (id != t.accountId) accMap[id]?.let { a -> m[id] = (m[id] ?: 0L) + t.flowFor(a) } }
+            t.accountId?.let { id -> accMap[id]?.let { a -> m[id] = (m[id] ?: 0L) + flowIn(t, a) } }
+            t.toAccountId?.let { id -> if (id != t.accountId) accMap[id]?.let { a -> m[id] = (m[id] ?: 0L) + flowIn(t, a) } }
             for (p in t.items.flatMap { it.pays }) p.accountId?.let { id -> accMap[id]?.let { a -> m[id] = (m[id] ?: 0L) + p.flowFor(a) } }
             for (p in t.debtItems.flatMap { it.pays }) p.accountId?.let { id -> accMap[id]?.let { a -> m[id] = (m[id] ?: 0L) - p.flowFor(a) } }
         }
@@ -503,13 +514,15 @@ data class AppData(
      * key：記錄是 "t<記錄 id>"；報銷收到的款是 "p<記錄 id>_<第幾筆收款>"（該筆記錄所有報銷對象的收款依序編號，從 0 開始）。
      * 先後順序：日期 → 時間（沒有時間的排最前面，報銷收款有時間就照時間排，沒有時間的排在當天最後）→ 輸入順序。
      * 最後一筆的餘額會等於 [balances] 算出的目前餘額。
+     * 總值自動用持股市值算、沒放現金的投資帳戶沒有「餘額」，回傳空的；不算進現金的記錄也沒有。
      */
     fun runningBalances(accountId: Long): Map<String, Long> {
         val a = accMap[accountId] ?: return emptyMap()
+        if (autoValued(a) && !a.holdCash) return emptyMap()
         class Ev(val key: String, val day: Long, val time: Int, val order: Long, val delta: Long)
         val ev = ArrayList<Ev>()
         for (t in txns) {
-            if (t.accountId == accountId || t.toAccountId == accountId) {
+            if ((t.accountId == accountId || t.toAccountId == accountId) && countsIn(t, a)) {
                 ev.add(Ev("t${t.id}", t.day, t.time, t.id * 1000, t.flowFor(a)))
             }
             t.items.flatMap { it.pays }.forEachIndexed { i, p ->
@@ -543,7 +556,7 @@ data class AppData(
         fun before(d: Long, t: Int) = d < day || (d == day && t <= time)
         var bal = a.initial
         for (t in txns) {
-            if ((t.accountId == accountId || t.toAccountId == accountId) && before(t.day, t.time)) bal += t.flowFor(a)
+            if ((t.accountId == accountId || t.toAccountId == accountId) && before(t.day, t.time)) bal += flowIn(t, a)
             for (p in t.items.flatMap { it.pays }) if (p.accountId == accountId && before(p.day, if (p.time >= 0) p.time else 1440)) bal += p.flowFor(a)
             for (p in t.debtItems.flatMap { it.pays }) if (p.accountId == accountId && before(p.day, if (p.time >= 0) p.time else 1440)) bal -= p.flowFor(a)
         }
@@ -819,7 +832,7 @@ object Money {
     var widgetHidden: Boolean = false
 
     fun sync(d: AppData) {
-        twd = if (d.accounts.any { it.type == AccountType.FOREIGN } || d.trades.any { it.currency.isNotEmpty() } || d.txns.any { it.fxSpendAmount > 0L }) "NT$" else "$"
+        twd = if (d.accounts.any { it.isForeign } || d.trades.any { it.currency.isNotEmpty() } || d.txns.any { it.fxSpendAmount > 0L }) "NT$" else "$"
         widgetHidden = d.prefs.lockOn && d.prefs.lockWidgets
     }
 

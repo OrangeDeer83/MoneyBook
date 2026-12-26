@@ -237,7 +237,22 @@ fun AppData.withQuickHoldings(accountId: Long, day: Long, items: List<QuickHoldi
 fun tradeAmount(qty: Double, price: Double): Long = (qty * price).roundToLong()
 
 /**
- * 買賣一起記的資金移動（銀行 ⇄ 投資帳戶的轉帳）。回傳連動的轉帳（沒有連動就是 null，id 用 linkId）與台幣手續費。
+ * 用投資帳戶自己的現金買賣，現金增減多少（帳戶幣別的最小單位，買進是負的）；這個帳戶沒放現金、或幣別對不上回傳 null。
+ * 現金是台幣：外幣股票照匯率換成台幣，手續費 fee 是台幣；現金是外幣：要和股票同幣別，手續費用外幣 feeNative。
+ */
+fun Account.tradeCashDelta(buy: Boolean, qty: Double, price: Double, fee: Long, currency: String, rate: Double, feeNative: Double): Long? {
+    if (!hasCash) return null
+    val r = if (currency.isNotEmpty()) rate.takeIf { it > 0.0 } ?: return null else 1.0
+    if (!isForeign) return if (buy) -(tradeAmount(qty, price * r) + fee) else (tradeAmount(qty, price * r) - fee).coerceAtLeast(0L)
+    if (this.currency != currency) return null
+    val dec = cur.decimals
+    val total = (qty * price + if (buy) feeNative else -feeNative).coerceAtLeast(0.0)
+    val minor = java.math.BigDecimal(total).setScale(dec, java.math.RoundingMode.HALF_UP).movePointRight(dec).toLong()
+    return if (buy) -minor else minor
+}
+
+/**
+ * 買賣一起記的資金移動（銀行 ⇄ 投資帳戶的轉帳；用投資帳戶自己的現金時，是那個帳戶的一筆「餘額調整」）。回傳連動的轉帳（沒有連動就是 null，id 用 linkId）與台幣手續費。
  * 買進＝銀行轉到投資帳戶（手續費算在轉帳上）；賣出＝投資帳戶轉回銀行（收入扣掉手續費）；
  * 用同幣別的外幣帳戶付款／收款時，手續費用外幣（feeNative）記，轉帳金額含手續費。
  */
@@ -254,9 +269,20 @@ fun AppData.buildTradeLink(
     val feeTwd = if (cashFx) (feeNative * r).roundToLong() else fee
     val amount = tradeAmount(qty, price * r)
     var linked: Txn? = null
-    if (cashAccountId != null && cashAccountId != accountId && cashAcc != null) {
+    if (cashAccountId != null && cashAcc != null) {
         val note = "${if (buy) "買進" else "賣出"} $sym ${qtyText(qty)} @ ${if (fxTrade) Currencies.of(currency).symbol else ""}${priceText(price)}"
-        if (cashFx) {
+        if (cashAccountId == accountId) {
+            val delta = cashAcc.tradeCashDelta(buy, qty, price, feeTwd, if (fxTrade) currency else "", rate, feeNative) ?: 0L
+            val abs = kotlin.math.abs(delta)
+            if (abs > 0L) {
+                linked = Txn(
+                    id = linkId, bookId = currentBook.id, type = if (buy) TxType.EXPENSE else TxType.INCOME,
+                    amount = if (cashFx) fxToTwd(abs, dec, r) else abs,
+                    categoryId = null, accountId = accountId, toAccountId = null, day = day, note = note, tags = emptyList(),
+                    adjust = true, fxAmount = if (cashFx) abs else 0L,
+                )
+            }
+        } else if (cashFx) {
             // 外幣帳戶實際增減的外幣金額（買進含手續費、賣出扣掉手續費）；台幣那邊用同一個匯率換算
             val nativeTotal = (qty * price + if (buy) feeNative else -feeNative).coerceAtLeast(0.0)
             val fxMinor = java.math.BigDecimal(nativeTotal).setScale(dec, java.math.RoundingMode.HALF_UP).movePointRight(dec).toLong()
@@ -300,7 +326,9 @@ fun AppData.withTradeUpdated(
     if (others + (if (old.buy) qty else -qty) < -1e-9) return null
     val oldLink = old.txnId?.let { tid -> txns.firstOrNull { it.id == tid } }
     val fxTrade = old.currency.isNotEmpty() && rate > 0.0
-    val (made, feeTwd) = buildTradeLink(oldLink?.id ?: nextId, old.accountId, old.symbol, day, old.buy, qty, price, fee, cashAccountId, old.currency, rate, feeNative)
+    // 換成（或不再）用投資帳戶自己的現金時重新編號：現金只算打開以後的記錄（id 比 cashFrom 大的），不能沿用以前的 id
+    val keep = oldLink?.takeIf { old.ownCash(it) == (cashAccountId == old.accountId) }
+    val (made, feeTwd) = buildTradeLink(keep?.id ?: nextId, old.accountId, old.symbol, day, old.buy, qty, price, fee, cashAccountId, old.currency, rate, feeNative)
     val link = made?.copy(bookId = oldLink?.bookId ?: made.bookId)
     val trade = old.copy(
         day = day, qty = qty, price = price, fee = feeTwd, txnId = link?.id,
@@ -309,7 +337,7 @@ fun AppData.withTradeUpdated(
     return copy(
         trades = trades.map { if (it.id == id) trade else it },
         txns = sortTxns(txns.filter { it.id != oldLink?.id } + listOfNotNull(link)),
-        nextId = if (link != null && oldLink == null) nextId + 1 else nextId,
+        nextId = if (link != null && keep == null) nextId + 1 else nextId,
     )
 }
 

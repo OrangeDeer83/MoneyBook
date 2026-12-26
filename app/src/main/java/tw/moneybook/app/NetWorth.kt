@@ -4,8 +4,8 @@ import java.time.LocalDate
 import java.time.YearMonth
 
 /**
- * 某一天結束時的總資產組成（台幣），和帳戶頁的總資產同一套算法：顯示中的帳戶餘額（外幣用現在的匯率，還沒有匯率的不算）
- * 減掉還欠別人的錢。cash＝現金、銀行等；invest＝投資類帳戶；debt＝負債（正數）：餘額是負的帳戶（信用卡、貸款）加上還欠別人的錢。
+ * 某一天結束時的總資產組成（台幣），和帳戶頁的總資產同一套算法：顯示中的帳戶餘額（外幣用現在的匯率，還沒有匯率的不算；
+ * 有買賣記錄的投資帳戶用那天的收盤價算持股市值，見 InvestCash.kt）減掉還欠別人的錢。cash＝現金、銀行等；invest＝投資類帳戶；debt＝負債（正數）：餘額是負的帳戶（信用卡、貸款）加上還欠別人的錢。
  */
 data class NetWorthPoint(val cash: Long, val invest: Long, val debt: Long) {
     val assets: Long get() = cash + invest
@@ -14,7 +14,8 @@ data class NetWorthPoint(val cash: Long, val invest: Long, val debt: Long) {
 
 /**
  * 一段期間總資產變化的原因，加起來一定等於 change：
- * saved＝收入－支出（存下來的，所有帳本）；invest＝投資帳戶的餘額調整（同步市值）；
+ * saved＝收入－支出（存下來的，所有帳本）；invest＝投資帳戶的漲跌：持股市值的變化扣掉買進、賣出的錢，
+ * 沒有買賣記錄的投資帳戶（和放在投資帳戶裡的現金）用餘額調整；
  * reimb＝先墊還沒收回的報銷（墊出去是負的、收回來是正的）；other＝剩下對不起來的（其他餘額調整、外幣換匯、隱藏帳戶的轉帳…）
  */
 data class NetWorthReasons(val change: Long, val saved: Long, val invest: Long, val reimb: Long) {
@@ -27,8 +28,8 @@ private class Flow(val day: Long, val accountId: Long, val delta: Long)
 private fun AppData.flows(): List<Flow> {
     val out = ArrayList<Flow>()
     for (t in txns) {
-        t.accountId?.let { id -> accMap[id]?.let { a -> out.add(Flow(t.day, id, t.flowFor(a))) } }
-        t.toAccountId?.let { id -> if (id != t.accountId) accMap[id]?.let { a -> out.add(Flow(t.day, id, t.flowFor(a))) } }
+        t.accountId?.let { id -> accMap[id]?.let { a -> out.add(Flow(t.day, id, flowIn(t, a))) } }
+        t.toAccountId?.let { id -> if (id != t.accountId) accMap[id]?.let { a -> out.add(Flow(t.day, id, flowIn(t, a))) } }
         for (p in t.items.flatMap { it.pays }) p.accountId?.let { id -> accMap[id]?.let { a -> out.add(Flow(p.day, id, p.flowFor(a))) } }
         for (p in t.debtItems.flatMap { it.pays }) p.accountId?.let { id -> accMap[id]?.let { a -> out.add(Flow(p.day, id, -p.flowFor(a))) } }
     }
@@ -62,6 +63,7 @@ fun AppData.netWorthAt(days: List<Long>): List<NetWorthPoint> {
     val order = days.indices.sortedBy { days[it] }
     val bal = HashMap<Long, Long>()
     for (a in accounts) bal[a.id] = a.initial
+    val stocks = stockPoints(days)
     val out = arrayOfNulls<NetWorthPoint>(days.size)
     var k = 0
     for (i in order) {
@@ -74,7 +76,7 @@ fun AppData.netWorthAt(days: List<Long>): List<NetWorthPoint> {
         var invest = 0L
         var debt = debtOutstandingAt(day)
         for (a in visibleAccounts) {
-            val v = twdValue(a, bal[a.id] ?: 0L) ?: continue
+            val v = worthOf(a, bal[a.id] ?: 0L, stocks[a.id]?.get(i)?.value ?: 0L) ?: continue
             when {
                 v < 0L -> debt -= v
                 a.type == AccountType.INVEST -> invest += v
@@ -98,9 +100,16 @@ fun AppData.netWorthReasons(m: YearMonth, today: LocalDate = LocalDate.now()): N
     val inMonth = txns.filter { it.day > startDay && it.day <= endDay }
     val saved = inMonth.incomeSum() - inMonth.expenseSum()
     val visible = visibleAccounts.map { it.id }.toSet()
-    val invest = inMonth.filter { it.adjust }.sumOf { t ->
-        t.accountId?.let { accMap[it] }?.takeIf { it.type == AccountType.INVEST && it.id in visible }?.let { a -> twdValue(a, t.flowFor(a)) } ?: 0L
+    // 手動改的餘額（沒有買賣記錄的投資帳戶、投資帳戶裡的現金，例如配息）；用現金買賣的那筆不算，錢只是變成股票
+    val adjusts = inMonth.filter { it.adjust && it.id !in tradeByTxn }.sumOf { t ->
+        t.accountId?.let { accMap[it] }
+            ?.takeIf { it.type == AccountType.INVEST && it.id in visible && (it.holdCash || !autoValued(it)) }
+            ?.let { a -> twdValue(a, flowIn(t, a)) } ?: 0L
     }
+    // 持股的漲跌：市值的變化扣掉這段期間買進、賣出的錢；買進的手續費記在轉帳上、已經算進支出，加回來才不會扣兩次
+    val stock = stockPoints(listOf(startDay, endDay)).values.sumOf { (a, b) -> (b.value - a.value) - (b.flow - a.flow) }
+    val fees = inMonth.filter { it.type == TxType.TRANSFER && tradeByTxn[it.id]?.accountId in visible }.sumOf { it.fee }
+    val invest = adjusts + stock + fees
     val reimb = -(reimbOutstandingAt(endDay) - reimbOutstandingAt(startDay))
     return NetWorthReasons(end.net - start.net, saved, invest, reimb)
 }

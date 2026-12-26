@@ -53,6 +53,12 @@ import tw.moneybook.app.portfolio
 import tw.moneybook.app.priceText
 import tw.moneybook.app.qtyText
 import tw.moneybook.app.tradeAmount
+import tw.moneybook.app.fmt
+import tw.moneybook.app.flowIn
+import tw.moneybook.app.hasCash
+import tw.moneybook.app.ownCash
+import tw.moneybook.app.tradeCashDelta
+import tw.moneybook.app.twdValue
 import java.time.LocalDate
 
 /** 損益文字：+1,234（+5.6%） */
@@ -63,9 +69,9 @@ internal fun gainText(gain: Long, pct: Double?): String {
     return "$sign$money$p"
 }
 
-/** 持股總覽：市值、未實現損益，下面一行小字是成本與已實現損益；extra 接在卡片最下面（投資帳戶頁放買進、賣出等按鈕） */
+/** 持股總覽：市值、未實現損益，下面一行小字是成本與已實現損益；cash 是帳戶裡的現金（沒放現金是 null，不顯示）；extra 接在卡片最下面（投資帳戶頁放買進、賣出等按鈕） */
 @Composable
-internal fun PortfolioSummary(pf: tw.moneybook.app.Portfolio, extra: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {}) {
+internal fun PortfolioSummary(pf: tw.moneybook.app.Portfolio, cash: String? = null, cashNegative: Boolean = false, extra: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {}) {
     val cute = LocalCute.current
     CuteCard(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.Top) {
@@ -97,6 +103,19 @@ internal fun PortfolioSummary(pf: tw.moneybook.app.Portfolio, extra: @Composable
                 gainText(pf.realized, null), style = MaterialTheme.typography.bodyMedium,
                 color = if (pf.realized >= 0L) cute.income else cute.expense,
             )
+        }
+        if (cash != null) {
+            Spacer(Modifier.height(6.dp))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(cute.soft))
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("現金", style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    cash, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
+                    color = if (cashNegative) cute.expense else cute.ink, textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1f),
+                )
+            }
         }
         extra()
     }
@@ -135,15 +154,15 @@ private fun TradeRow(vm: MoneyViewModel, t: Trade, onClick: () -> Unit) {
     }
 }
 
-/** 投資帳戶的持股區：總覽、投資成效、持股列表（點了打開持股頁）、買進／賣出、同步市值到帳戶餘額、買賣記錄 */
+/** 投資帳戶的持股區：總覽、投資成效、持股列表（點了打開持股頁）、買進／賣出、買賣記錄；有放現金的帳戶多了現金、存入現金、更新現金 */
 @Composable
-fun InvestSection(vm: MoneyViewModel, a: Account, onHolding: (String) -> Unit = {}) {
+fun InvestSection(vm: MoneyViewModel, a: Account, onDeposit: () -> Unit = {}, onAdjustCash: () -> Unit = {}, onHolding: (String) -> Unit = {}) {
     val d = vm.data
     val cute = LocalCute.current
     val pf = remember(d) { d.portfolio(a.id) }
     val balance = remember(d) { d.balances()[a.id] ?: 0L }
     val trades = remember(d) { d.trades.filter { it.accountId == a.id }.sortedWith(compareByDescending<Trade> { it.day }.thenByDescending { it.id }) }
-    // 對話框：trade＝買進／賣出（tradeBuy 決定預設），price＝改現價，sync＝同步市值
+    // 對話框：trade＝買進／賣出（tradeBuy 決定預設），price＝改現價
     var dialog by remember { mutableStateOf("") }
     var tradeBuy by remember { mutableStateOf(true) }
     var tradeSymbol by remember { mutableStateOf("") }
@@ -166,11 +185,20 @@ fun InvestSection(vm: MoneyViewModel, a: Account, onHolding: (String) -> Unit = 
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        PortfolioSummary(pf) {
+        val cashTwd = if (a.hasCash && a.isForeign) d.twdValue(a, balance) else null
+        PortfolioSummary(
+            pf,
+            cash = if (a.hasCash) a.fmt(balance) + (cashTwd?.let { "（約 ${formatMoney(it)}）" } ?: "") else null,
+            cashNegative = balance < 0L,
+        ) {
             Spacer(Modifier.height(8.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 CuteChip("買進", false, { tradeBuy = true; tradeSymbol = ""; dialog = "trade" })
                 CuteChip("賣出", false, { tradeBuy = false; tradeSymbol = pf.positions.firstOrNull()?.symbol ?: ""; dialog = "trade" })
+                if (a.hasCash) {
+                    CuteChip("存入現金", false, onDeposit)
+                    CuteChip("更新現金", false, onAdjustCash)
+                }
                 // 還沒有持股時，下面有大一點的「已經有股票了？」卡片，這裡不重複放
                 if (pf.positions.isNotEmpty()) CuteChip("快速加入庫存", false, { dialog = "quick" })
                 if (pf.positions.isNotEmpty()) {
@@ -184,7 +212,6 @@ fun InvestSection(vm: MoneyViewModel, a: Account, onHolding: (String) -> Unit = 
                             }
                         },
                     )
-                    CuteChip("同步市值到餘額", false, { dialog = "sync" })
                 }
             }
         }
@@ -295,20 +322,6 @@ fun InvestSection(vm: MoneyViewModel, a: Account, onHolding: (String) -> Unit = 
             onConfirm = { vm.setPriceFetch(true); dialog = ""; vm.refreshPrices(accountId = a.id) },
             onDismiss = { dialog = "" },
             lead = "按「開啟並抓價」會先抓這個帳戶持股的價格（只送出這個帳戶持股的代號）。",
-        )
-        "sync" -> AlertDialog(
-            onDismissRequest = { dialog = "" },
-            title = { Text("同步市值到餘額") },
-            text = {
-                Text(
-                    "持股市值 ${formatMoney(pf.value)}，帳戶目前餘額 ${formatMoney(balance)}。\n" +
-                        "更新後帳戶餘額會變成 ${formatMoney(pf.value)}，差額記成「餘額調整」，不算收入或支出。\n" +
-                        "（如果這個帳戶裡還放著現金，請改用「更新餘額」自己輸入。）",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            },
-            confirmButton = { TextButton(onClick = { vm.adjustBalance(a.id, pf.value); dialog = "" }) { Text("更新") } },
-            dismissButton = { TextButton(onClick = { dialog = "" }) { Text("取消") } },
         )
     }
 }
@@ -641,12 +654,13 @@ private fun TradeDialog(
     val cute = LocalCute.current
     // 修改時：連動的轉帳另一邊的帳戶（沒有連動就是 null＝不連動）
     val editLink = edit?.txnId?.let { tid -> d.txns.firstOrNull { it.id == tid } }
-    val editCash = editLink?.let { l -> if (edit?.buy == true) l.accountId else l.toAccountId }
+    // （用這個投資帳戶自己的現金時，連動的是這個帳戶的一筆餘額調整）
+    val editCash = editLink?.let { l -> if (edit?.buy == true || l.adjust) l.accountId else l.toAccountId }
     val editCashFx = edit != null && edit.currency.isNotEmpty() && edit.rate > 0.0 && editCash?.let { d.accMap[it] }?.let { it.isForeign && it.currency == edit.currency } == true
     var buy by remember { mutableStateOf(initialBuy) }
     var symbol by remember { mutableStateOf(initialSymbol) }
-    // 賣出時沿用持股的市場；新買進預設台股
-    var market by remember { mutableStateOf(edit?.market?.ifBlank { null } ?: held.firstOrNull { it.symbol == initialSymbol }?.market?.ifBlank { null } ?: "TW") }
+    // 賣出時沿用持股的市場；新買進預設台股（帳戶裡放美金的預設美股）
+    var market by remember { mutableStateOf(edit?.market?.ifBlank { null } ?: held.firstOrNull { it.symbol == initialSymbol }?.market?.ifBlank { null } ?: if (a.hasCash && a.currency == "USD") "US" else "TW") }
     var name by remember { mutableStateOf(edit?.name ?: held.firstOrNull { it.symbol == initialSymbol }?.name ?: "") }
     var qty by remember { mutableStateOf(edit?.let { java.math.BigDecimal.valueOf(it.qty).stripTrailingZeros().toPlainString() } ?: "") }
     var price by remember { mutableStateOf(edit?.let { java.math.BigDecimal.valueOf(it.price).stripTrailingZeros().toPlainString() } ?: "") }
@@ -670,13 +684,19 @@ private fun TradeDialog(
     var pickCash by remember { mutableStateOf(false) }
     // 單價用哪個幣別記：美股是美金、日股是日圓…，台股是台幣（空白）
     val cur = Markets.currencyOf(market)
-    // 可以付款的帳戶：台幣帳戶，加上「幣別跟這檔一樣」的外幣帳戶（例如第一證券的美金）
-    val cashAccs = d.visibleAccounts.filter { it.id != a.id && it.type != AccountType.INVEST && (!it.isForeign || (cur.isNotEmpty() && it.currency == cur)) }
+    // 這個投資帳戶自己的現金能不能付（有放現金、而且是台幣或跟這檔同幣別）
+    val ownOk = a.hasCash && (!a.isForeign || a.currency == cur)
+    // 可以付款的帳戶：自己的現金、台幣帳戶，加上「幣別跟這檔一樣」的外幣帳戶（例如第一證券的美金）
+    val cashAccs = (if (ownOk) listOf(a) else emptyList()) + d.visibleAccounts.filter { it.id != a.id && it.type != AccountType.INVEST && (!it.isForeign || (cur.isNotEmpty() && it.currency == cur)) }
     // null＝不連動，只記買賣
-    // 預設扣款帳戶：投資帳戶設定的，沒設定就用常用帳戶（見 defaultPayAccount）
-    var cash by remember { mutableStateOf(if (edit != null) editCash else d.defaultPayAccount(a, cashAccs)) }
+    // 預設扣款帳戶：能用自己的現金就用現金；不能就用投資帳戶設定的，沒設定就用常用帳戶（見 defaultPayAccount）
+    fun defaultCash(): Long? = if (ownOk) a.id else d.defaultPayAccount(a, cashAccs)
+    var cash by remember { mutableStateOf(if (edit != null) editCash else defaultCash()) }
+    // 自己選過付款帳戶以後，換市場就不再改回預設
+    var cashTouched by remember { mutableStateOf(edit != null) }
     // 換了市場，原本選的外幣帳戶幣別對不上就改回台幣帳戶
     LaunchedEffect(cur) {
+        if (a.hasCash && !cashTouched) cash = defaultCash()
         val c = cash?.let { d.accMap[it] }
         if (c != null && c.isForeign && c.currency != cur) cash = cashAccs.firstOrNull { !it.isForeign }?.id
     }
@@ -777,7 +797,7 @@ private fun TradeDialog(
                         rateInput, { rateInput = it.filter { c -> c.isDigit() || c == '.' }.take(10); rateTouched = true },
                         label = { Text("匯率（1 $cur = 幾元台幣）") }, singleLine = true,
                         isError = nv.on("rate"),
-                        supportingText = nv.supporting("rate") ?: ({ Text(if (cashFx) "預設是「${cashAcc?.name}」的平均買進成本，可以自己改" else "複委託：預設是目前匯率，可以改成券商實際換的匯率") }),
+                        supportingText = nv.supporting("rate") ?: ({ Text(if (cashFx && a.hasCash && cash == a.id) "預設是存進來的平均匯率，可以自己改" else if (cashFx) "預設是「${cashAcc?.name}」的平均買進成本，可以自己改" else "複委託：預設是目前匯率，可以改成券商實際換的匯率") }),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth().needInView(nv, "rate"),
                     )
                 }
@@ -795,18 +815,37 @@ private fun TradeDialog(
                     )
                 }
                 Text(if (buy) "從哪個帳戶付款" else "賣出的錢轉到哪個帳戶", style = MaterialTheme.typography.labelMedium, color = cute.sub)
-                PickerButton(cashAcc?.let { it.name + if (it.isForeign) "（${it.currency}）" else "" } ?: "不連動（只記買賣，不動帳戶）", { pickCash = true })
+                PickerButton(
+                    cashAcc?.let { if (it.id == a.id) "${it.name} 的現金" else it.name + if (it.isForeign) "（${it.currency}）" else "" } ?: "不連動（只記買賣，不動帳戶）",
+                    { pickCash = true },
+                )
+                // 用帳戶裡的現金：買完（賣完）剩多少；不夠用紅字提醒，還是可以記（使用者 12/26）
+                if (cash == a.id) {
+                    val delta = if (q > 0.0 && pr > 0.0) a.tradeCashDelta(buy, q, pr, fe, cur, rt, feNative) else null
+                    // 修改時，先把這一筆原本用掉的現金加回來
+                    val base = (d.balances()[a.id] ?: 0L) - if (edit != null && editLink != null && edit.ownCash(editLink)) d.flowIn(editLink, a) else 0L
+                    val left = base + (delta ?: 0L)
+                    Text(
+                        when {
+                            delta == null -> "目前有 ${a.fmt(base)}"
+                            buy && left < 0L -> "現金不夠，買完會變成 ${a.fmt(left)}（還是可以記，之後再補存入現金）"
+                            buy -> "買完剩 ${a.fmt(left)}"
+                            else -> "賣完有 ${a.fmt(left)}"
+                        },
+                        style = MaterialTheme.typography.bodySmall, color = if (buy && delta != null && left < 0L) cute.expense else cute.sub,
+                    )
+                }
                 if (pickCash) {
                     AccountPickDialog(
                         vm = vm,
                         accounts = cashAccs,
                         selectedId = cash,
-                        onPick = { c -> cash = c.id; rateTouched = false; pickCash = false },
+                        onPick = { c -> cash = c.id; cashTouched = true; rateTouched = false; pickCash = false },
                         onDismiss = { pickCash = false },
                         title = if (buy) "從哪個帳戶付款" else "賣出的錢轉到哪個帳戶",
                         noneLabel = "不連動（只記買賣，不動帳戶）",
                         noneSelected = cash == null,
-                        onNone = { cash = null; rateTouched = false; pickCash = false },
+                        onNone = { cash = null; cashTouched = true; rateTouched = false; pickCash = false },
                     )
                 }
                 Text(
@@ -816,13 +855,14 @@ private fun TradeDialog(
                             "金額 ${formatFx(Math.round(amountNative * Math.pow(10.0, Currencies.of(cur).decimals.toDouble())), cur)}（約 ${formatMoney(amount)}）" +
                                 (if (feeTwdShown > 0) "＋手續費 ${formatMoney(feeTwdShown)}" else "") +
                                 (when {
+                                    cash == a.id -> "。會從帳戶裡的現金${if (buy) "扣掉" else "收進"}（含手續費），不算收入或支出。"
                                     cashFx -> "。會從「${cashAcc?.name}」${if (buy) "扣掉" else "收進"}美金（含手續費），不算收入或支出。"
                                     cash != null -> "。會同時記一筆台幣轉帳，不算收入或支出（手續費除外）。"
                                     else -> "。只記買賣，不動其他帳戶餘額。"
                                 })
                         q > 0.0 && pr > 0.0 ->
                             "金額 ${formatMoney(amount)}" + (if (fe > 0) "＋手續費 ${formatMoney(fe)}" else "") +
-                                (if (cash != null) "。會同時記一筆轉帳，不算收入或支出（手續費除外）。" else "。只記買賣，不動其他帳戶餘額。")
+                                (if (cash == a.id) "。會從帳戶裡的現金${if (buy) "扣掉" else "收進"}（含手續費），不算收入或支出。" else if (cash != null) "。會同時記一筆轉帳，不算收入或支出（手續費除外）。" else "。只記買賣，不動其他帳戶餘額。")
                         else -> "輸入股數和單價"
                     },
                     style = MaterialTheme.typography.bodySmall, color = cute.sub,

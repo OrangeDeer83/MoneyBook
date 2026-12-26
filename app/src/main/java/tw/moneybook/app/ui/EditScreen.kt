@@ -122,6 +122,7 @@ import tw.moneybook.app.isForeign
 import tw.moneybook.app.parseFx
 import tw.moneybook.app.rateOf
 import tw.moneybook.app.rateText
+import tw.moneybook.app.shownBalances
 import tw.moneybook.app.twdToFx
 import tw.moneybook.app.MoneyViewModel
 import tw.moneybook.app.TxType
@@ -785,7 +786,7 @@ fun EditScreen(
             if (type == TxType.TRANSFER) {
                 // 買賣外幣時多一列「收到」的輸入，各列縮小一點；螢幕還是放不下就可以往下捲
                 val tight = (plan.mode == FxMode.BUY || plan.mode == FxMode.SELL) && fxAcc != null
-                val tbal = remember(d) { d.balances() }
+                val tbal = remember(d) { d.shownBalances() }
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(if (tight) 6.dp else 10.dp)) {
                     AccountPick("從", accId?.let { d.accMap[it] }?.let { accLabel(it) } ?: "選擇帳戶", compact = tight,
                         balance = accId?.let { d.accMap[it] }?.let { it.fmt(tbal[it.id] ?: 0L) }) { dialog = "from" }
@@ -1613,7 +1614,7 @@ fun EditScreen(
         }
         "from", "to" -> {
             val isTo = dialog == "to"
-            val bal = remember(d) { d.balances() }
+            val bal = remember(d) { d.shownBalances() }
             AlertDialog(
                 onDismissRequest = { dialog = "" },
                 title = { Text(if (isTo) "轉入帳戶" else "選擇帳戶") },

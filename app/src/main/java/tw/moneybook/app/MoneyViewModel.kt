@@ -807,6 +807,7 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * 記一筆買賣。cashAccountId 不是 null 時，同時記一筆銀行 ⇄ 投資帳戶的轉帳：
      * 買進＝銀行轉到投資帳戶（手續費算在轉帳上，會算進支出）；賣出＝投資帳戶轉回銀行（收入扣掉手續費）。
+     * cashAccountId 是投資帳戶自己＝用帳戶裡的現金。
      */
     fun saveTrade(
         accountId: Long, symbol: String, name: String, day: Long,

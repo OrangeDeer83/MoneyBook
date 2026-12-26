@@ -57,7 +57,11 @@ import tw.moneybook.app.Account
 import tw.moneybook.app.AccountType
 import tw.moneybook.app.MoneyViewModel
 import tw.moneybook.app.ReimbPay
+import tw.moneybook.app.autoValued
+import tw.moneybook.app.countsIn
 import tw.moneybook.app.flowFor
+import tw.moneybook.app.hasCash
+import tw.moneybook.app.worthOf
 import tw.moneybook.app.Currencies
 import tw.moneybook.app.cur
 import tw.moneybook.app.fmt
@@ -178,8 +182,11 @@ fun AccountDetailScreen(
     }
     LaunchedEffect(month) { vm.accMonths[accountId] = month }
     val balance = remember(d) { d.balances()[a.id] ?: 0L }
-    // 這個帳戶相關的記錄（所有帳本）
-    val all = d.txns.filter { it.accountId == a.id || it.toAccountId == a.id || it.items.any { i -> i.pays.any { pay -> pay.accountId == a.id } } }
+    // 投資帳戶：總值自動算（持股市值，有放現金的再加現金），見 InvestCash.kt
+    val auto = d.autoValued(a)
+    // 這個帳戶相關的記錄（所有帳本）；有放現金的投資帳戶只列現金的進出（從別的帳戶付款的買賣在上面的買賣記錄）
+    val related = d.txns.filter { it.accountId == a.id || it.toAccountId == a.id || it.items.any { i -> i.pays.any { pay -> pay.accountId == a.id } } }
+    val all = if (a.hasCash) related.filter { d.countsIn(it, a) } else related
     // 信用卡指定入帳到下個月的，在下個月的明細顯示（見 accountMonthFor）
     val monthList = all.filter { it.accountMonthFor(a) == month }
     // 這個帳戶這個月收到的報銷款（每一筆收款各算一筆）
@@ -231,11 +238,16 @@ fun AccountDetailScreen(
                         AccountIcon(a, 48.dp)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(a.type.label, style = MaterialTheme.typography.labelMedium, color = cute.sub)
+                            val worth = if (auto) d.worthOf(a, balance) ?: 0L else balance
+                            Text(if (auto) "帳戶總值" else a.type.label, style = MaterialTheme.typography.labelMedium, color = cute.sub)
                             Text(
-                                a.fmt(balance),
+                                if (auto) formatMoney(worth) else a.fmt(balance),
                                 style = MaterialTheme.typography.headlineMedium,
-                                color = if (balance < 0) cute.expense else cute.ink,
+                                color = if (worth < 0) cute.expense else cute.ink,
+                            )
+                            if (auto) Text(
+                                if (a.hasCash) "自動算：持股市值＋現金" else "自動算：持股市值",
+                                style = MaterialTheme.typography.bodySmall, color = cute.sub,
                             )
                         }
                         SoftIconButton("vec:pencil", "編輯", { editing = true })
@@ -245,8 +257,11 @@ fun AccountDetailScreen(
                         Spacer(Modifier.height(4.dp))
                         Text(gl.text, style = MaterialTheme.typography.bodySmall, color = if (gl.over) cute.expense else cute.income)
                     }
-                    Spacer(Modifier.height(10.dp))
-                    SoftButton("更新餘額", { adjusting = true }, Modifier.fillMaxWidth())
+                    // 自動算的投資帳戶不用更新餘額（現金在下面的「更新現金」改）
+                    if (!auto) {
+                        Spacer(Modifier.height(10.dp))
+                        SoftButton("更新餘額", { adjusting = true }, Modifier.fillMaxWidth())
+                    }
                     // 這個帳戶有外幣刷卡還沒請款：提醒（點進去看清單、填實際金額）
                     val fxHere = d.fxPendingList().filter { it.accountId == a.id }
                     if (fxHere.isNotEmpty()) {
@@ -281,14 +296,15 @@ fun AccountDetailScreen(
                             )
                         }
                     }
-                    if (a.isForeign) {
+                    // 投資帳戶裡放外幣現金：平常不顯示匯率，還沒有匯率（現金算不進總值）才出現
+                    if (a.isForeign && (!a.hasCash || d.rateOf(a.currency) == null)) {
                         val rate = d.rateOf(a.currency)
                         val manual = d.rates.any { it.code == a.currency }
                         val twdv = d.twdValue(a, balance)
                         val avg = d.avgCost(a)
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            if (twdv != null) "約當 ${formatMoney(twdv)}" else "還沒有匯率，無法換算成台幣",
+                            if (twdv != null) "約當 ${formatMoney(twdv)}" else if (a.hasCash) "還沒有 ${a.currency} 的匯率，現金沒有算進總值" else "還沒有匯率，無法換算成台幣",
                             style = MaterialTheme.typography.bodyMedium,
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -310,7 +326,7 @@ fun AccountDetailScreen(
                                 compact = true,
                             )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (!a.hasCash) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             androidx.compose.material3.Button(onClick = { onFxTrade(a.id, true) }) { Text("買進 ${a.currency}") }
                             androidx.compose.material3.OutlinedButton(onClick = { onFxTrade(a.id, false) }) { Text("賣出 ${a.currency}") }
                         }
@@ -346,7 +362,7 @@ fun AccountDetailScreen(
                 item { CardBillCard(vm, a, onPayCard) }
             }
             if (a.type == AccountType.INVEST) {
-                item { InvestSection(vm, a) { onHolding(a.id, it) } }
+                item { InvestSection(vm, a, onDeposit = { onFxTrade(a.id, true) }, onAdjustCash = { adjusting = true }) { onHolding(a.id, it) } }
             }
             // 貸款：每月還款（使用者 12/8，草圖 ci-out/loan_inst.png ④）
             if (a.type == AccountType.LOAN) {
@@ -367,8 +383,8 @@ fun AccountDetailScreen(
                     }
                     Spacer(Modifier.weight(1f))
                     Column(horizontalAlignment = Alignment.End) {
-                        Text("流入 ${formatMoney(inflow)}", color = cute.income, style = MaterialTheme.typography.labelLarge)
-                        Text("流出 ${formatMoney(outflow)}", color = cute.expense, style = MaterialTheme.typography.labelLarge)
+                        Text("流入 ${a.fmt(inflow)}", color = cute.income, style = MaterialTheme.typography.labelLarge)
+                        Text("流出 ${a.fmt(outflow)}", color = cute.expense, style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
@@ -404,11 +420,11 @@ fun AccountDetailScreen(
                         SwipeRow(onDelete = { vm.deleteWithUndo(t.id) }) { TxnRow(d, t, signedFor = a.id, balance = running["t${t.id}"], highlight = t.id == accHl) { onEdit(t.id) } }
                     } else if (e.settle != null) {
                         val b = running[e.settle.runKey]
-                        SettleLineRow(d, e.settle, showAcc = false, balance = b?.let { "餘額 ${formatMoney(it)}" }, balanceNegative = (b ?: 0L) < 0)
+                        SettleLineRow(d, e.settle, showAcc = false, balance = b?.let { "餘額 ${a.fmt(it)}" }, balanceNegative = (b ?: 0L) < 0)
                     } else {
                         val r = e.recv!!
                         val b = running[r.runKey]
-                        ReimbRecvRow(d, r, showAcc = false, amount = a.fmt(r.pay.flowFor(a)), balance = b?.let { "餘額 ${formatMoney(it)}" }, balanceNegative = (b ?: 0L) < 0)
+                        ReimbRecvRow(d, r, showAcc = false, amount = a.fmt(r.pay.flowFor(a)), balance = b?.let { "餘額 ${a.fmt(it)}" }, balanceNegative = (b ?: 0L) < 0)
                     }
                 }
             }
@@ -588,15 +604,15 @@ private fun AdjustBalanceDialog(vm: MoneyViewModel, acc: Account, isCard: Boolea
                 .verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text("更新餘額・${acc.name}", style = MaterialTheme.typography.titleLarge, maxLines = 1)
-            Text("${if (day == today) "目前" else "那時候"}記錄的餘額：${money(current)}", color = cute.sub, style = MaterialTheme.typography.bodyMedium)
+            Text("更新${if (acc.hasCash) "現金" else "餘額"}・${acc.name}", style = MaterialTheme.typography.titleLarge, maxLines = 1)
+            Text("${if (day == today) "目前" else "那時候"}記錄的${if (acc.hasCash) "現金" else "餘額"}：${money(current)}", color = cute.sub, style = MaterialTheme.typography.bodyMedium)
             Column(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
                     .then(if (nv.on("target")) Modifier.border(2.dp, MaterialTheme.colorScheme.error, RoundedCornerShape(14.dp)) else Modifier)
                     .padding(horizontal = 8.dp, vertical = 4.dp),
                 horizontalAlignment = Alignment.End,
             ) {
-                Text("實際的餘額", style = MaterialTheme.typography.labelMedium, color = cute.sub, modifier = Modifier.fillMaxWidth())
+                Text(if (acc.hasCash) "實際的現金" else "實際的餘額", style = MaterialTheme.typography.labelMedium, color = cute.sub, modifier = Modifier.fillMaxWidth())
                 Text(
                     shown, style = MaterialTheme.typography.headlineMedium, maxLines = 1,
                     color = if ((target ?: 0L) < 0L || expr == "-") cute.expense else cute.ink,

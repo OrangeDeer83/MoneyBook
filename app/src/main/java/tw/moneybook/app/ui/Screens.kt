@@ -322,8 +322,10 @@ fun TxnRow(d: AppData, t: Txn, signedFor: Long? = null, balance: Long? = null, h
     // 有欠款的那一筆：帳戶寫在分配那行小字裡，不另外用膠囊
     val showAcc = acc != null && d.accounts.size > 1 && signedFor == null && !t.isDebt
     if (t.adjust) {
-        title = androidx.compose.ui.text.AnnotatedString("餘額調整")
-        emoji = "img:ui_ledger"
+        // 用投資帳戶裡的現金買賣股票（備註寫買賣什麼）
+        val tr = d.tradeByTxn[t.id]
+        title = androidx.compose.ui.text.AnnotatedString(if (tr == null) "餘額調整" else if (tr.buy) "買進股票" else "賣出股票")
+        emoji = if (tr == null) "img:ui_ledger" else "img:extra_gold"
         color = 5
         if (showAcc) chips.add(acc!!.name)
     } else if (t.type == TxType.TRANSFER) {

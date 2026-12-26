@@ -69,10 +69,10 @@ fun saveAccountTo(d: AppData, id: Long?, a: Account): AppData {
     fun others(list: List<Account>, selfId: Long) =
         if (mine.isEmpty()) list else list.map { o -> if (o.id != selfId && o.cardNos.any { it.digits in mine }) o.copy(cardNos = o.cardNos.filter { it.digits !in mine }) else o }
     return if (id == null) {
-        val n = a.copy(id = d.nextId, order = (d.accounts.maxOfOrNull { it.order } ?: 0) + 1)
+        val n = a.withCashStart(null, d.nextId).copy(id = d.nextId, order = (d.accounts.maxOfOrNull { it.order } ?: 0) + 1)
         d.copy(accounts = others(d.accounts, n.id) + n, nextId = d.nextId + 1)
     } else {
-        d.copy(accounts = others(d.accounts.map { if (it.id == id) a.copy(id = id, order = it.order) else it }, id))
+        d.copy(accounts = others(d.accounts.map { if (it.id == id) a.withCashStart(it, d.nextId).copy(id = id, order = it.order) else it }, id))
     }
 }
 
