@@ -16,7 +16,7 @@ import kotlin.math.abs
  *   初始欠款是 0，要到帳戶頁用「更新餘額」填目前欠款（負數）
  * - 更新餘額、更新欠款、收益、虧損、借出、收回、報銷入帳：只改餘額，不算收入或支出（餘額調整）
  * - 外幣用檔案裡的匯率換成 NT$，原幣金額寫進備註
- * - 報銷欄的金額換成已報銷（對象留白）；手續費為負數代表優惠
+ * - 報銷欄（新一點的版本欄名是「退款&報銷」）的金額換成已報銷（對象留白）；手續費為負數代表優惠
  */
 object LegacyImport {
     data class Summary(
@@ -76,6 +76,12 @@ object LegacyImport {
         return listOf("類型", "記帳時間", "交易帳戶", "一級分類", "交易金額").all { it in h }
     }
 
+    /** 報銷金額在哪一欄：舊版叫「報銷」，新版和退款合成一欄「退款&報銷」；都沒有是 -1 */
+    private fun reimbCol(h: List<String>): Int {
+        val names = h.map { it.replace("＆", "&").replace(" ", "") }
+        return names.indexOf("退款&報銷").takeIf { it >= 0 } ?: names.indexOf("報銷")
+    }
+
     private val adjustTops = setOf("更新餘額", "更新欠款", "收益", "虧損", "借出", "收回")
 
     private val icons = mapOf(
@@ -117,7 +123,7 @@ object LegacyImport {
         fun col(name: String) = h.indexOf(name)
         val cType = col("類型"); val cTime = col("記帳時間"); val cAcc = col("交易帳戶"); val cBook = col("交易帳本")
         val cCur = col("貨幣符號"); val cAmt = col("交易金額"); val cTop = col("一級分類"); val cSub = col("二級分類")
-        val cTags = col("交易標籤"); val cNote = col("備註"); val cReimb = col("報銷"); val cFee = col("手續費"); val cRate = col("匯率")
+        val cTags = col("交易標籤"); val cNote = col("備註"); val cReimb = reimbCol(h); val cFee = col("手續費"); val cRate = col("匯率")
 
         // ── 讀成中間格式 ──
         val list = ArrayList<Row>()

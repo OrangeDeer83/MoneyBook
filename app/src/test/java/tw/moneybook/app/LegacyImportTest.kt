@@ -117,6 +117,33 @@ class LegacyImportTest {
         assertEquals(215L, e.spent)             // 只算自己負擔的部分
     }
 
+    /** 新一點的匯出檔：報銷和退款合成一欄「退款&報銷」，欄位順序也不一樣（12/14 測試者的檔案） */
+    @Test
+    fun combinedRefundAndReimbursementColumnIsRead() {
+        val h = "類型,記帳時間,交易帳戶,交易帳本,貨幣符號,交易金額,一級分類,二級分類,交易標籤,備註,%s,收回,歸還,手續費,匯率"
+        val body = listOf(
+            "支出,2026-12-01 09:00:00,錢包,日常,NT$,-890,娛樂,住宿,/,訂房,445,,,,1.0",
+            "收入,2026-12-02 09:00:00,錢包,日常,NT$,445,報銷,報銷,/,,,,,,1.0",
+            // 報銷回來的比付的多：最多算到實付
+            "支出,2026-12-03 09:00:00,錢包,日常,NT$,-154,吃喝,晚餐,/,聚餐,200,,,,1.0",
+            // 借出、收回：收回欄只是附註，錢是另外一列
+            "支出,2026-12-04 09:00:00,錢包,日常,NT$,-227,借出,借出,/,,,227,,,1.0",
+            "收入,2026-12-05 09:00:00,錢包,日常,NT$,227,收回,收回,/,,,,,,1.0",
+        )
+        for (name in listOf("退款&報銷", "退款＆報銷", "退款 & 報銷")) {
+            val d = LegacyImport.convert(Defaults.create(), (listOf(h.format(name)) + body).joinToString("\n"))!!.data
+            val room = d.txns.single { it.note == "訂房" }
+            assertEquals(name, 445L, room.reimbAmount)
+            assertEquals(2, room.reimb)
+            assertEquals(445L, room.spent)
+            assertEquals(0L, d.txns.single { it.note == "聚餐" }.spent)
+            assertEquals(445L, d.txns.expenseSum())
+            assertEquals(0L, d.txns.incomeSum())
+            // 餘額和舊 App 一樣
+            assertEquals(-890L + 445 - 154, d.balances()[d.accounts.single { it.name == "錢包" }.id])
+        }
+    }
+
     @Test
     fun negativeFeeIsDiscountAndPositiveFeeIsKept() {
         val d = convert().data

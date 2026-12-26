@@ -19,7 +19,7 @@
 
 ## 匯入轉換（12/14）
 
-- [ ] App 內建的舊 App 匯入（`LegacyImport`）只認「報銷」欄，這種匯出檔的欄名是「退款&報銷」（還多了「收回」「歸還」），報銷資料會不見。12/14 用 `.claude/skills/convert-import` 轉換時發現，要不要讓 App 也認得「退款&報銷」待使用者決定
+- [x] App 內建的舊 App 匯入（`LegacyImport`）也認得「退款&報銷」欄（12/26 使用者同意；`LegacyImportTest`）。用測試者的檔案確認過意思跟「報銷」欄一樣：49 筆的合計剛好等於 49 筆「報銷入帳」；「收回」欄只是借出那筆的附註，收回的錢有自己的一列，不用讀
 - [ ] `convert-import` skill（`.claude/skills/convert-import/`）還沒 commit（使用者 12/14 說先不用）
 
 ## 等使用者在手機上確認
