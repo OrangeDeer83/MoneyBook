@@ -364,6 +364,10 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
     /** 這筆轉帳連動的買賣；不是連動的轉帳回傳 null */
     fun linkedTradeOf(txnId: Long): Trade? = data.trades.firstOrNull { it.txnId == txnId }
 
+    /** 這筆收入是記現金股利時一起記的（一樣歸股利管，不能直接改或單獨刪）；openDivEdit 是要開修改視窗的股利 id */
+    fun linkedDivOf(txnId: Long): Dividend? = data.divByTxn[txnId]
+    var openDivEdit by mutableStateOf<Long?>(null)
+
     /** 剛存好（新增或修改）的那一筆：列表頁回來時把它捲到畫面中間，捲完就清掉 */
     var savedTxnId by mutableStateOf<Long?>(null)
 
@@ -751,7 +755,7 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
     /** 刪除一筆，並提供「復原」 */
     fun deleteWithUndo(id: Long, askInst: Boolean = true) { Money.shown {
         // 連動的轉帳要和買賣一起刪：先問
-        if (linkedTradeOf(id) != null) {
+        if (linkedTradeOf(id) != null || linkedDivOf(id) != null) {
             linkedDeleteAsk = id
             return
         }
@@ -1150,6 +1154,37 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
         })
     }
 
+    /** 記一筆股利，或修改（v.id 不是 0）；cashId 是現金股利存進的帳戶（見 withDividendSaved）。成功回傳 true */
+    fun saveDividend(v: Dividend, cashId: Long?): Boolean {
+        val after = data.withDividendSaved(v, cashId)
+        if (after == null) {
+            toast("改完持股會變成負的，或數值不對")
+            return false
+        }
+        commit(after)
+        toast(
+            if (v.id != 0L) "已修改這筆股利"
+            else if (v.stock) "已記錄 ${v.symbol} 股票股利 +${qtyText(v.qty)} 股"
+            else "已記錄 ${v.symbol} 股利 ${formatMoney(v.netTwd)}"
+        )
+        return true
+    }
+
+    /** 刪除一筆股利（一起記的收入也刪），可以復原 */
+    fun deleteDividend(id: Long) {
+        val d = data
+        val v = d.dividends.firstOrNull { it.id == id } ?: return
+        val linked = v.txnId?.let { d.txnMap[it] }
+        commit(d.withDividendRemoved(id) ?: return)
+        _messages.tryEmit(UiMsg("已刪除這筆股利", "復原") {
+            val now = data
+            if (now.dividends.none { it.id == v.id }) commit(now.copy(
+                dividends = now.dividends + v,
+                txns = if (linked != null && now.txns.none { it.id == linked.id }) sortTxns(now.txns + linked) else now.txns,
+            ))
+        })
+    }
+
     /** 手動輸入某個代號今天的價格（同一天同代號只留最後一筆） */
     fun setPrice(symbol: String, price: Double, day: Long = LocalDate.now().toEpochDay(), currency: String = "") {
         if (price <= 0.0) return
@@ -1321,6 +1356,7 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
         commit(d.copy(
             txns = sortTxns(d.txns.map { map[it.id] ?: it }),
             trades = d.trades.map { tr -> tr.txnId?.let { map[it] }?.let { n -> if (n.day != tr.day) tr.copy(day = n.day) else tr } ?: tr },
+            dividends = d.dividends.map { v -> v.txnId?.let { map[it] }?.let { n -> if (n.day != v.day) v.copy(day = n.day) else v } ?: v },
         ))
         _messages.tryEmit(UiMsg(msg(news.size), "復原") {
             val now = data
@@ -1328,20 +1364,21 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
             if (back.isNotEmpty()) commit(now.copy(
                 txns = sortTxns(now.txns.map { back[it.id] ?: it }),
                 trades = now.trades.map { tr -> tr.txnId?.let { back[it] }?.let { o -> tr.copy(day = o.day) } ?: tr },
+                dividends = now.dividends.map { v -> v.txnId?.let { back[it] }?.let { o -> v.copy(day = o.day) } ?: v },
             ))
         })
         return news.size
     }
 
-    /** 多筆一起刪（使用者 12/25）：連動買賣的轉帳要和買賣一起刪，不在這裡刪；分期只刪選到的那幾期。可以復原 */
+    /** 多筆一起刪（使用者 12/25）：買賣、股利一起記的要和它們一起刪，不在這裡刪；分期只刪選到的那幾期。可以復原 */
     fun deleteMany(ids: Set<Long>): Int {
         val d = data
-        val linked = d.trades.mapNotNull { it.txnId }.toSet()
+        val linked = (d.trades.mapNotNull { it.txnId } + d.dividends.mapNotNull { it.txnId }).toSet()
         val all = d.txns.filter { it.id in ids }
         val del = all.filter { it.id !in linked }
-        val skip = skippedNote(all.size - del.size, "連動買賣的轉帳要一筆一筆刪")
+        val skip = skippedNote(all.size - del.size, "買賣股票、股利一起記的要一筆一筆刪")
         if (del.isEmpty()) {
-            toast("選的都是連動買賣的轉帳，要一筆一筆刪")
+            toast("選的都是買賣股票、股利一起記的，要一筆一筆刪")
             return 0
         }
         val delIds = del.map { it.id }.toSet()
@@ -1369,6 +1406,7 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
             d.copy(
                 txns = sortTxns(d.txns.map { if (it.id == id) it.copy(day = to) else it }),
                 trades = d.trades.map { if (it.txnId == id) it.copy(day = to) else it },
+                dividends = d.dividends.map { if (it.txnId == id) it.copy(day = to) else it },
             )
         }
         moveTo(day)
@@ -1551,7 +1589,7 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 有記錄在用的帳戶不能刪，改成隱藏 */
     fun deleteAccount(id: Long) {
-        val used = data.txns.any { it.accountId == id || it.toAccountId == id } || data.trades.any { it.accountId == id } || data.subs.any { it.accountId == id }
+        val used = data.txns.any { it.accountId == id || it.toAccountId == id } || data.trades.any { it.accountId == id } || data.dividends.any { it.accountId == id } || data.subs.any { it.accountId == id }
         if (used) {
             update { d -> d.copy(accounts = d.accounts.map { if (it.id == id) it.copy(hidden = true) else it }) }
             toast("這個帳戶還有記錄，已改為隱藏")

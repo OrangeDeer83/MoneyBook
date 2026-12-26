@@ -266,7 +266,7 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
 
     // 點某一筆記錄修改：買賣連動的轉帳不能直接改（要到投資帳戶改那一筆買賣），先彈出提示
     fun editTxn(id: Long) {
-        if (vm.linkedTradeOf(id) != null) vm.linkedEditAsk = id else openEdit(Route.Edit(id))
+        if (vm.linkedTradeOf(id) != null || vm.linkedDivOf(id) != null) vm.linkedEditAsk = id else openEdit(Route.Edit(id))
     }
 
     // 點明細裡的一次收款／還款（使用者 12/26，草圖 ci-out/records.png ④）：打開那個人的紀錄、展開這一次。
@@ -600,7 +600,23 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
         // 買賣連動的轉帳：點進去改 → 提示去改買賣；左滑刪除 → 問要不要連買賣一起刪
         vm.linkedEditAsk?.let { tid ->
             val tr = vm.linkedTradeOf(tid)
-            if (tr == null) {
+            val dv = vm.linkedDivOf(tid)
+            if (dv != null) {
+                AlertDialog(
+                    onDismissRequest = { vm.linkedEditAsk = null },
+                    title = { Text("股利的收入") },
+                    text = { Text("這筆收入是記「${dv.symbol} 股利」時一起記的。\n金額、日期、帳戶都跟著股利走，要修改請到投資帳戶的買賣與股利記錄。") },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            vm.linkedEditAsk = null
+                            vm.openDivEdit = dv.id
+                            val route = Route.Page("account:${dv.accountId}")
+                            if (stack.lastOrNull { it !is Route.Edit } != route) pushBase(route)
+                        }) { Text("前往修改") }
+                    },
+                    dismissButton = { TextButton(onClick = { vm.linkedEditAsk = null }) { Text("取消") } },
+                )
+            } else if (tr == null) {
                 vm.linkedEditAsk = null
             } else {
                 // 用投資帳戶自己的現金買賣時，連動的不是轉帳
@@ -609,7 +625,7 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
                     onDismissRequest = { vm.linkedEditAsk = null },
                     title = { Text("買賣連動的$what") },
                     text = {
-                        Text("這筆${what}是「${if (tr.buy) "買進" else "賣出"} ${tr.symbol}」時一起記的。\n金額、手續費、日期、帳戶都跟著買賣走，要修改請到投資帳戶的買賣記錄。")
+                        Text("這筆${what}是「${if (tr.buy) "買進" else "賣出"} ${tr.symbol}」時一起記的。\n金額、手續費、日期、帳戶都跟著買賣走，要修改請到投資帳戶的買賣與股利記錄。")
                     },
                     confirmButton = {
                         TextButton(onClick = {
@@ -627,7 +643,20 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
         }
         vm.linkedDeleteAsk?.let { tid ->
             val tr = vm.linkedTradeOf(tid)
-            if (tr == null) {
+            val dv = vm.linkedDivOf(tid)
+            if (dv != null) {
+                AlertDialog(
+                    onDismissRequest = { vm.linkedDeleteAsk = null },
+                    title = { Text("股利的收入") },
+                    text = { Text("這筆收入是記「${dv.symbol} 股利」時一起記的。\n刪除會連同那筆股利一起刪掉，已領股利、含股利的報酬率會跟著變（可以復原）。") },
+                    confirmButton = {
+                        TextButton(onClick = { vm.linkedDeleteAsk = null; vm.deleteDividend(dv.id) }) {
+                            Text("一起刪除", color = LocalCute.current.expense)
+                        }
+                    },
+                    dismissButton = { TextButton(onClick = { vm.linkedDeleteAsk = null }) { Text("取消") } },
+                )
+            } else if (tr == null) {
                 vm.linkedDeleteAsk = null
             } else {
                 // 用投資帳戶自己的現金買賣時，連動的不是轉帳

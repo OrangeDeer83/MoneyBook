@@ -386,6 +386,8 @@ data class AppData(
     /** 投資帳戶的買賣記錄與價格（舊資料沒有這兩個欄位，就是空的） */
     val trades: List<Trade> = emptyList(),
     val prices: List<PriceSnap> = emptyList(),
+    /** 股息、股利（見 Dividend.kt）；舊資料沒有這個欄位 */
+    val dividends: List<Dividend> = emptyList(),
     /** 分帳結清（見 Settle.kt），舊資料沒有這個欄位 */
     val settles: List<Settle> = emptyList(),
     /** 免除（別人不用還我、我不用還別人，見 Waive.kt），舊資料沒有這個欄位 */
@@ -414,6 +416,8 @@ data class AppData(
     val txnMap: Map<Long, Txn> by lazy { txns.associateBy { it.id } }
     /** 買賣一起記的那筆記錄 id → 買賣 */
     val tradeByTxn: Map<Long, Trade> by lazy { trades.filter { it.txnId != null }.associateBy { it.txnId!! } }
+    /** 收現金股利時一起記的那筆收入 id → 股利 */
+    val divByTxn: Map<Long, Dividend> by lazy { dividends.filter { it.txnId != null }.associateBy { it.txnId!! } }
     /** 有買賣記錄的投資帳戶 id → 現在的持股市值（台幣）；全部賣光是 0 */
     val stockValues: Map<Long, Long> by lazy {
         val pos = if (trades.isEmpty()) emptyList() else portfolio().positions

@@ -84,8 +84,7 @@ fun AppData.investSeries(
     days: List<Long>, accountIds: Set<Long>? = null, symbol: String? = null,
     today: Long = LocalDate.now().toEpochDay(),
 ): List<InvestPoint> {
-    val ts = trades.filter { (accountIds == null || it.accountId in accountIds) && (symbol == null || it.symbol == symbol) }
-        .sortedWith(compareBy({ it.day }, { it.id }))
+    val ts = holdingEvents { a, s -> (accountIds == null || a in accountIds) && (symbol == null || s == symbol) }
     val snaps = prices.groupBy { it.symbol to it.currency }.mapValues { (_, v) -> v.sortedBy { it.day } }
     val rateList = (rateHist + rates).groupBy { it.code }.mapValues { (_, v) -> v.sortedBy { it.day } }
     class St(val symbol: String) {
@@ -102,7 +101,14 @@ fun AppData.investSeries(
     val now = HashMap<String, Double?>()
     return days.sorted().map { day ->
         while (k < ts.size && ts[k].day <= day) {
-            val t = ts[k++]
+            val e = ts[k++]
+            val v = e.div
+            if (v != null) {
+                // 股票股利只多股數（成本、投入的錢都不變）；現金股利不影響現值與成本
+                if (v.stock) st.getOrPut(v.accountId to v.symbol) { St(v.symbol).apply { currency = v.currency } }.qty += v.qty
+                continue
+            }
+            val t = e.trade!!
             val s = st.getOrPut(t.accountId to t.symbol) { St(t.symbol) }
             val r = if (t.currency.isNotEmpty() && t.rate > 0.0) t.rate else 1.0
             s.currency = t.currency

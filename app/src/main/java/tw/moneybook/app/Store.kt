@@ -123,6 +123,15 @@ object Codec {
                 )
             }
         })
+        if (d.dividends.isNotEmpty()) root.put("dividends", JSONArray().apply {
+            d.dividends.forEach { v ->
+                put(
+                    JSONObject().put("id", v.id).put("accountId", v.accountId).put("symbol", v.symbol).put("name", v.name)
+                        .put("day", v.day).put("stock", v.stock).put("qty", v.qty).put("perShare", v.perShare)
+                        .put("gross", v.gross).put("fee", v.fee).put("currency", v.currency).put("rate", v.rate).put("txnId", nullable(v.txnId))
+                )
+            }
+        })
         root.put("prices", JSONArray().apply {
             d.prices.forEach { p ->
                 // 收盤價很多筆：close 只有 true 才寫，檔案小一點
@@ -321,6 +330,23 @@ object Codec {
                 rate = o.optDouble("rate", 0.0),
             )
         }
+        val dividends = objects(root.optJSONArray("dividends")) { o ->
+            Dividend(
+                id = o.getLong("id"),
+                accountId = o.getLong("accountId"),
+                symbol = o.getString("symbol"),
+                name = o.optString("name", ""),
+                day = o.getLong("day"),
+                stock = o.optBoolean("stock", false),
+                qty = o.optDouble("qty", 0.0),
+                perShare = o.optDouble("perShare", 0.0),
+                gross = o.optDouble("gross", 0.0),
+                fee = o.optDouble("fee", 0.0),
+                currency = o.optString("currency", ""),
+                rate = o.optDouble("rate", 0.0),
+                txnId = o.optLongOrNull("txnId"),
+            )
+        }
         val prices = objects(root.optJSONArray("prices")) { o ->
             PriceSnap(o.getString("symbol"), o.getLong("day"), o.optDouble("price", 0.0), o.optString("currency", ""), o.optBoolean("close", false))
         }
@@ -410,7 +436,7 @@ object Codec {
         val instLogs = InstLogCodec.fromJson(root.optJSONArray("instLogs"))
         val goals = GoalCodec.fromJson(root.optJSONArray("goals"))
         val maxId = (listOf(GoalCodec.maxId(goals)) + books.map { it.id } + accounts.map { it.id } + categories.map { it.id } +
-            txns.map { it.id } + templates.map { it.id } + trades.map { it.id } + settles.map { it.id } + waives.map { it.id } + subs.map { it.id } + preorders.map { it.id } + widgetLayouts.map { it.id } + instLogs.map { it.id }).maxOrNull() ?: 0L
+            txns.map { it.id } + templates.map { it.id } + trades.map { it.id } + dividends.map { it.id } + settles.map { it.id } + waives.map { it.id } + subs.map { it.id } + preorders.map { it.id } + widgetLayouts.map { it.id } + instLogs.map { it.id }).maxOrNull() ?: 0L
         return AppData(
             books = books,
             accounts = accounts,
@@ -421,6 +447,7 @@ object Codec {
             prefs = prefs,
             nextId = maxOf(root.optLong("nextId", 1L), maxId + 1),
             trades = trades,
+            dividends = dividends,
             prices = prices,
             rates = rates,
             rateHist = rateHist,

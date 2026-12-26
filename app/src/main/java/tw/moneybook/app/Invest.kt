@@ -53,10 +53,16 @@ data class Position(
     val rate: Double = 1.0,
     /** 每股平均成本（用單價的幣別；美股是美金） */
     val avgPrice: Double = 0.0,
+    /** 這一檔領過的現金股利（台幣，全部） */
+    val dividend: Long = 0L,
+    /** 其中還持有的股份領的（賣掉一部分時按比例扣掉），算含股利的報酬率用 */
+    val divHeld: Long = 0L,
 ) {
     val value: Long get() = (qty * price * rate).roundToLong()
     val gain: Long get() = value - cost
     val gainPct: Double get() = if (cost > 0L) gain.toDouble() / cost else 0.0
+    /** 含股利的報酬率 */
+    val totalPct: Double get() = if (cost > 0L) (gain + divHeld).toDouble() / cost else 0.0
 }
 
 /** 一個投資帳戶（或全部帳戶）的持股總覽 */
@@ -64,6 +70,8 @@ data class Portfolio(
     val positions: List<Position>,
     /** 已經賣掉的部分實現的損益（賣出收入扣手續費，減掉當初的成本） */
     val realized: Long,
+    /** 領過的現金股利（台幣，賣光的也算） */
+    val dividend: Long = 0L,
 ) {
     val value: Long get() = positions.sumOf { it.value }
     val cost: Long get() = positions.sumOf { it.cost }
@@ -105,7 +113,7 @@ fun AppData.priceTargets(today: Long, accountId: Long? = null): List<PriceTarget
     val list = trades.filter { accountId == null || it.accountId == accountId }.sortedWith(compareBy({ it.day }, { it.id }))
     return list.groupBy { it.symbol }.map { (sym, ts) ->
         // 每個帳戶分開算剩下幾股，有一個帳戶還有就算持有中
-        val held = ts.groupBy { it.accountId }.values.any { g -> g.sumOf { if (it.buy) it.qty else -it.qty } > EPS }
+        val held = ts.map { it.accountId }.distinct().any { sharesAt(it, sym, Long.MAX_VALUE) > EPS }
         val last = ts.last()
         PriceTarget(
             symbol = sym, market = ts.lastOrNull { it.market.isNotBlank() }?.market ?: "", currency = last.currency,
@@ -120,6 +128,7 @@ private const val EPS = 1e-9
 /**
  * 依買賣記錄算出持股，成本用平均成本法：
  * 買進：成本 += 數量 × 價格 + 手續費；賣出：照比例扣掉成本，賣出收入扣手續費後減掉那部分成本就是已實現損益。
+ * 股票股利只加股數、成本不變；現金股利不影響成本，另外加總。
  * 價格用最新的一筆：手動／抓到的價格，或最後一筆成交價，看哪個日期比較新。
  */
 fun AppData.portfolio(accountId: Long? = null): Portfolio {
@@ -137,11 +146,27 @@ fun AppData.portfolio(accountId: Long? = null): Portfolio {
         var costNative = 0.0     // 單價幣別（美股是美金）
         var lastPrice = 0.0
         var lastDay = Long.MIN_VALUE
+        var div = 0L
+        var divHeld = 0.0
     }
     val m = LinkedHashMap<Pair<Long, String>, Acc>()
     var realized = 0.0
-    for (t in trades.sortedWith(compareBy({ it.day }, { it.id }))) {
-        if (accountId != null && t.accountId != accountId) continue
+    var dividend = 0L
+    for (e in holdingEvents { a, _ -> accountId == null || a == accountId }) {
+        val v = e.div
+        if (v != null) {
+            val a = m.getOrPut(v.accountId to v.symbol) { Acc(v.name).apply { currency = v.currency } }
+            if (v.stock) a.qty += v.qty
+            else {
+                val got = v.netTwd
+                dividend += got
+                a.div += got
+                // 領的時候已經賣掉一部分：只算還持有的那幾股領的
+                a.divHeld += if (a.qty <= EPS) 0.0 else if (v.qty > EPS) got * minOf(1.0, a.qty / v.qty) else got.toDouble()
+            }
+            continue
+        }
+        val t = e.trade!!
         val a = m.getOrPut(t.accountId to t.symbol) { Acc(t.name) }
         if (t.name.isNotBlank()) a.name = t.name
         if (t.market.isNotBlank()) a.market = t.market
@@ -160,6 +185,7 @@ fun AppData.portfolio(accountId: Long? = null): Portfolio {
             val out = if (a.qty > EPS) a.cost / a.qty * sold else 0.0
             val outNative = if (a.qty > EPS) a.costNative / a.qty * sold else 0.0
             realized += t.qty * t.price * r - t.fee - out
+            a.divHeld = if (a.qty - sold > EPS) a.divHeld * (1.0 - sold / a.qty) else 0.0
             a.cost -= out
             a.costNative -= outNative
             a.qty -= sold
@@ -178,9 +204,10 @@ fun AppData.portfolio(accountId: Long? = null): Portfolio {
             priceDay = if (useSnap) snap!!.day else a.lastDay,
             currency = a.currency, rate = rate,
             avgPrice = if (a.currency.isEmpty()) (if (a.qty > EPS) a.cost / a.qty else 0.0) else (if (a.qty > EPS) a.costNative / a.qty else 0.0),
+            dividend = a.div, divHeld = a.divHeld.roundToLong(),
         )
     }.sortedByDescending { it.value }
-    return Portfolio(list, realized.roundToLong())
+    return Portfolio(list, realized.roundToLong(), dividend)
 }
 
 /**
@@ -204,10 +231,17 @@ fun AppData.renameHolding(
         return moved.copy(currency = nc, rate = if (nc.isEmpty()) 0.0 else if (newRate > 0.0) newRate else t.rate)
     }
     val nt = trades.map { if (it.accountId == accountId && it.symbol == symbol) fix(it) else it }
+    val nd = dividends.map { v ->
+        if (v.accountId != accountId || v.symbol != symbol) v
+        else v.copy(symbol = ns, name = newName.trim()).let { x ->
+            if (newMarket.isBlank() || nc == v.currency) x
+            else x.copy(currency = nc, rate = if (nc.isEmpty() || v.stock) 0.0 else if (newRate > 0.0) newRate else v.rate)
+        }
+    }
     // 別的帳戶還有這個代號時，價格記錄是大家共用的，不動
     val usedElsewhere = trades.any { it.accountId != accountId && it.symbol == symbol }
     val np = if (usedElsewhere) prices else prices.map { if (it.symbol == symbol) it.copy(symbol = ns, currency = if (newMarket.isBlank()) it.currency else nc) else it }
-    return copy(trades = nt, prices = np)
+    return copy(trades = nt, prices = np, dividends = nd)
 }
 
 /** 快速加入庫存的一檔：代號、股數、每股成本（單價的幣別由市場決定）、市場 */
@@ -322,7 +356,8 @@ fun AppData.withTradeUpdated(
 ): AppData? {
     val old = trades.firstOrNull { it.id == id } ?: return null
     if (qty <= 0.0 || price <= 0.0) return null
-    val others = trades.filter { it.accountId == old.accountId && it.symbol == old.symbol && it.id != id }.sumOf { if (it.buy) it.qty else -it.qty }
+    val others = trades.filter { it.accountId == old.accountId && it.symbol == old.symbol && it.id != id }.sumOf { if (it.buy) it.qty else -it.qty } +
+        dividends.filter { it.stock && it.accountId == old.accountId && it.symbol == old.symbol }.sumOf { it.qty }
     if (others + (if (old.buy) qty else -qty) < -1e-9) return null
     val oldLink = old.txnId?.let { tid -> txns.firstOrNull { it.id == tid } }
     val fxTrade = old.currency.isNotEmpty() && rate > 0.0

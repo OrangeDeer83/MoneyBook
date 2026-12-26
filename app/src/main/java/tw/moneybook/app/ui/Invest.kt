@@ -54,6 +54,7 @@ import tw.moneybook.app.priceText
 import tw.moneybook.app.qtyText
 import tw.moneybook.app.tradeAmount
 import tw.moneybook.app.fmt
+import tw.moneybook.app.dividendSum
 import tw.moneybook.app.flowIn
 import tw.moneybook.app.hasCash
 import tw.moneybook.app.ownCash
@@ -104,6 +105,14 @@ internal fun PortfolioSummary(pf: tw.moneybook.app.Portfolio, cash: String? = nu
                 color = if (pf.realized >= 0L) cute.income else cute.expense,
             )
         }
+        if (pf.dividend > 0L) {
+            Spacer(Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("已領股利", style = MaterialTheme.typography.labelMedium, color = cute.sub)
+                Spacer(Modifier.weight(1f))
+                Text(gainText(pf.dividend, null), style = MaterialTheme.typography.bodyMedium, color = cute.income)
+            }
+        }
         if (cash != null) {
             Spacer(Modifier.height(6.dp))
             Box(Modifier.fillMaxWidth().height(1.dp).background(cute.soft))
@@ -119,6 +128,17 @@ internal fun PortfolioSummary(pf: tw.moneybook.app.Portfolio, cash: String? = nu
         }
         extra()
     }
+}
+
+/** 持股的「已領股利 NT$3,570・含股利 +15.5%」 */
+@Composable
+private fun DividendLine(p: Position) {
+    val pct = p.totalPct * 100
+    Text(
+        "已領股利 ${formatMoney(p.dividend)}" +
+            if (p.cost > 0L) "・含股利 ${if (pct >= 0.0) "+" else "−"}${String.format(java.util.Locale.US, "%.1f", kotlin.math.abs(pct))}%" else "",
+        style = MaterialTheme.typography.bodySmall, color = LocalCute.current.income,
+    )
 }
 
 /** 一筆買賣記錄（投資帳戶頁、持股頁共用）：往左滑刪除，點了修改 */
@@ -154,7 +174,7 @@ private fun TradeRow(vm: MoneyViewModel, t: Trade, onClick: () -> Unit) {
     }
 }
 
-/** 投資帳戶的持股區：總覽、投資成效、持股列表（點了打開持股頁）、買進／賣出、買賣記錄；有放現金的帳戶多了現金、存入現金、更新現金 */
+/** 投資帳戶的持股區：總覽、投資成效、持股列表（點了打開持股頁）、買進／賣出／記股利、買賣與股利記錄；有放現金的帳戶多了現金、存入現金、更新現金 */
 @Composable
 fun InvestSection(vm: MoneyViewModel, a: Account, onDeposit: () -> Unit = {}, onAdjustCash: () -> Unit = {}, onHolding: (String) -> Unit = {}) {
     val d = vm.data
@@ -162,12 +182,15 @@ fun InvestSection(vm: MoneyViewModel, a: Account, onDeposit: () -> Unit = {}, on
     val pf = remember(d) { d.portfolio(a.id) }
     val balance = remember(d) { d.balances()[a.id] ?: 0L }
     val trades = remember(d) { d.trades.filter { it.accountId == a.id }.sortedWith(compareByDescending<Trade> { it.day }.thenByDescending { it.id }) }
+    val divs = remember(d) { d.dividends.filter { it.accountId == a.id } }
+    val rows = remember(trades, divs) { holdingRows(trades, divs) }
     // 對話框：trade＝買進／賣出（tradeBuy 決定預設），price＝改現價
     var dialog by remember { mutableStateOf("") }
     var tradeBuy by remember { mutableStateOf(true) }
     var tradeSymbol by remember { mutableStateOf("") }
     // 點買賣記錄修改的那一筆
     var editTrade by remember { mutableStateOf<Trade?>(null) }
+    var editDiv by remember { mutableStateOf<tw.moneybook.app.Dividend?>(null) }
     // 從連動的轉帳「前往修改」過來：打開那一筆買賣的修改視窗
     LaunchedEffect(vm.openTradeEdit, trades) {
         val id = vm.openTradeEdit ?: return@LaunchedEffect
@@ -175,6 +198,14 @@ fun InvestSection(vm: MoneyViewModel, a: Account, onDeposit: () -> Unit = {}, on
         vm.openTradeEdit = null
         editTrade = t
         dialog = "tradeEdit"
+    }
+    // 從股利的那筆收入「前往修改」過來
+    LaunchedEffect(vm.openDivEdit, divs) {
+        val id = vm.openDivEdit ?: return@LaunchedEffect
+        val v = divs.firstOrNull { it.id == id } ?: return@LaunchedEffect
+        vm.openDivEdit = null
+        editDiv = v
+        dialog = "divEdit"
     }
 
     // 已同意上網抓價、而且這個帳戶有持股 3 天以上沒更新，打開這一頁時自動抓一次這個帳戶的（每個月就會有幾次價格當代表）
@@ -195,12 +226,7 @@ fun InvestSection(vm: MoneyViewModel, a: Account, onDeposit: () -> Unit = {}, on
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 CuteChip("買進", false, { tradeBuy = true; tradeSymbol = ""; dialog = "trade" })
                 CuteChip("賣出", false, { tradeBuy = false; tradeSymbol = pf.positions.firstOrNull()?.symbol ?: ""; dialog = "trade" })
-                if (a.hasCash) {
-                    CuteChip("存入現金", false, onDeposit)
-                    CuteChip("更新現金", false, onAdjustCash)
-                }
-                // 還沒有持股時，下面有大一點的「已經有股票了？」卡片，這裡不重複放
-                if (pf.positions.isNotEmpty()) CuteChip("快速加入庫存", false, { dialog = "quick" })
+                if (trades.isNotEmpty()) CuteChip("記股利", false, { dialog = "div" })
                 if (pf.positions.isNotEmpty()) {
                     CuteChip(
                         if (vm.fetching) "抓價中…" else "抓最新價格", false,
@@ -213,6 +239,12 @@ fun InvestSection(vm: MoneyViewModel, a: Account, onDeposit: () -> Unit = {}, on
                         },
                     )
                 }
+                if (a.hasCash) {
+                    CuteChip("存入現金", false, onDeposit)
+                    CuteChip("更新現金", false, onAdjustCash)
+                }
+                // 還沒有持股時，下面有大一點的「已經有股票了？」卡片，這裡不重複放
+                if (pf.positions.isNotEmpty()) CuteChip("快速加入庫存", false, { dialog = "quick" })
             }
         }
 
@@ -273,6 +305,7 @@ fun InvestSection(vm: MoneyViewModel, a: Account, onDeposit: () -> Unit = {}, on
                     "${qtyText(p.qty)} 股・均價 ${unitPrice(p.avgPrice, p.currency)} → 現價 ${unitPrice(p.price, p.currency)}",
                     style = MaterialTheme.typography.bodySmall, color = cute.sub,
                 )
+                if (p.dividend > 0L) DividendLine(p)
                 if (p.symbol in vm.priceFailed) {
                     Text("抓不到價格，目前用的是舊價格；請確認市場與代號，或點這一列手動輸入", style = MaterialTheme.typography.labelSmall, color = cute.expense)
                 }
@@ -296,10 +329,13 @@ fun InvestSection(vm: MoneyViewModel, a: Account, onDeposit: () -> Unit = {}, on
             )
         }
 
-        if (trades.isNotEmpty()) {
-            Text("買賣記錄", style = MaterialTheme.typography.labelLarge, color = cute.sub, modifier = Modifier.padding(start = 4.dp, top = 8.dp))
-            trades.take(30).forEach { t -> TradeRow(vm, t) { editTrade = t; dialog = "tradeEdit" } }
-            if (trades.size > 30) Text("只顯示最近 30 筆", style = MaterialTheme.typography.labelSmall, color = cute.sub, modifier = Modifier.padding(start = 4.dp))
+        if (rows.isNotEmpty()) {
+            Text("買賣與股利記錄", style = MaterialTheme.typography.labelLarge, color = cute.sub, modifier = Modifier.padding(start = 4.dp, top = 8.dp))
+            rows.take(30).forEach { r ->
+                r.trade?.let { t -> TradeRow(vm, t) { editTrade = t; dialog = "tradeEdit" } }
+                r.div?.let { v -> DividendRow(vm, v) { editDiv = v; dialog = "divEdit" } }
+            }
+            if (rows.size > 30) Text("只顯示最近 30 筆", style = MaterialTheme.typography.labelSmall, color = cute.sub, modifier = Modifier.padding(start = 4.dp))
         }
     }
 
@@ -311,6 +347,8 @@ fun InvestSection(vm: MoneyViewModel, a: Account, onDeposit: () -> Unit = {}, on
             onDismiss = { dialog = "" },
         )
         "quick" -> QuickHoldingsDialog(vm = vm, a = a, onClose = { dialog = "" })
+        "div" -> DividendDialog(vm, a, "", onDismiss = { dialog = "" })
+        "divEdit" -> editDiv?.let { v -> DividendDialog(vm, a, v.symbol, v, onDismiss = { dialog = "" }) }
         "tradeEdit" -> editTrade?.let { t ->
             TradeDialog(
                 vm = vm, a = a, held = pf.positions, initialBuy = t.buy, initialSymbol = t.symbol, edit = t,
@@ -413,7 +451,7 @@ fun FetchReportDialog(vm: MoneyViewModel) {
 
 /**
  * 一檔持股的頁面（投資帳戶頁點持股進來）：總覽（市值、股數、現價、均價、損益）、這一檔的投資成效、
- * 更新現價／編輯／買進／賣出，和這一檔的買賣記錄。已經賣光的也能看（只剩記錄和折線）。
+ * 更新現價／編輯／買進／賣出／記股利，和這一檔的買賣與股利記錄。已經賣光的也能看（只剩記錄和折線）。
  */
 @Composable
 fun HoldingScreen(vm: MoneyViewModel, accountId: Long, symbol: String, onBack: () -> Unit) {
@@ -429,10 +467,14 @@ fun HoldingScreen(vm: MoneyViewModel, accountId: Long, symbol: String, onBack: (
     val pf = remember(d) { d.portfolio(accountId) }
     val p = pf.positions.firstOrNull { it.symbol == sym }
     val trades = remember(d, sym) { d.trades.filter { it.accountId == accountId && it.symbol == sym }.sortedWith(compareByDescending<Trade> { it.day }.thenByDescending { it.id }) }
+    val divs = remember(d, sym) { d.dividends.filter { it.accountId == accountId && it.symbol == sym } }
+    val rows = remember(trades, divs) { holdingRows(trades, divs) }
     val name = p?.name ?: trades.firstOrNull()?.name ?: ""
+    val pfDiv = remember(divs) { d.dividendSum(setOf(accountId), sym) }
     var dialog by remember { mutableStateOf("") }
     var tradeBuy by remember { mutableStateOf(true) }
     var editTrade by remember { mutableStateOf<Trade?>(null) }
+    var editDiv by remember { mutableStateOf<tw.moneybook.app.Dividend?>(null) }
     SubPage(if (name.isNotBlank()) "$name $sym" else sym, onBack) {
         ChartPickArea(Modifier.fillMaxSize()) {
             androidx.compose.foundation.lazy.LazyColumn(
@@ -443,7 +485,10 @@ fun HoldingScreen(vm: MoneyViewModel, accountId: Long, symbol: String, onBack: (
                     CuteCard(Modifier.fillMaxWidth()) {
                         if (p == null) {
                             Text("這一檔已經賣光了", style = MaterialTheme.typography.titleMedium)
-                            Text("下面還留著買賣記錄和以前的成效。", style = MaterialTheme.typography.bodySmall, color = cute.sub)
+                            Text("下面還留著買賣與股利記錄和以前的成效。", style = MaterialTheme.typography.bodySmall, color = cute.sub)
+                            if (pfDiv > 0L) Text("已領股利 ${formatMoney(pfDiv)}", style = MaterialTheme.typography.bodySmall, color = cute.income)
+                            Spacer(Modifier.height(8.dp))
+                            ChipRow { CuteChip("記股利", false, { dialog = "div" }) }
                             return@CuteCard
                         }
                         Row(verticalAlignment = Alignment.Top) {
@@ -480,6 +525,7 @@ fun HoldingScreen(vm: MoneyViewModel, accountId: Long, symbol: String, onBack: (
                                 if (p.currency.isNotEmpty()) "・匯率 ${rateText(p.rate)}" else "",
                             style = MaterialTheme.typography.bodySmall, color = cute.sub,
                         )
+                        if (p.dividend > 0L) DividendLine(p)
                         if (p.symbol in vm.priceFailed) {
                             Text("抓不到價格，目前用的是舊價格；請確認市場與代號，或按「更新現價」手動輸入", style = MaterialTheme.typography.labelSmall, color = cute.expense)
                         }
@@ -489,15 +535,16 @@ fun HoldingScreen(vm: MoneyViewModel, accountId: Long, symbol: String, onBack: (
                             CuteChip("編輯", false, { dialog = "holding" })
                             CuteChip("買進", false, { tradeBuy = true; dialog = "trade" })
                             CuteChip("賣出", false, { tradeBuy = false; dialog = "trade" })
+                            CuteChip("記股利", false, { dialog = "div" })
                         }
                     }
                 }
-                if (trades.isNotEmpty()) {
+                if (rows.isNotEmpty()) {
                     item { InvestTrendCard(vm, "holding:$accountId:$sym", "這一檔的成效", setOf(accountId), sym, hideShort = true) }
-                    item { Text("這一檔的買賣記錄", style = MaterialTheme.typography.labelLarge, color = cute.sub, modifier = Modifier.padding(start = 4.dp, top = 8.dp)) }
-                    items(trades.size, key = { trades[it].id }) { i ->
-                        val t = trades[i]
-                        TradeRow(vm, t) { editTrade = t; dialog = "tradeEdit" }
+                    item { Text("這一檔的買賣與股利記錄", style = MaterialTheme.typography.labelLarge, color = cute.sub, modifier = Modifier.padding(start = 4.dp, top = 8.dp)) }
+                    items(rows.size, key = { rows[it].id }) { i ->
+                        rows[i].trade?.let { t -> TradeRow(vm, t) { editTrade = t; dialog = "tradeEdit" } }
+                        rows[i].div?.let { v -> DividendRow(vm, v) { editDiv = v; dialog = "divEdit" } }
                     }
                 }
             }
@@ -520,6 +567,8 @@ fun HoldingScreen(vm: MoneyViewModel, accountId: Long, symbol: String, onBack: (
             )
         }
         "trade" -> TradeDialog(vm = vm, a = a, held = pf.positions, initialBuy = tradeBuy, initialSymbol = sym, onDismiss = { dialog = "" })
+        "div" -> DividendDialog(vm, a, sym, onDismiss = { dialog = "" })
+        "divEdit" -> editDiv?.let { v -> DividendDialog(vm, a, v.symbol, v, onDismiss = { dialog = "" }) }
         "tradeEdit" -> editTrade?.let { t ->
             TradeDialog(vm = vm, a = a, held = pf.positions, initialBuy = t.buy, initialSymbol = t.symbol, edit = t, onDismiss = { dialog = "" })
         }
@@ -527,7 +576,7 @@ fun HoldingScreen(vm: MoneyViewModel, accountId: Long, symbol: String, onBack: (
 }
 
 /** 單價文字：外幣前面加幣別符號（US$500.00），台幣維持原樣（120.50） */
-private fun unitPrice(price: Double, currency: String): String =
+internal fun unitPrice(price: Double, currency: String): String =
     if (currency.isEmpty()) (if (tw.moneybook.app.Money.twd == "$") "" else tw.moneybook.app.Money.twd) + priceText(price)
     else Currencies.of(currency).symbol + priceText(price)
 

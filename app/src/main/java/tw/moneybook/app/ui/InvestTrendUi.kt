@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import tw.moneybook.app.divReturn
 import tw.moneybook.app.AccountType
 import tw.moneybook.app.InvestPoint
 import tw.moneybook.app.InvestRanges
@@ -122,6 +123,12 @@ fun InvestTrendCard(
                 val p = pts.last().pct
                 if (p != null) Text("目前 ${pctText(p)}", style = MaterialTheme.typography.labelMedium, color = if (p >= 0.0) cute.income else cute.expense)
             }
+        }
+        // 領過股利才有：不含股利、股利、含股利（使用者 12/26，草圖 ci-out/dividend.png ④）
+        val ret = remember(d, accountIds, symbol) { d.divReturn(accountIds, symbol) }
+        if (ret.div > 0L && ret.cost > 0L) {
+            Spacer(Modifier.height(8.dp))
+            DivReturnBox(ret)
         }
     }
 }
