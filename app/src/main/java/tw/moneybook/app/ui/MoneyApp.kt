@@ -580,7 +580,7 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
                     onDismissRequest = { vm.linkedEditAsk = null },
                     title = { Text("買賣連動的$what") },
                     text = {
-                        Text("這筆$what是「${if (tr.buy) "買進" else "賣出"} ${tr.symbol}」時一起記的。\n金額、手續費、日期、帳戶都跟著買賣走，要修改請到投資帳戶的買賣記錄。")
+                        Text("這筆${what}是「${if (tr.buy) "買進" else "賣出"} ${tr.symbol}」時一起記的。\n金額、手續費、日期、帳戶都跟著買賣走，要修改請到投資帳戶的買賣記錄。")
                     },
                     confirmButton = {
                         TextButton(onClick = {
@@ -607,7 +607,7 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
                     onDismissRequest = { vm.linkedDeleteAsk = null },
                     title = { Text("買賣連動的$what") },
                     text = {
-                        Text("這筆$what是「${if (tr.buy) "買進" else "賣出"} ${tr.symbol}」時一起記的。\n刪除會連同這筆買賣一起刪掉，持股、成本會跟著變（可以復原）。")
+                        Text("這筆${what}是「${if (tr.buy) "買進" else "賣出"} ${tr.symbol}」時一起記的。\n刪除會連同這筆買賣一起刪掉，持股、成本會跟著變（可以復原）。")
                     },
                     confirmButton = {
                         TextButton(onClick = { vm.linkedDeleteAsk = null; vm.deleteTrade(tr.id) }) {
