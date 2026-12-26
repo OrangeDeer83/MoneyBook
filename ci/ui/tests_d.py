@@ -11501,4 +11501,5 @@ def t_invest_cash():
     ns = d.shot("帳戶分頁")
     d.check("帳戶分頁寫「現金 US$300.00」", d.has(ns, "現金 US$300.00", True), [n.text for n in ns if "$" in n.text][:16])
     exp, inc = home_values()
-    d.check("本月支出、收入都是 0（買股票、更新現金不算收支）", exp in ("$0", "NT$0") and inc in ("$0", "NT$0"), (exp, inc))
+    # 種子資料的美元帳戶本來就有一筆消費 US$12.50（NT$394）
+    d.check("本月支出只有原本的 NT$394、收入 0（買股票、更新現金不算收支）", exp == "NT$394" and inc == "NT$0", (exp, inc))
