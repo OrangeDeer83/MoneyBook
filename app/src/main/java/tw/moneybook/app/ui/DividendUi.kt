@@ -244,7 +244,7 @@ internal fun DividendDialog(vm: MoneyViewModel, a: Account, initialSymbol: Strin
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
                             per, { per = it.filter { c -> c.isDigit() || c == '.' }.take(12); calcGross() },
-                            label = { Text(if (cur.isEmpty()) "每股配多少" else "每股配多少（$cur）") }, singleLine = true,
+                            label = { Text(if (cur.isEmpty()) "每股配多少" else "每股（$cur）") }, singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), visualTransformation = ThousandsVisual,
                             modifier = Modifier.weight(1f),
                         )

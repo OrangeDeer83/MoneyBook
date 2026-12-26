@@ -343,9 +343,7 @@ def t_animals():
 @case(C, "設定每月預算與個別月份")
 def t_budget_dialog():
     d.fresh(S.Seed(f.today()).json())
-    f.tab("我的")
-    d.time.sleep(1)
-    d.tap(d.wait(lambda n: n.text == "每月預算", 8, "每月預算"))
+    f.me_page("每月預算")
     d.wait_text("預算設定", timeout=8)
     d.shot("預算設定對話框")
     ed = d.edits()

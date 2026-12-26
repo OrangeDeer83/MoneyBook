@@ -4567,7 +4567,7 @@ def settle_once(seed=None):
     d.time.sleep(4)   # 等「已結清」的提示消失
 
 
-@case(D, "總覽紀錄點分帳結清：跳視窗看實際轉的錢、結清了哪幾筆；按修改打開分帳結清頁（內容帶好），改成 650 存檔取代原本那次", visual=True)
+@case(D, "總覽紀錄展開分帳結清、按「查看這次結清」：跳視窗看實際轉的錢、結清了哪幾筆；按修改打開分帳結清頁（內容帶好），改成 650 存檔取代原本那次", visual=True)
 def t_settle_detail_edit():
     settle_once()
     d.tap_text("紀錄", exact=True)
@@ -4576,7 +4576,8 @@ def t_settle_detail_edit():
     d.check("紀錄有分帳結清", row is not None, "")
     if row is None:
         return
-    d.tap(row)
+    f.open_rec("結清")
+    d.tap_text("查看這次結清", exact=True)
     try:
         d.wait_text("實際轉的錢", timeout=8)
         ok = True
@@ -11535,13 +11536,16 @@ def t_one_receive_one_row():
     ns = d.shot("點了那一列")
     d.check("打開 Amy 的紀錄，那一次展開著", d.has(ns, "Amy 還我", True) and d.has(ns, "party", True) and d.has(ns, "刪除這次收款", True), [n.text for n in ns if n.text][:30])
     d.tap_text("刪除這次收款", exact=True)
-    d.time.sleep(0.8)
-    ns = d.shot("整次刪掉")
-    d.check("提示「已刪除這次收款」，紀錄變成 0、Amy 又欠 $1,500", d.has(ns, "已刪除這次收款", True) and d.has(ns, "紀錄 0", True) and d.has(ns, "$1,500", True), [n.text for n in ns if n.text][:30])
-    d.tap_text("復原", exact=True)
-    d.time.sleep(1.2)
-    ns = d.shot("復原")
+    # 「復原」提示只停 4 秒：馬上找、馬上點，中間不要再做別的事
+    d.tap(d.wait(lambda n: n.text == "復原", 8, "復原提示"))
+    d.time.sleep(1.5)
+    ns = d.shot("刪掉再復原")
     d.check("復原後三筆都回來", d.has(ns, "紀錄 1", True) and d.has(ns, "+$1,500", True), [n.text for n in ns if n.text][:30])
+    f.open_rec("收款")
+    d.tap_text("刪除這次收款", exact=True)
+    d.time.sleep(0.8)
+    ns = d.shot("再整次刪掉")
+    d.check("提示「已刪除這次收款」，紀錄變成 0、Amy 又欠 $1,500", d.has(ns, "已刪除這次收款", True) and d.has(ns, "紀錄 0", True) and d.has(ns, "$1,500", True), [n.text for n in ns if n.text][:30])
     d.tap_back()
     d.time.sleep(1)
     ns = d.shot("返回")
@@ -11667,7 +11671,7 @@ def t_dividend_usd():
     d.fresh(_json.dumps(root, ensure_ascii=False))
     open_account("測試證券")
     d.tap_text("記股利", exact=True)
-    d.wait_text("每股配多少（USD）", timeout=10)
+    d.wait_text("每股（USD）", timeout=10)
     d.time.sleep(0.8)
     fill_dialog(["1.7", None, None, "5.1"])
     scroll_to("存入哪個帳戶")
