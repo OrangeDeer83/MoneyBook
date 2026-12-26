@@ -797,7 +797,7 @@ private fun TradeDialog(
                         rateInput, { rateInput = it.filter { c -> c.isDigit() || c == '.' }.take(10); rateTouched = true },
                         label = { Text("匯率（1 $cur = 幾元台幣）") }, singleLine = true,
                         isError = nv.on("rate"),
-                        supportingText = nv.supporting("rate") ?: ({ Text(if (cashFx && a.hasCash && cash == a.id) "預設是存進來的平均匯率，可以自己改" else if (cashFx) "預設是「${cashAcc?.name}」的平均買進成本，可以自己改" else "複委託：預設是目前匯率，可以改成券商實際換的匯率") }),
+                        supportingText = nv.supporting("rate") ?: ({ Text(if (cashFx && cash == a.id) (if (d.avgCost(a) != null) "預設是存進來的平均匯率，可以自己改" else "預設是目前匯率，可以自己改") else if (cashFx) "預設是「${cashAcc?.name}」的平均買進成本，可以自己改" else "複委託：預設是目前匯率，可以改成券商實際換的匯率") }),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth().needInView(nv, "rate"),
                     )
                 }

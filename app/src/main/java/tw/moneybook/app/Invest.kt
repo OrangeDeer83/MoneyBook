@@ -214,7 +214,7 @@ fun AppData.renameHolding(
 data class QuickHolding(val symbol: String, val qty: Double, val avgPrice: Double, val market: String)
 
 /**
- * 一次加入現有的持股：每一檔記成一筆當天（day）的買進，不連動帳戶、手續費 0，所以不會動到任何帳戶餘額；
+ * 一次加入現有的持股：每一檔記成一筆當天（day）的買進，不連動帳戶、手續費 0，所以不會從任何帳戶扣錢；
  * 之後再按買進，平均成本會接著算。外幣市場（美股等）的匯率從 rates 取（幣別 → 1 單位外幣 = 幾元台幣），缺匯率回傳 null。
  * 找不到帳戶、沒有任何一檔、或股數、成本不對也回傳 null。
  */

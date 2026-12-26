@@ -174,7 +174,7 @@ fun QuickHoldingsDialog(vm: MoneyViewModel, a: Account, onClose: () -> Unit) {
                 Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text("把現在已經持有的股票填進來，只記持股，不會動到任何帳戶餘額。", style = MaterialTheme.typography.bodySmall, color = cute.sub)
+                Text("把現在已經持有的股票填進來，只記持股、不會從任何帳戶扣錢，帳戶總值會加上這些股票。", style = MaterialTheme.typography.bodySmall, color = cute.sub)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("成本填", style = MaterialTheme.typography.labelMedium, color = cute.sub)
                     CuteChip("每股均價", !byTotal, { byTotal = false })

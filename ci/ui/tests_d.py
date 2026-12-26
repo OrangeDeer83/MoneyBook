@@ -21,7 +21,7 @@ def value_below(ns, label):
     if not labs:
         return None
     lab = labs[0]
-    cand = [n for n in ns if (n.text.startswith("$") or n.text.startswith("-$")) and n.cy > lab.cy and abs(n.x1 - lab.x1) < 60]
+    cand = [n for n in ns if n.text.startswith(("$", "-$", "NT$", "-NT$")) and n.cy > lab.cy and abs(n.x1 - lab.x1) < 60]
     return min(cand, key=lambda n: n.cy).text if cand else None
 
 
