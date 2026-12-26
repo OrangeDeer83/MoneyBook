@@ -6497,6 +6497,7 @@ def t_card_nos():
     d.time.sleep(0.4)
     d.tap_text("加入", exact=True)
     d.time.sleep(1)
+    to_section()     # 鍵盤收起來時視窗會捲動一點，那一區可能跑到畫面外
     ns = d.shot("加了 5566")
     d.check("加了 5566（手機）", d.has(ns, "5566", True) and d.has(ns, "手機", False))
     # 7788 在第二張卡：問要不要移過來（加了一組之後「＋ 新增」可能換到下一行，先捲過去）
@@ -7408,19 +7409,25 @@ def t_quick_holdings_next():
     def codes():
         return [n.text for n in d.nodes() if n.cls.endswith("EditText") and n.cx < d._screen()[0] // 3]
 
+    w = d._screen()[0]
+
+    def enter(ok):
+        """按「下一個」。模擬器用實體鍵盤：還在輸入中時，輸入法會把第一個 Enter 拿去確定文字，沒跳就再按一次"""
+        for _ in range(3):
+            d.sh("input keyevent 66")
+            d.time.sleep(1.2)
+            if any(ok(n) for n in d.nodes()):
+                return
+
+    def on_qty(n):
+        return n.cls.endswith("EditText") and n.focused and n.cx > w // 3
+
     ed = d.edits()
     d.tap(ed[0])
     d.type_text("2330")
-    # 模擬器用實體鍵盤：代號還在輸入中時，輸入法會把第一個 Enter 拿去確定文字，再按一次才會跳到股數
-    w = d._screen()[0]
-    for _ in range(3):
-        d.sh("input keyevent 66")
-        d.time.sleep(1)
-        if any(n.cls.endswith("EditText") and n.focused and n.cx > w // 3 for n in d.nodes()):
-            break
+    enter(on_qty)
     d.type_text("1000")
-    d.sh("input keyevent 66")
-    d.time.sleep(1.5)
+    enter(lambda n: n.text == "2330 的每股均價")
     ns = d.shot("股數按下一個：跳出小算盤")
     d.check("代號按下一個跳到股數、股數按下一個跳出「2330 的每股均價」小算盤，有完成和下一檔",
             d.has(ns, "÷", True) and d.has(ns, "2330 的每股均價", True) and d.has(ns, "下一檔 ›", True), [n.text for n in ns if n.text][:30])
@@ -7431,11 +7438,9 @@ def t_quick_holdings_next():
     # 模擬器用實體鍵盤、不會跳出手機鍵盤：游標有沒有跳到新的代號，看下面打的 0050 有沒有進到第二列
     d.check("多了一列", len(codes()) == 2, codes())
     d.type_text("0050")
-    d.sh("input keyevent 66")
-    d.time.sleep(0.8)
+    enter(on_qty)
     d.type_text("2000")
-    d.sh("input keyevent 66")
-    d.time.sleep(1)
+    enter(lambda n: n.text == "0050 的每股均價")
     d.check("第二列也跳出小算盤", d.has(d.nodes(), "0050 的每股均價", True), [n.text for n in d.nodes() if n.text][:30])
     kp("152.3")
     d.tap_text("完成", exact=True, lowest=True)
