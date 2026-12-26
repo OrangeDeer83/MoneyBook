@@ -29,8 +29,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -1036,7 +1034,7 @@ private fun ReimbHome(
                     if (recs.isEmpty()) {
                         item { EmptyHint(d.prefs.mascot, "還沒有收款、還款紀錄") }
                     }
-                    recItems(recRows(recs)) { r -> RecCard(vm, r, onPerson = { onPerson(r.who) }, onEditPay = { editing = it }, onShowSettle = { showSettle = it }) }
+                    recItems(recRows(recs)) { r -> RecCard(vm, r, onPerson = { onPerson(r.who) }, onEdit = onEdit, onEditPay = { editing = it }, onShowSettle = { showSettle = it }) }
                 }
             }
         }
@@ -1258,17 +1256,18 @@ private fun androidx.compose.foundation.lazy.LazyListScope.recItems(rows: List<A
 
 /**
  * 一次紀錄（草圖 ci-out/records.png ②③）：圓圈寫收／還／抵／免／結，點一下展開看包含哪幾筆；
- * 收款、還款的每一筆右邊「⋯」可以只改、只刪那一筆，最下面整次一起刪。onPerson：總覽才有「看 Amy 的帳」。
+ * 點底下的一筆跳視窗看那筆帳（BillDialog），收款、還款只改、只刪那一筆也在視窗裡；最下面整次一起刪。onPerson：總覽才有「看 Amy 的帳」。
  */
 @Composable
 private fun RecCard(
     vm: MoneyViewModel, r: Rec, highlight: Boolean = false, onPerson: (() -> Unit)? = null,
-    onEditPay: (Triple<Claim, Int, ReimbPay>) -> Unit, onShowSettle: (Long) -> Unit,
+    onEdit: (Long) -> Unit, onEditPay: (Triple<Claim, Int, ReimbPay>) -> Unit, onShowSettle: (Long) -> Unit,
 ) {
     val d = vm.data
     val cute = LocalCute.current
     val open = r.key in vm.reimbOpenRecs
-    var menuFor by remember { mutableStateOf<Int?>(null) }
+    // 正在看第幾筆（-1＝沒有）
+    var see by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(-1) }
     val shape = RoundedCornerShape(20.dp)
     Column(
         Modifier.fillMaxWidth().clip(shape).background(if (highlight) cute.soft else cute.card)
@@ -1297,25 +1296,17 @@ private fun RecCard(
             fun divider() = Box(Modifier.fillMaxWidth().padding(end = 4.dp).height(1.dp).background(cute.sub.copy(alpha = 0.18f)))
             r.lines.forEachIndexed { n, l ->
                 divider()
-                Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { see = n }.heightIn(min = 52.dp).padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     BillIcon(d, l.t, 30.dp, 10.dp)
                     Column(Modifier.weight(1f)) {
                         Text(billNote(l.t).ifEmpty { catPath(d, l.t) }, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(billDate(l.t) + if (l.side.isEmpty()) "" else "・${l.side}", style = MaterialTheme.typography.labelSmall, color = cute.sub)
                     }
-                    Text(l.amount, style = MaterialTheme.typography.bodyMedium, maxLines = 1, modifier = Modifier.padding(start = 8.dp, end = if (l.ref == null) 6.dp else 0.dp))
-                    if (l.ref != null) Box {
-                        TextButton(onClick = { menuFor = n }) { Text("⋯", style = MaterialTheme.typography.titleLarge) }
-                        DropdownMenu(expanded = menuFor == n, onDismissRequest = { menuFor = null }) {
-                            if (l.claim != null && l.pay != null) {
-                                DropdownMenuItem(text = { Text("修改") }, onClick = { menuFor = null; onEditPay(Triple(l.claim, l.ref.payIndex, l.pay)) })
-                            }
-                            DropdownMenuItem(text = { Text("刪除") }, onClick = {
-                                menuFor = null
-                                if (l.ref.debt) vm.deleteDebtPay(l.ref.txnId, l.ref.itemIndex, l.ref.payIndex) else vm.deleteReimbPay(l.ref.txnId, l.ref.itemIndex, l.ref.payIndex)
-                            })
-                        }
-                    }
+                    Text(l.amount, style = MaterialTheme.typography.bodyMedium, maxLines = 1, modifier = Modifier.padding(start = 8.dp, end = 2.dp))
+                    Icon(AppIcons.ChevronRight, contentDescription = "看這筆帳", tint = cute.sub)
                 }
             }
             divider()
@@ -1327,6 +1318,105 @@ private fun RecCard(
             }
         }
     }
+    r.lines.getOrNull(see)?.let { l ->
+        BillDialog(vm, r, l, onEdit = { see = -1; onEdit(l.t.id) }, onEditPay = { see = -1; onEditPay(it) }, onClose = { see = -1 })
+    }
+}
+
+/**
+ * 紀錄展開後點一筆：跳視窗看那筆帳（使用者 12/27，草圖 ci-out/rec_detail.png ③乙）。
+ * 上面是那筆帳的內容、誰欠多少和收齊了沒；下面是這次收款／還款落在這筆的部分，只改、只刪這一筆在這裡（原本是每列右邊的「⋯」）。
+ */
+@Composable
+private fun BillDialog(
+    vm: MoneyViewModel, r: Rec, l: RecLine,
+    onEdit: () -> Unit, onEditPay: (Triple<Claim, Int, ReimbPay>) -> Unit, onClose: () -> Unit,
+) {
+    val d = vm.data
+    val cute = LocalCute.current
+    val t = l.t
+    val ref = l.ref
+
+    @Composable
+    fun info(k: String, v: String) {
+        Row(Modifier.padding(top = 2.dp)) {
+            Text(k, style = MaterialTheme.typography.bodyMedium, color = cute.sub, modifier = Modifier.width(64.dp))
+            Text(v, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        }
+    }
+
+    @Composable
+    fun head(text: String) = Text(text, style = MaterialTheme.typography.labelMedium, color = cute.sub, modifier = Modifier.padding(top = 6.dp))
+
+    @Composable
+    fun owe(left: String, right: String, done: Boolean) {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(cute.soft.copy(alpha = 0.5f)).padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(left, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(end = 8.dp))
+            Text(right, style = MaterialTheme.typography.labelLarge, color = if (done) cute.income else cute.expense)
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("這一筆帳") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                TxnRow(d, t) {}
+                info("日期", dayTimeLabel(t.day, t.time))
+                if (t.shop.isNotBlank()) info("店家", t.shop.trim())
+                info("帳戶", t.accountId?.let { d.accMap[it]?.name ?: "?" } ?: if (t.isDebt) "不從帳戶扣（欠款）" else "沒有")
+                info("自己付", formatMoney(if (t.isDebt) t.debtSelf else t.spent))
+                if (t.note.isNotBlank()) info("備註", t.note.trim())
+                if (t.items.isNotEmpty()) {
+                    head("誰欠這一筆")
+                    t.items.forEachIndexed { i, item -> owe("${ownerLabel(item.who.trim())} ${formatMoney(item.amount)}", claimStatus(d, Claim(t, i, item)), item.closed) }
+                }
+                if (t.debtItems.isNotEmpty()) {
+                    head("這筆我欠誰")
+                    t.debtItems.forEachIndexed { i, item ->
+                        val amt = if (t.debtCurrency.isEmpty()) formatMoney(item.amount) else formatFx(item.totalUnits, t.debtCurrency)
+                        owe("${ownerLabel(item.who.trim())} $amt", debtStatus(d, DebtRef(t, i)), item.done)
+                    }
+                }
+                head("這次${r.what}")
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(cute.soft.copy(alpha = 0.5f)).padding(horizontal = 12.dp, vertical = 10.dp)) {
+                    // 收款、還款寫哪個帳戶；抵銷、免除、結清沒有單獨動帳戶
+                    val payAcc = when {
+                        ref == null -> null
+                        ref.debt -> t.debtItems.getOrNull(ref.itemIndex)?.pays?.getOrNull(ref.payIndex)?.accountId
+                        else -> l.pay?.accountId
+                    }
+                    val how = if (ref != null) payAcc?.let { d.accMap[it]?.name } ?: "未指定帳戶" else if (r.kind == 4) "" else "沒有動帳戶"
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(dayTimeLabel(r.day, r.time), style = MaterialTheme.typography.bodyMedium)
+                            val sub = listOf(how, l.side).filter { it.isNotEmpty() }.joinToString("・")
+                            if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.labelMedium, color = cute.sub)
+                        }
+                        Text(
+                            (if (r.kind == 0) "+" else if (r.kind == 1) "-" else "") + l.amount, style = MaterialTheme.typography.titleSmall,
+                            color = if (r.kind == 0) cute.income else if (r.kind == 1) cute.expense else cute.ink,
+                        )
+                    }
+                    if (ref != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        if (l.claim != null && l.pay != null) TextButton(onClick = { onEditPay(Triple(l.claim, ref.payIndex, l.pay)) }) { Text("修改這筆${r.what}") }
+                        TextButton(onClick = {
+                            onClose()
+                            if (ref.debt) vm.deleteDebtPay(ref.txnId, ref.itemIndex, ref.payIndex) else vm.deleteReimbPay(ref.txnId, ref.itemIndex, ref.payIndex)
+                        }) { Text("刪除這筆${r.what}", color = cute.expense) }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                SoftButton("修改這筆帳", onEdit, Modifier.weight(1f))
+                Button(onClick = onClose, colors = fillButtonColors(), modifier = Modifier.weight(1f)) { Text("關閉") }
+            }
+        },
+    )
 }
 
 // ───────────────────────── 收款 ─────────────────────────
@@ -1764,18 +1854,36 @@ private fun FoldRow(label: String, folded: Boolean, onToggle: () -> Unit) {
     }
 }
 
+/** 一項報銷現在怎樣：待收多少、已收齊、不追了、已免除 */
+private fun claimStatus(d: AppData, c: Claim): String {
+    val item = c.item
+    return when {
+        !item.closed -> "待收 ${formatMoney(item.remaining)}"
+        d.waives.any { reimbKey(c.txn.id, c.index) in it.items } -> "已免除 ${formatMoney(item.amount - item.received)}"
+        item.received < item.amount -> "不追了，少收 ${formatMoney(item.amount - item.received)}"
+        else -> "已收齊"
+    }
+}
+
+/** 一項欠款現在怎樣：待還多少、已還清（多付、免掉多少）、已免除 */
+private fun debtStatus(d: AppData, r: DebtRef): String {
+    val item = r.item
+    val waived = d.waives.firstOrNull { debtKey(r.t.id, r.index) in it.items }
+    return when {
+        !item.done -> "待還 " + if (r.currency.isEmpty()) formatMoney(item.remainingTwd) else formatFx(item.remainingUnits, r.currency)
+        waived != null -> "已免除 " + waived.items.getValue(debtKey(r.t.id, r.index)).let { if (r.currency.isEmpty()) formatMoney(it) else formatFx(it, r.currency) }
+        item.effective < item.amount -> "已還清，免 ${formatMoney(item.amount - item.effective)}"
+        item.effective > item.amount -> "已還清，多付 ${formatMoney(item.effective - item.amount)}"
+        else -> "已還清"
+    }
+}
+
 /** 某個人的頁面：一張報銷的帳（他欠我），點了到記一筆修改 */
 @Composable
 private fun ClaimBill(d: tw.moneybook.app.AppData, c: Claim, onClick: () -> Unit) {
     val cute = LocalCute.current
     val item = c.item
-    val waived = d.waives.any { reimbKey(c.txn.id, c.index) in it.items }
-    val status = when {
-        !item.closed -> "待收 ${formatMoney(item.remaining)}"
-        waived -> "已免除 ${formatMoney(item.amount - item.received)}"
-        item.received < item.amount -> "不追了，少收 ${formatMoney(item.amount - item.received)}"
-        else -> "已收齊"
-    }
+    val status = claimStatus(d, c)
     CuteCard(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             BillIcon(d, c.txn, 38.dp, 12.dp)
@@ -1795,14 +1903,7 @@ private fun DebtBill(d: tw.moneybook.app.AppData, r: DebtRef, onClick: () -> Uni
     val cute = LocalCute.current
     val item = r.item
     val back = item.pays.sumOf { it.amount }
-    val waived = d.waives.firstOrNull { debtKey(r.t.id, r.index) in it.items }
-    val status = when {
-        !item.done -> "待還 " + if (r.currency.isEmpty()) formatMoney(item.remainingTwd) else formatFx(item.remainingUnits, r.currency)
-        waived != null -> "已免除 " + waived.items.getValue(debtKey(r.t.id, r.index)).let { if (r.currency.isEmpty()) formatMoney(it) else formatFx(it, r.currency) }
-        item.effective < item.amount -> "已還清，免 ${formatMoney(item.amount - item.effective)}"
-        item.effective > item.amount -> "已還清，多付 ${formatMoney(item.effective - item.amount)}"
-        else -> "已還清"
-    }
+    val status = debtStatus(d, r)
     CuteCard(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             BillIcon(d, r.t, 38.dp, 12.dp)
@@ -1976,7 +2077,7 @@ private fun ReimbPersonPage(
                                 Text(if (debtRefs.isEmpty()) "還沒有收款紀錄" else "還沒有收款、還款紀錄", style = MaterialTheme.typography.bodySmall, color = cute.sub)
                             }
                         }
-                        recItems(recRows) { r -> RecCard(vm, r, highlight = lit(r), onEditPay = { editing = it }, onShowSettle = { showSettle = it }) }
+                        recItems(recRows) { r -> RecCard(vm, r, highlight = lit(r), onEdit = onEdit, onEditPay = { editing = it }, onShowSettle = { showSettle = it }) }
                     }
                 }
             }

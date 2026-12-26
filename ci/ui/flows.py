@@ -209,6 +209,16 @@ def open_rec(what=""):
     d.time.sleep(0.8)
 
 
+def rec_bill(name=""):
+    """報銷／欠款的紀錄展開後：點底下的一筆（name＝那筆寫的名稱，空白＝第一筆），跳出「這一筆帳」"""
+    if name:
+        d.tap_text(name, exact=True, timeout=8)
+    else:
+        d.tap(d.wait(lambda n: n.desc == "看這筆帳", 8, "展開後的明細"))
+    d.wait_text("這一筆帳", timeout=8)
+    d.time.sleep(0.5)
+
+
 def rec_to_person(who):
     """總覽的紀錄：展開某個人的第一次，按「看 某人 的帳」，切到他的紀錄分頁（那一次還是展開的）"""
     d.tap(d.wait(lambda n: n.text in (f"{who} 還我", f"還 {who}"), 8, who + " 的紀錄"))
