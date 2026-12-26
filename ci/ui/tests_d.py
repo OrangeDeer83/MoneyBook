@@ -1299,27 +1299,23 @@ def t_reimb_receive_time():
     d.tap_text("紀錄", exact=True)
     d.time.sleep(1)
     ns = d.shot("已收款分頁")
-    d.check("已收款的列顯示收到的時間 09:30", any("09:30" in n.text and "Hua" in n.text for n in ns), [n.text for n in ns if "Hua" in n.text])
-    row = d.wait(lambda n: "Hua" in n.text, 8, "Hua")
-    d.tap(row)
-    f.person_page()
-    f.person_tab("紀錄")
+    d.check("「Hua 還我」那一列顯示收到的時間 09:30", d.has(ns, "Hua 還我", True) and any(n.text.endswith("・09:30") for n in ns), [n.text for n in ns if n.text][:20])
+    f.rec_to_person("Hua")
     ns = d.shot("Hua 的收款紀錄")
-    d.check("收款紀錄顯示 09:30 收到 $800", any("09:30" in n.text and "收到 $800" in n.text for n in ns), [n.text for n in ns if "收到" in n.text])
+    d.check("Hua 的紀錄顯示 09:30、+$800", any(n.text.endswith("・09:30") for n in ns) and d.has(ns, "+$800", True), [n.text for n in ns if n.text][:20])
 
 
 @case(D, "修改收款紀錄可以改時間；舊的收款顯示未設定時間")
 def t_reimb_edit_pay_time():
+    import re
     d.fresh(reimb_seed2())
     f.me_page("報銷／欠款")
     d.wait_text("別人欠我", timeout=15)
     d.tap_text("紀錄", exact=True)
     d.time.sleep(1)
-    d.tap(d.wait(lambda n: "Lin" in n.text, 8, "Lin"))
-    f.person_page()
-    f.person_tab("紀錄")
+    f.rec_to_person("Lin")
     ns = d.shot("Lin 的明細")
-    d.check("舊的收款只有日期，沒有時間", not any("收到 $200" in n.text and ":" in n.text for n in ns), [n.text for n in ns if "收到" in n.text])
+    d.check("舊的收款 +$200 沒有時間", d.has(ns, "+$200", True) and not any(re.search(r"・\d\d:\d\d$", n.text) for n in ns), [n.text for n in ns if n.text][:20])
     d.tap_text("⋯", exact=True)
     d.tap_text("修改", exact=True)
     d.wait_text("修改收款", timeout=8)
@@ -1332,7 +1328,7 @@ def t_reimb_edit_pay_time():
     d.tap_text("儲存", exact=True)
     d.time.sleep(1.5)
     ns = d.shot("儲存後")
-    d.check("收款紀錄顯示 08:15 收到 $200", any("08:15" in n.text and "收到 $200" in n.text for n in ns), [n.text for n in ns if "收到" in n.text])
+    d.check("收款紀錄顯示 08:15、+$200", any(n.text.endswith("・08:15") for n in ns) and d.has(ns, "+$200", True), [n.text for n in ns if n.text][:20])
 
 
 def reimb_seed2():
@@ -1663,11 +1659,11 @@ def t_fx_reimb_receive_foreign():
     d.tap_text("紀錄", exact=True)
     d.time.sleep(1)
     ns = d.shot("已收款分頁")
-    d.check("已收款 +NT$646，存入美元帳戶（US$20.50）", d.has(ns, "+NT$646", True) and any("存入 美元帳戶（US$20.50）" in n.text for n in ns), [n.text for n in ns if "存入" in n.text])
+    d.check("已收款 +NT$646，存入美元帳戶（US$20.50）", d.has(ns, "+NT$646", True) and any("美元帳戶（US$20.50）" in n.text for n in ns), [n.text for n in ns if "帳戶" in n.text])
     open_account("美元帳戶")
     ns = d.shot("美元帳戶明細")
     d.check("美元帳戶餘額 US$987.50（987.50 − 20.50 + 20.50）", d.has(ns, "US$987.50", True), [n.text for n in ns if "US$" in n.text])
-    d.check("明細有「報銷收款・Amy」+US$20.50", d.has(ns, "報銷收款・Amy", True) and d.has(ns, "+US$20.50", True), [n.text for n in ns if "報銷" in n.text or "US$" in n.text])
+    d.check("明細有「收款・Amy」+US$20.50", d.has(ns, "收款・Amy", True) and d.has(ns, "+US$20.50", True), [n.text for n in ns if "報銷" in n.text or "US$" in n.text])
 
 
 @case(D, "外幣報銷：只收一部分外幣，剩下的台幣照那筆消費的匯率算")
@@ -1745,7 +1741,7 @@ def t_fx_reimb_mixed_receipt():
     d.time.sleep(1)
     ns = d.shot("已收款分頁")
     d.check("已收款有兩筆：+NT$315（外幣）和 +NT$331（台幣）", d.has(ns, "+NT$315", True) and d.has(ns, "+NT$331", True), [n.text for n in ns if n.text.startswith("+")])
-    d.check("外幣那筆存入美元帳戶（US$10.00）", any("存入 美元帳戶（US$10.00）" in n.text for n in ns), [n.text for n in ns if "存入" in n.text])
+    d.check("外幣那筆存入美元帳戶（US$10.00）", any("美元帳戶（US$10.00）" in n.text for n in ns), [n.text for n in ns if "帳戶" in n.text])
     open_account("美元帳戶")
     ns = d.shot("美元帳戶明細")
     d.check("美元帳戶餘額 US$977.00（987.50 − 20.50 + 10.00）", d.has(ns, "US$977.00", True), [n.text for n in ns if "US$" in n.text])
@@ -2223,7 +2219,7 @@ def t_jump_to_saved_month():
     d.check("本月的明細看得到剛記的 -$77", d.has(ns, "-$77", True), [n.text for n in ns if "$" in n.text][:8])
 
 
-@case(D, "報銷收款也列在明細裡：首頁、日曆、帳戶明細，只顯示不能點", visual=True)
+@case(D, "收款也列在明細裡：首頁、日曆、帳戶明細；點了打開那個人的紀錄、展開那一次", visual=True)
 def t_reimb_in_ledger():
     s = empty_seed()
     s.expense(0, 600, S.C_FOOD, note="lunch", reimb=1, reimb_amount=600,
@@ -2231,23 +2227,25 @@ def t_reimb_in_ledger():
     d.fresh(s.json())
     d.wait_text("lunch", timeout=20)
     ns = d.shot("首頁明細")
-    d.check("首頁有「報銷收款・Lin」與 +$200", d.has(ns, "報銷收款・Lin", True) and d.has(ns, "+$200", True), [n.text for n in ns if n.text][:30])
+    d.check("首頁有「收款・Lin」與 +$200", d.has(ns, "收款・Lin", True) and d.has(ns, "+$200", True), [n.text for n in ns if n.text][:30])
     d.check("第二行是原本那筆的分類路徑和備註", d.has(ns, "餐飲・lunch", True), [n.text for n in ns if "lunch" in n.text])
     # 600 全額待報銷，本月支出是 $0；收款 200 不算收入，收入維持 $0
     d.check("收款不算收入：本月收入仍是 $0，待報銷還剩 $400", value_below(ns, "收入") == "$0" and any(n.text.startswith("報銷／欠款 淨收 $400") for n in ns), [n.text for n in ns if "$" in n.text][:10])
-    d.tap_text("報銷收款・Lin", exact=True)
-    d.time.sleep(1)
+    d.tap_text("收款・Lin", exact=True)
+    f.person_page()
     ns = d.shot("點收款列之後")
-    d.check("點了沒反應，不會進編輯畫面", not d.has(ns, "備註（選填）") and d.has(ns, "報銷收款・Lin", True))
+    d.check("打開 Lin 的紀錄，那一次展開著（有刪除這次收款）", d.has(ns, "Lin 還我", True) and d.has(ns, "刪除這次收款", True), [n.text for n in ns if n.text][:30])
+    d.tap_back()
+    d.wait(lambda n: n.desc == "切換成日曆", 10, "回到首頁")
     d.tap(next(n for n in d.nodes() if n.desc == "切換成日曆"))
     d.time.sleep(1.5)
     ns = d.shot("日曆")
-    d.check("日曆選到今天，也列出「報銷收款・Lin」", d.has(ns, "報銷收款・Lin", True), [n.text for n in ns if n.text][:30])
+    d.check("日曆選到今天，也列出「收款・Lin」", d.has(ns, "收款・Lin", True), [n.text for n in ns if n.text][:30])
     d.tap(next(n for n in d.nodes() if n.desc == "切換成明細列表"))
     d.time.sleep(1)
     open_account("測試銀行")
     ns = d.shot("測試銀行帳戶明細")
-    d.check("帳戶明細有「報銷收款・Lin」+$200", d.has(ns, "報銷收款・Lin", True) and d.has(ns, "+$200", True), [n.text for n in ns if n.text][:30])
+    d.check("帳戶明細有「收款・Lin」+$200", d.has(ns, "收款・Lin", True) and d.has(ns, "+$200", True), [n.text for n in ns if n.text][:30])
 
 
 @case(D, "修改股票買賣記錄：股數與手續費改了，持股、成本與連動的轉帳都跟著變", visual=True)
@@ -2514,9 +2512,10 @@ def t_ledger_same_day_order():
     import re
     s = empty_seed()
     # 三筆待報銷的支出日期亂排，報銷款都在今天收進測試銀行（沒有時間）
-    for off, amt in ((-3, 100), (-1, 200), (-2, 300)):
+    # 三個人各還一筆（同一個人同一天的會合併成一列）
+    for off, amt, who in ((-3, 100, "Amy"), (-1, 200, "Bob"), (-2, 300, "Cat")):
         s.expense(off, amt, S.C_FOOD, note=f"r{amt}", reimb=1, reimb_amount=amt,
-                  items=[S.reimb_item("公司", amt, False, [S.pay(f.today(), S.BANK, amt)])])
+                  items=[S.reimb_item(who, amt, False, [S.pay(f.today(), S.BANK, amt)])])
     d.fresh(s.json())
     open_account("測試銀行")
     ns = d.shot("測試銀行明細")
@@ -2901,7 +2900,7 @@ def t_debt_repay_short_settle():
     d.check("首頁沒有報銷／欠款提醒了", not any(n.text.startswith("報銷／欠款") for n in ns))
     open_account("測試銀行")
     ns = d.shot("測試銀行明細")
-    d.check("測試銀行 $47,500；明細有「還款・Amy」兩列（-$2,000、-$500）", d.has(ns, "$47,500", True) and d.has(ns, "還款・Amy", True) and d.has(ns, "-$2,000", True) and d.has(ns, "-$500", True), [n.text for n in ns if "$" in n.text][:15])
+    d.check("測試銀行 $47,500；明細「還款・Amy」一列 -$2,500（2 筆）", d.has(ns, "$47,500", True) and sum(1 for n in ns if n.text == "還款・Amy") == 1 and d.has(ns, "-$2,500", True) and any(n.text.startswith("2 筆：") for n in ns), [n.text for n in ns if n.text][:25])
 
 
 @case(D, "還款：少付選「還沒還完」剩下的繼續欠；刪掉還款會還原", visual=True)
@@ -2922,7 +2921,10 @@ def t_debt_repay_continue_and_delete():
     d.check("欠款（台幣）已還 63%、還欠 $300；晚餐「待還 $300」、機票「已還清」", d.has(ns, "欠款（台幣）", True) and d.has(ns, "已還 63%", True) and d.has(ns, "$300", True) and d.has(ns, "待還 $300", True) and d.has(ns, "已還清", True), [n.text for n in ns if n.text][:30])
     f.person_tab("紀錄")
     ns = d.shot("Amy 的紀錄")
-    d.check("紀錄有兩筆「還款」", sum(1 for n in ns if "還款 $" in n.text) == 2, [n.text for n in ns if "還款" in n.text])
+    d.check("一次還款一列：「還 Amy」-$2,500、2 筆", sum(1 for n in ns if n.text == "還 Amy") == 1 and d.has(ns, "-$2,500", True) and any(n.text.startswith("2 筆・") for n in ns), [n.text for n in ns if n.text][:30])
+    f.open_rec("還款")
+    ns = d.shot("展開這次還款")
+    d.check("展開後有晚餐、機票兩筆，各有 ⋯", sum(1 for n in ns if n.text == "⋯") == 2 and d.has(ns, "刪除這次還款", True), [n.text for n in ns if n.text][:30])
     d.tap_text("⋯", exact=True)
     d.time.sleep(0.6)
     d.tap_text("刪除", exact=True)
@@ -3150,7 +3152,7 @@ def t_debt_offset_foreign():
     f.person_page()
     f.person_tab("紀錄")
     ns = d.shot("Ken 的頁面（紀錄）")
-    d.check("紀錄「互相抵銷 1,000」、小字寫「抵掉 ¥4,500」", any("互相抵銷" in n.text and "1,000" in n.text for n in ns) and any("抵掉 ¥4,500" in n.text for n in ns), [n.text for n in ns if n.text][:40])
+    d.check("紀錄「和 Ken 抵銷」1,000、小字寫「抵掉 ¥4,500」", d.has(ns, "和 Ken 抵銷", True) and any("1,000" in n.text for n in ns) and any("抵掉 ¥4,500" in n.text for n in ns), [n.text for n in ns if n.text][:40])
     d.check("欠款（日圓）已還 38%、還欠 ¥7,500", d.has(ns, "欠款（日圓）", True) and d.has(ns, "已還 38%", True) and d.has(ns, "¥7,500", True), [n.text for n in ns if n.text][:30])
 
 
@@ -4291,7 +4293,7 @@ def t_person_tabs():
     d.check("展開後列出 c0、c1（已收齊）", any(n.text.startswith("c0") for n in ns) or any(n.text.startswith("c1") for n in ns), [n.text for n in ns if n.text][-12:])
     f.person_tab("紀錄")
     ns = d.shot("紀錄分頁")
-    d.check("紀錄分頁：兩筆收款", sum(1 for n in ns if "收到 $100" in n.text) == 2, [n.text for n in ns if n.text][:30])
+    d.check("紀錄分頁：兩筆收款", sum(1 for n in ns if n.text == "+$100") == 2, [n.text for n in ns if n.text][:30])
 
 
 @case(D, "記一筆計算機的乘除：先乘除後加減、台幣也能乘小數、除以 0 不能存", visual=True)
@@ -4479,13 +4481,12 @@ def t_offset_goto_from_amount():
     except TimeoutError:
         ok = False
     ns = d.shot("前往之後")
-    d.check("只改了金額：不問要不要存，直接到 Amy 的紀錄分頁", ok and not d.has(ns, "修改還沒儲存", True) and d.has(ns, "互相抵銷 $300", False),
+    d.check("只改了金額：不問要不要存，直接到 Amy 的紀錄分頁", ok and not d.has(ns, "修改還沒儲存", True) and d.has(ns, "和 Amy 抵銷", True),
             [n.text for n in ns if n.text][:30])
     if not ok:
         return
-    d.check("在紀錄分頁：有「點右邊的 ⋯ 可以修改或刪除」", d.has(ns, "點右邊的 ⋯ 可以修改或刪除", True), [n.text for n in ns if n.text][:30])
-    d.tap_text("⋯", exact=True)
-    d.tap_text("刪除這次抵銷（兩邊一起）", exact=True, timeout=6)
+    d.check("那次抵銷已經展開：直接有「刪除這次抵銷」", d.has(ns, "刪除這次抵銷", True), [n.text for n in ns if n.text][:30])
+    d.tap_text("刪除這次抵銷", exact=True, timeout=6)
     d.time.sleep(1)
     d.tap_back()
     try:
@@ -4539,7 +4540,7 @@ def t_offset_goto_from_sheet():
     except TimeoutError:
         ok = False
     ns = d.shot("到 Amy 的紀錄")
-    d.check("到 Amy 的紀錄，有「互相抵銷 $300」", ok and d.has(ns, "互相抵銷 $300", False), [n.text for n in ns if n.text][:30])
+    d.check("到 Amy 的紀錄，有「和 Amy 抵銷」$300", ok and d.has(ns, "和 Amy 抵銷", True) and d.has(ns, "$300", True), [n.text for n in ns if n.text][:30])
     d.tap_back()
     d.time.sleep(1.5)
     ns = d.shot("返回首頁")
@@ -4622,13 +4623,13 @@ def t_settle_detail_edit():
             [n.text for n in ns if n.text][:20])
 
 
-@case(D, "人頁分帳結清紀錄的「⋯」有「查看這次結清」，視窗裡可以刪除，那幾筆恢復成沒結清", visual=True)
+@case(D, "人頁分帳結清紀錄展開後有「查看這次結清」，視窗裡可以刪除，那幾筆恢復成沒結清", visual=True)
 def t_settle_detail_from_person():
     settle_once(settle_seed(snack=True))
     f.tap_person("Amy")
     f.person_page()
     f.person_tab("紀錄")
-    d.tap_text("⋯", exact=True)
+    f.open_rec("結清")
     d.tap_text("查看這次結清", exact=True, timeout=6)
     try:
         d.wait_text("實際轉的錢", timeout=8)
@@ -7267,8 +7268,8 @@ def t_waive():
     d.check("回到 Amy 的頁面：淨額變成你還欠 Amy $800", d.has(ns, "你還欠Amy $800", True), [n.text for n in ns if n.text][:30])
     f.person_tab("紀錄")
     ns = d.shot("紀錄")
-    d.check("紀錄有「免除 $1,000（Amy 不用還我）」、寫 team lunch、沒有錢進出、原因 birthday",
-            d.has(ns, "免除 $1,000（Amy 不用還我）", False) and any("team lunch" in n.text and "沒有錢進出" in n.text and "birthday" in n.text for n in ns),
+    d.check("紀錄有「Amy 不用還我」$1,000、寫 team lunch、沒有動帳戶、原因 birthday",
+            d.has(ns, "Amy 不用還我", True) and d.has(ns, "$1,000", True) and any("team lunch" in n.text and "沒有動帳戶" in n.text and "birthday" in n.text for n in ns),
             [n.text for n in ns if n.text][:30])
     # 我不用還 Amy
     d.tap_text("免除", exact=True)
@@ -7288,10 +7289,8 @@ def t_waive():
     # 刪掉第一次免除：Amy 又欠我 $1,000
     f.person_tab("紀錄")
     ns = d.nodes()
-    line = next(n for n in ns if "免除 $1,000（Amy 不用還我）" in n.text)
-    rows = [n for n in ns if n.text == "⋯"]
-    d.tap(min(rows, key=lambda n: abs(n.cy - line.cy)))
-    d.time.sleep(0.6)
+    d.tap(next(n for n in ns if n.text == "Amy 不用還我"))
+    d.time.sleep(0.8)
     d.tap_text("刪除這次免除", exact=True)
     wait_toast("已刪除這次免除", "提示「已刪除這次免除」")
     d.time.sleep(4)
@@ -9079,7 +9078,7 @@ def t_reimb_del_giveup_pay():
     d.tap_text("前往 ›", exact=True)
     f.person_page()
     ns = d.shot("Hua 的紀錄")
-    d.check("紀錄裡有收到 $500", any("收到 $500" in n.text for n in ns), [n.text for n in ns if n.text][:20])
+    d.check("紀錄裡有「Hua 還我」+$500，已經展開", d.has(ns, "Hua 還我", True) and d.has(ns, "+$500", True) and d.has(ns, "刪除這次收款", True), [n.text for n in ns if n.text][:20])
     d.tap_text("⋯", exact=True)
     d.tap_text("刪除", exact=True, timeout=6)
     d.time.sleep(1)
@@ -9168,7 +9167,7 @@ def t_receive_minus_my_debt():
     d.tap_text("紀錄", exact=True)
     d.time.sleep(1)
     ns = d.shot("總覽的紀錄")
-    d.check("紀錄有 Hua 的收款 +$500 和互相抵銷", d.has(ns, "+$500", True) and any("互相抵銷" in n.text for n in ns), [n.text for n in ns if n.text][:20])
+    d.check("紀錄有 Hua 的收款 +$500 和抵銷", d.has(ns, "+$500", True) and d.has(ns, "和 Hua 抵銷", True), [n.text for n in ns if n.text][:20])
 
 
 @case(D, "還款時勾「Hua 欠我」的帳：從要還的錢扣掉，Hua 欠的 $800 比我欠的 $300 多就只抵 $300，按「確認抵銷」不用選帳戶（預設不勾）", visual=True)
@@ -11503,3 +11502,47 @@ def t_invest_cash():
     exp, inc = home_values()
     # 種子資料的美元帳戶本來就有一筆消費 US$12.50（NT$394）
     d.check("本月支出只有原本的 NT$394、收入 0（買股票、更新現金不算收支）", exp == "NT$394" and inc == "NT$0", (exp, inc))
+
+
+@case(D, "一次收款勾了 3 筆，紀錄、明細、帳戶明細都只列一列；展開看是哪幾筆，可以整次刪掉再復原", visual=True)
+def t_one_receive_one_row():
+    s = empty_seed()
+    for off, amt, note in ((-6, 800, "party"), (-4, 400, "movie"), (-3, 300, "drinks")):
+        s.expense(off, amt, S.C_FOOD, note=note, reimb=1, reimb_amount=amt, items=[S.reimb_item("Amy", amt)])
+    d.fresh(s.json())
+    f.open_reimb_home()
+    f.to_receive("Amy")
+    f.pick_from_list("測試銀行", anchor="存進哪個帳戶")
+    d.tap_text("確認收款", exact=False)
+    d.time.sleep(1.5)
+    d.tap_text("紀錄", exact=True)
+    d.time.sleep(1)
+    ns = d.shot("總覽的紀錄")
+    d.check("只有一列「Amy 還我」+$1,500，寫 3 筆・測試銀行", sum(1 for n in ns if n.text == "Amy 還我") == 1 and d.has(ns, "+$1,500", True)
+            and any(n.text.startswith("3 筆・測試銀行") for n in ns), [n.text for n in ns if n.text][:25])
+    d.check("上面有日期標題「今天・…」", any(n.text.startswith("今天・") for n in ns))
+    f.open_rec("收款")
+    ns = d.shot("展開這次收款")
+    d.check("展開後有 party、movie、drinks，各有 ⋯；下面有看 Amy 的帳、刪除這次收款", all(d.has(ns, t, True) for t in ("party", "movie", "drinks", "看 Amy 的帳", "刪除這次收款"))
+            and sum(1 for n in ns if n.text == "⋯") == 3, [n.text for n in ns if n.text][:30])
+    # 帳戶明細：一列、餘額是這一次之後的
+    open_account("測試銀行")
+    ns = d.shot("測試銀行明細")
+    d.check("帳戶明細只有一列「收款・Amy」+$1,500、餘額 $51,500", sum(1 for n in ns if n.text == "收款・Amy") == 1 and d.has(ns, "+$1,500", True)
+            and d.has(ns, "餘額 $51,500", True) and d.has(ns, "3 筆：party、movie、drinks", True), [n.text for n in ns if n.text][:30])
+    d.tap_text("收款・Amy", exact=True)
+    f.person_page()
+    ns = d.shot("點了那一列")
+    d.check("打開 Amy 的紀錄，那一次展開著", d.has(ns, "Amy 還我", True) and d.has(ns, "party", True) and d.has(ns, "刪除這次收款", True), [n.text for n in ns if n.text][:30])
+    d.tap_text("刪除這次收款", exact=True)
+    d.time.sleep(0.8)
+    ns = d.shot("整次刪掉")
+    d.check("提示「已刪除這次收款」，紀錄變成 0、Amy 又欠 $1,500", d.has(ns, "已刪除這次收款", True) and d.has(ns, "紀錄 0", True) and d.has(ns, "$1,500", True), [n.text for n in ns if n.text][:30])
+    d.tap_text("復原", exact=True)
+    d.time.sleep(1.2)
+    ns = d.shot("復原")
+    d.check("復原後三筆都回來", d.has(ns, "紀錄 1", True) and d.has(ns, "+$1,500", True), [n.text for n in ns if n.text][:30])
+    d.tap_back()
+    d.time.sleep(1)
+    ns = d.shot("返回")
+    d.check("返回回到帳戶明細", d.has(ns, "更新餘額", True), [n.text for n in ns if n.text][:20])

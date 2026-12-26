@@ -121,12 +121,18 @@ import kotlin.math.roundToInt
 const val DEBT_IDX = 499
 
 /**
- * 明細裡的一筆報銷收款或欠款還款（只顯示，不能點）：t 是原本那筆支出，pay 是這次收到（或還出去）的款，
+ * 明細裡的一筆報銷收款或欠款還款：t 是原本那筆支出，pay 是這次收到（或還出去）的款，
  * idx 是這筆支出所有收款裡的第幾筆；debt＝true 是欠款的還款（idx 從 [DEBT_IDX] 起算），錢是從帳戶出去的
  */
 data class ReimbRecv(val t: Txn, val who: String, val pay: ReimbPay, val idx: Int, val debt: Boolean = false) {
     /** 在 runningBalances 裡的 key */
     val runKey: String get() = if (debt) "d${t.id}_${idx - DEBT_IDX}" else "p${t.id}_$idx"
+
+    /** 是哪一次收款／還款（同一次的在明細裡合併成一列，見 payGroupKey） */
+    val groupKey: String get() = tw.moneybook.app.payGroupKey(t.bookId, who, debt, pay.day, pay.time, pay.accountId, pay.offsetId)
+
+    /** 排序用的先後：接在它那筆記錄後面，和算餘額的順序一致 */
+    val order: Long get() = t.id * 1000 + 1 + idx
 
     /** 讓帳戶 a 的餘額增加多少（欠款還款是負的） */
     fun signedFlow(a: Account): Long = if (debt) -pay.flowFor(a) else pay.flowFor(a)
@@ -143,8 +149,14 @@ class SettleLine(val s: tw.moneybook.app.Settle, val k: Int) {
 fun AppData.settleLines(bookId: Long? = null): List<SettleLine> =
     settles.filter { bookId == null || it.bookId == bookId }.flatMap { s -> s.moves.indices.map { SettleLine(s, it) } }
 
-/** 明細列表的一列：一般記錄、一筆報銷收款，或分帳結清的一筆錢 */
-class LedgerEntry(val txn: Txn?, val recv: ReimbRecv?, val settle: SettleLine? = null) {
+/** 點明細裡的收款／還款：打開那個人的紀錄、展開那一次；點分帳結清：看那次結清了什麼（MoneyApp 提供） */
+val LocalGoRecs = androidx.compose.runtime.compositionLocalOf<(ReimbRecv) -> Unit> { {} }
+val LocalGoSettle = androidx.compose.runtime.compositionLocalOf<(tw.moneybook.app.Settle) -> Unit> { {} }
+
+/** 明細列表的一列：一般記錄、一次報銷收款／還款（recvs：這一次的每一筆，排在最後面的在前），或分帳結清的一筆錢 */
+class LedgerEntry(val txn: Txn?, val recvs: List<ReimbRecv> = emptyList(), val settle: SettleLine? = null) {
+    /** 這一次裡排在最後面的那一筆：這一列的位置、做完之後的餘額都看它 */
+    val recv: ReimbRecv? get() = recvs.firstOrNull()
     val day: Long get() = txn?.day ?: recv?.pay?.day ?: settle!!.s.day
     val time: Int get() = txn?.time ?: recv?.pay?.time ?: settle!!.s.time
 
@@ -152,7 +164,7 @@ class LedgerEntry(val txn: Txn?, val recv: ReimbRecv?, val settle: SettleLine? =
     val sortTime: Int get() = txn?.time ?: (recv?.pay?.time ?: settle!!.s.time).let { if (it >= 0) it else 1440 }
 
     /** 排序用的先後：一般記錄是 id×1000，收款接在它那筆記錄後面（依收款順序），分帳結清用它的 id，和算餘額的順序一致 */
-    val sortOrder: Long get() = txn?.let { it.id * 1000 } ?: recv?.let { it.t.id * 1000 + 1 + it.idx } ?: (settle!!.s.id * 1000 + settle.k)
+    val sortOrder: Long get() = txn?.let { it.id * 1000 } ?: recv?.order ?: (settle!!.s.id * 1000 + settle.k)
 
     /** 列表用的 key：一般記錄用 id，收款用「r 原記錄 id _ 第幾筆」，分帳結清用「s 結清 id _ 第幾筆」 */
     val key: Any get() = txn?.id ?: recv?.let { "r${it.t.id}_${it.idx}" } ?: "s${settle!!.s.id}_${settle.k}"
@@ -168,15 +180,16 @@ fun reimbRecvsOf(txns: List<Txn>, settleIds: Set<Long> = emptySet()): List<Reimb
             .filter { it.pay.offsetId == 0L }
 }
 
-/** 分帳結清的一筆錢（只顯示，不能點）：「分帳結清・收 Bob」，第二行寫一起結清了幾筆，金額是實際收到（＋）或付出（－）的錢 */
+/** 分帳結清的一筆錢（點了看這次結清了什麼）：「分帳結清・收 Bob」，第二行寫一起結清了幾筆，金額是實際收到（＋）或付出（－）的錢 */
 @Composable
-fun SettleLineRow(d: AppData, line: SettleLine, showAcc: Boolean, balance: String? = null, balanceNegative: Boolean = false) {
+fun SettleLineRow(d: AppData, line: SettleLine, showAcc: Boolean, balance: String? = null, balanceNegative: Boolean = false, tappable: Boolean = true) {
     val cute = LocalCute.current
+    val go = LocalGoSettle.current
     val mv = line.move
     val acc = mv.accountId?.let { d.accMap[it] }
     val n = d.txns.sumOf { t -> t.items.count { i -> i.pays.any { it.offsetId == line.s.id } } + t.debtItems.count { i -> i.pays.any { it.offsetId == line.s.id } } }
     Row(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(cute.card).padding(horizontal = 12.dp, vertical = 10.dp),
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(cute.card).clickable(enabled = tappable) { go(line.s) }.padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CatBubble("img:acc_receipt", 2, 40.dp)
@@ -257,9 +270,10 @@ fun debtWhoLabel(t: Txn): String {
  * 一般記錄和報銷收款合在一起，由新到舊排。排序規則要和 [AppData.runningBalances]（算每一筆做完之後的餘額）
  * 剛好相反，這樣同一天裡由下往上讀，餘額才會一筆一筆加上去，最上面那筆是當天最後的餘額：
  * 日期 → 時間（一般記錄沒有時間的排最前面；報銷收款沒有時間的排當天最後）→ 記錄編號（收款接在它那筆記錄後面、依收款順序）。
+ * 同一次收款／還款的幾筆合併成一列（使用者 12/26，草圖 ci-out/records.png ④）。
  */
 fun ledgerEntries(txns: List<Txn>, recvs: List<ReimbRecv>, settles: List<SettleLine> = emptyList()): List<LedgerEntry> =
-    (txns.map { LedgerEntry(it, null) } + recvs.map { LedgerEntry(null, it) } + settles.map { LedgerEntry(null, null, it) })
+    (txns.map { LedgerEntry(it) } + recvs.groupBy { it.groupKey }.values.map { g -> LedgerEntry(null, g.sortedByDescending { it.order }) } + settles.map { LedgerEntry(null, settle = it) })
         .sortedWith(
             compareByDescending<LedgerEntry> { it.day }
                 .thenByDescending { it.sortTime }
@@ -267,25 +281,29 @@ fun ledgerEntries(txns: List<Txn>, recvs: List<ReimbRecv>, settles: List<SettleL
         )
 
 /**
- * 報銷收款的一列（和一般明細一樣大，但不能點、不能左滑）：「報銷收款・對象」，
- * 第二行是原本那筆的分類路徑和備註，金額是收到的錢。showAcc：顯示收進哪個帳戶；balance：帳戶明細裡那一筆之後的餘額。
+ * 一次收款／還款／抵銷的一列（和一般明細一樣大，不能左滑）：「收款・對象」，第二行寫是哪幾筆（只有一筆時寫分類路徑和備註），
+ * 金額是這一次的合計；點了打開那個人的紀錄、展開這一次。showAcc：顯示收進哪個帳戶；balance：帳戶明細裡這一次之後的餘額。
  */
 @Composable
-fun ReimbRecvRow(d: AppData, r: ReimbRecv, showAcc: Boolean, amount: String, balance: String? = null, balanceNegative: Boolean = false) {
+fun ReimbRecvRow(d: AppData, rs: List<ReimbRecv>, showAcc: Boolean, amount: String, balance: String? = null, balanceNegative: Boolean = false, tappable: Boolean = true) {
     val cute = LocalCute.current
+    val go = LocalGoRecs.current
+    val r = rs.first()
     val acc = r.pay.accountId?.let { d.accMap[it] }
     val note = r.t.note.trim().lineSequence().firstOrNull()?.trim().orEmpty()
+    val bills = rs.map { it.t }.distinctBy { it.id }.sortedWith(compareBy({ it.day }, { it.id }))
     Row(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(cute.card).padding(horizontal = 12.dp, vertical = 10.dp),
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(cute.card).clickable(enabled = tappable) { go(r) }.padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CatBubble("img:acc_receipt", 2, 40.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             val off = r.pay.offsetId != 0L
-            Text((if (off) "互相抵銷" else if (r.debt) "還款" else "報銷收款") + if (r.who.isNotBlank()) "・${r.who}" else "", style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text((if (off) "互相抵銷" else if (r.debt) "還款" else "收款") + if (r.who.isNotBlank()) "・${r.who}" else "", style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                listOf(catPath(d, r.t), note).filter { it.isNotEmpty() }.joinToString("・"),
+                if (bills.size > 1) "${bills.size} 筆：" + bills.joinToString("、") { billNote(it).ifEmpty { catPath(d, it) } }
+                else listOf(catPath(d, r.t), note).filter { it.isNotEmpty() }.joinToString("・"),
                 style = MaterialTheme.typography.bodySmall, color = cute.sub, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             if (showAcc && acc != null) {
@@ -1012,10 +1030,9 @@ fun HomeScreen(
                 } else if (t != null) {
                     SwipeRow(onDelete = { vm.deleteWithUndo(t.id) }, onLongPress = { vm.homePick = setOf(t.id) }) { TxnRow(d, t, highlight = t.id == homeHl) { onEdit(t.id) } }
                 } else if (e.settle != null) {
-                    SettleLineRow(d, e.settle, showAcc = d.accounts.size > 1)
+                    SettleLineRow(d, e.settle, showAcc = d.accounts.size > 1, tappable = pick == null)
                 } else {
-                    val r = e.recv!!
-                    ReimbRecvRow(d, r, showAcc = d.accounts.size > 1, amount = formatMoney(r.pay.amount))
+                    ReimbRecvRow(d, e.recvs, showAcc = d.accounts.size > 1, amount = formatMoney(e.recvs.sumOf { it.pay.amount }), tappable = pick == null)
                 }
             }
         }
@@ -1281,8 +1298,7 @@ fun CalendarScreen(vm: MoneyViewModel, onEdit: (Long) -> Unit) {
           if (t == null && e.settle != null) {
             SettleLineRow(d, e.settle, showAcc = d.accounts.size > 1)
           } else if (t == null) {
-            val r = e.recv!!
-            ReimbRecvRow(d, r, showAcc = d.accounts.size > 1, amount = formatMoney(r.pay.amount))
+            ReimbRecvRow(d, e.recvs, showAcc = d.accounts.size > 1, amount = formatMoney(e.recvs.sumOf { it.pay.amount }))
           } else {
             SwipeRow(
                 onDelete = { vm.deleteWithUndo(t.id) },

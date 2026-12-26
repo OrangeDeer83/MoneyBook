@@ -420,11 +420,11 @@ fun AccountDetailScreen(
                         SwipeRow(onDelete = { vm.deleteWithUndo(t.id) }) { TxnRow(d, t, signedFor = a.id, balance = running["t${t.id}"], highlight = t.id == accHl) { onEdit(t.id) } }
                     } else if (e.settle != null) {
                         val b = running[e.settle.runKey]
-                        SettleLineRow(d, e.settle, showAcc = false, balance = b?.let { "餘額 ${a.fmt(it)}" }, balanceNegative = (b ?: 0L) < 0)
+                        SettleLineRow(d, e.settle, showAcc = false, balance = b?.let { "餘額 ${a.fmt(it)}" }, balanceNegative = (b ?: 0L) < 0, tappable = !selecting)
                     } else {
-                        val r = e.recv!!
-                        val b = running[r.runKey]
-                        ReimbRecvRow(d, r, showAcc = false, amount = a.fmt(r.pay.flowFor(a)), balance = b?.let { "餘額 ${a.fmt(it)}" }, balanceNegative = (b ?: 0L) < 0)
+                        // 這一次最後一筆做完之後的餘額＝這一次之後的餘額
+                        val b = running[e.recv!!.runKey]
+                        ReimbRecvRow(d, e.recvs, showAcc = false, amount = a.fmt(e.recvs.sumOf { it.pay.flowFor(a) }), balance = b?.let { "餘額 ${a.fmt(it)}" }, balanceNegative = (b ?: 0L) < 0, tappable = !selecting)
                     }
                 }
             }

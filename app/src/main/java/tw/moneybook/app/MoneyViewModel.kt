@@ -164,6 +164,12 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
      * 換到別頁或離開報銷頁就清掉；從那裡點帳單去修改，回來也不算前往了（就是一般的人頁，返回回總覽）。
      */
     var reimbGoto by mutableStateOf<Pair<String, Long>?>(null)
+    /** 從明細點一列收款／還款過來的：是哪一次（見 payGroupKey），只亮那一次；從記一筆前往的是 null，動到那筆帳的都亮 */
+    var reimbGotoKey: String? = null
+    /** 紀錄裡展開了哪幾次（見 ui/Reimb.kt 的 Rec.key）；離開報銷／欠款才清掉 */
+    var reimbOpenRecs by mutableStateOf<Set<String>>(emptySet())
+    /** 總覽正在看哪一次分帳結清（從明細點過來也用它） */
+    var reimbShowSettle by mutableStateOf<Long?>(null)
     var reimbTab by mutableIntStateOf(0)
     // 報銷／欠款頁的捲動位置：總覽每個分頁一個、每個人的頁面一個；回到這一頁時停在原本的位置，離開報銷／欠款才清掉
     val reimbLists = HashMap<Int, androidx.compose.foundation.lazy.LazyListState>()
@@ -1430,6 +1436,18 @@ class MoneyViewModel(app: Application) : AndroidViewModel(app) {
         _messages.tryEmit(UiMsg("已刪除這筆收款", "復原") {
             val now = data
             if (now.txns.any { it.id == txnId }) commit(now.copy(txns = now.txns.map { if (it.id == txnId) old else it }))
+        })
+    }
+
+    /** 刪掉同一次的好幾筆收款／還款（見 withPaysRemoved），可以復原；what 是「收款」或「還款」 */
+    fun deletePays(refs: List<PayRef>, what: String) {
+        val d = data
+        val after = d.withPaysRemoved(refs) ?: return
+        val before = d.txns.filter { t -> after.txns.any { it.id == t.id && it != t } }.associateBy { it.id }
+        commit(after)
+        _messages.tryEmit(UiMsg("已刪除這次$what", "復原") {
+            val now = data
+            commit(now.copy(txns = now.txns.map { before[it.id] ?: it }))
         })
     }
 

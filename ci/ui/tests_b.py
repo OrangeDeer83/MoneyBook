@@ -382,7 +382,7 @@ def t_other_account():
     d.tap_text("紀錄", exact=True)
     d.time.sleep(1)
     ns = d.shot("已收款分頁")
-    d.check("收款存入「測試銀行」", d.has(ns, "存入 測試銀行"))
+    d.check("Hua 還我，收進「測試銀行」", d.has(ns, "Hua 還我", True) and any("・測試銀行" in n.text for n in ns), [n.text for n in ns if n.text][:20])
 
 
 @case(B, "收款金額為空或 0")
@@ -404,10 +404,7 @@ def go_person(who):
     to_reimb_home()
     d.tap_text("紀錄", exact=True)
     d.time.sleep(1)
-    row = d.wait(lambda n: who in n.text, 8, who)
-    d.tap(row)
-    f.person_page()
-    f.person_tab("紀錄")
+    f.rec_to_person(who)
 
 
 @case(B, "修改收款紀錄")
@@ -424,7 +421,7 @@ def t_edit_pay():
     d.tap_text("儲存", exact=True)
     d.time.sleep(1.5)
     ns = d.shot("儲存後")
-    d.check("收款紀錄變成 $300", d.has(ns, "收到 $300"))
+    d.check("收款紀錄變成 +$300", d.has(ns, "+$300", True))
     d.check("還欠 $300（600 − 300）", d.has(ns, "$300", True))
 
 

@@ -200,6 +200,23 @@ def person_tab(name):
     d.time.sleep(0.8)
 
 
+def open_rec(what=""):
+    """報銷／欠款的紀錄：展開第一次（what＝「收款」「還款」「抵銷」「免除」「結清」，空白＝不分哪種）；已經展開的不動"""
+    ns = d.nodes()
+    if any(n.desc.startswith("收起這次" + what) for n in ns):
+        return
+    d.tap(d.wait(lambda n: n.desc.startswith("展開這次" + what), 8, "展開這次" + what))
+    d.time.sleep(0.8)
+
+
+def rec_to_person(who):
+    """總覽的紀錄：展開某個人的第一次，按「看 某人 的帳」，切到他的紀錄分頁（那一次還是展開的）"""
+    d.tap(d.wait(lambda n: n.text in (f"{who} 還我", f"還 {who}"), 8, who + " 的紀錄"))
+    d.tap_text(f"看 {who} 的帳", exact=True, timeout=8)
+    person_page()
+    person_tab("紀錄")
+
+
 def person_unfold():
     """某個人的頁面：展開「已收齊的 N 筆」「已還清的 N 筆」"""
     n = d.wait(lambda n: n.text.startswith("已收齊的") or n.text.startswith("已還清的"), 8, "已結清的 N 筆")

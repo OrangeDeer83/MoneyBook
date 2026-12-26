@@ -269,6 +269,32 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
         if (vm.linkedTradeOf(id) != null) vm.linkedEditAsk = id else openEdit(Route.Edit(id))
     }
 
+    // 點明細裡的一次收款／還款（使用者 12/26，草圖 ci-out/records.png ④）：打開那個人的紀錄、展開這一次。
+    // 報銷頁只看目前這本帳本的，記在別本的（帳戶明細會列所有帳本）先提醒
+    fun inThisBook(bookId: Long): Boolean {
+        if (bookId == vm.data.currentBook.id) return true
+        vm.toast("這筆記在「${vm.data.books.firstOrNull { it.id == bookId }?.name ?: "別本"}」帳本，切換到那本才看得到")
+        return false
+    }
+    fun goRecs(r: ReimbRecv) {
+        if (!inThisBook(r.t.bookId)) return
+        val who = r.who.trim()
+        vm.reimbPerson = who
+        vm.reimbPersonTab[who] = 2
+        vm.reimbPersonLists.remove("$who:2")
+        vm.reimbGoto = who to r.t.id
+        vm.reimbGotoKey = r.groupKey
+        vm.reimbOpenRecs = setOf(r.groupKey)
+        pushBase(Route.Page("reimb"))
+    }
+    fun goSettle(s: tw.moneybook.app.Settle) {
+        if (!inThisBook(s.bookId)) return
+        vm.reimbPerson = null
+        vm.reimbTab = 2
+        vm.reimbShowSettle = s.id
+        pushBase(Route.Page("reimb"))
+    }
+
     // 每一頁的狀態（捲動位置、輸入的字…）記在這裡：點進下一頁再返回時還原，不會跳回最上面；
     // 那一頁離開堆疊（按返回退出）後才清掉，下次進來從頭開始
     val pageStates = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
@@ -314,6 +340,8 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
             LocalPanelP provides panelP,
             LocalEditingId provides (if (wide) editTop?.id else null),
             LocalRailRight provides railRight,
+            LocalGoRecs provides { goRecs(it) },
+            LocalGoSettle provides { goSettle(it) },
         ) {
         AppFrame(
             wide = wide,
@@ -521,6 +549,7 @@ fun MoneyApp(vm: MoneyViewModel, openRequest: String? = null, onOpenHandled: () 
                     vm.reimbPersonTab[who] = 2
                     vm.reimbPersonLists.remove("$who:2")
                     vm.reimbGoto = who to (top.id ?: 0L)
+                    vm.reimbGotoKey = null
                     val rest = stack.dropLast(1)
                     stack = if (rest.lastOrNull() == Route.Page("reimb")) rest else rest + Route.Page("reimb")
                 },

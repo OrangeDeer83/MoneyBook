@@ -513,31 +513,37 @@ data class AppData(
      * 某個帳戶每一筆記錄「做完之後」的餘額（帳戶明細每一筆下面顯示）。
      * key：記錄是 "t<記錄 id>"；報銷收到的款是 "p<記錄 id>_<第幾筆收款>"（該筆記錄所有報銷對象的收款依序編號，從 0 開始）。
      * 先後順序：日期 → 時間（沒有時間的排最前面，報銷收款有時間就照時間排，沒有時間的排在當天最後）→ 輸入順序。
+     * 同一次收款／還款（見 [payGroupKey]）的幾筆排在一起，位置是其中最後面的那一筆：明細裡合併成一列，下面的餘額才接得起來。
      * 最後一筆的餘額會等於 [balances] 算出的目前餘額。
      * 總值自動用持股市值算、沒放現金的投資帳戶沒有「餘額」，回傳空的；不算進現金的記錄也沒有。
      */
     fun runningBalances(accountId: Long): Map<String, Long> {
         val a = accMap[accountId] ?: return emptyMap()
         if (autoValued(a) && !a.holdCash) return emptyMap()
-        class Ev(val key: String, val day: Long, val time: Int, val order: Long, val delta: Long)
+        class Ev(val key: String, val day: Long, val time: Int, val order: Long, val delta: Long, val group: String? = null)
         val ev = ArrayList<Ev>()
+        val groupAt = HashMap<String, Long>()
+        fun pay(key: String, group: String, day: Long, time: Int, order: Long, delta: Long) {
+            groupAt[group] = maxOf(groupAt[group] ?: order, order)
+            ev.add(Ev(key, day, if (time >= 0) time else 1440, order, delta, group))
+        }
         for (t in txns) {
             if ((t.accountId == accountId || t.toAccountId == accountId) && countsIn(t, a)) {
                 ev.add(Ev("t${t.id}", t.day, t.time, t.id * 1000, t.flowFor(a)))
             }
-            t.items.flatMap { it.pays }.forEachIndexed { i, p ->
-                if (p.accountId == accountId) ev.add(Ev("p${t.id}_$i", p.day, if (p.time >= 0) p.time else 1440, t.id * 1000 + 1 + i, p.flowFor(a)))
+            t.items.flatMap { x -> x.pays.map { x.who to it } }.forEachIndexed { i, (who, p) ->
+                if (p.accountId == accountId) pay("p${t.id}_$i", payGroupKey(t.bookId, who, false, p.day, p.time, accountId, p.offsetId), p.day, p.time, t.id * 1000 + 1 + i, p.flowFor(a))
             }
             // 欠款的還款接在報銷收款後面（編號從 500 起，兩邊不會撞）
-            t.debtItems.flatMap { it.pays }.forEachIndexed { i, p ->
-                if (p.accountId == accountId) ev.add(Ev("d${t.id}_$i", p.day, if (p.time >= 0) p.time else 1440, t.id * 1000 + 500 + i, -p.flowFor(a)))
+            t.debtItems.flatMap { x -> x.pays.map { x.who to it } }.forEachIndexed { i, (who, p) ->
+                if (p.accountId == accountId) pay("d${t.id}_$i", payGroupKey(t.bookId, who, true, p.day, p.time, accountId, p.offsetId), p.day, p.time, t.id * 1000 + 500 + i, -p.flowFor(a))
             }
         }
         // 分帳結清：沒有時間的算在當天最後，排在所有記錄後面（編號用結清的 id）
         for (s in settles) s.moves.forEachIndexed { k, mv ->
             if (mv.accountId == accountId) ev.add(Ev("s${s.id}_$k", s.day, if (s.time >= 0) s.time else 1440, s.id * 1000 + k, if (mv.receive) mv.amount else -mv.amount))
         }
-        ev.sortWith(compareBy({ it.day }, { it.time }, { it.order }))
+        ev.sortWith(compareBy({ it.day }, { it.time }, { e -> e.group?.let { groupAt.getValue(it) } ?: e.order }, { it.order }))
         var bal = a.initial
         val out = HashMap<String, Long>()
         for (e in ev) {

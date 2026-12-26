@@ -207,11 +207,10 @@ fun DayScreen(vm: MoneyViewModel, day: Long, onEdit: (Long) -> Unit, onBack: () 
             items(entries, key = { it.key }) { e ->
                 val t = e.txn
                 val s = e.settle
-                val r = e.recv
                 when {
                     t != null -> SwipeRow(onDelete = { vm.deleteWithUndo(t.id) }) { TxnRow(d, t) { onEdit(t.id) } }
                     s != null -> SettleLineRow(d, s, showAcc = d.accounts.size > 1)
-                    r != null -> ReimbRecvRow(d, r, showAcc = d.accounts.size > 1, amount = formatMoney(r.pay.amount))
+                    else -> ReimbRecvRow(d, e.recvs, showAcc = d.accounts.size > 1, amount = formatMoney(e.recvs.sumOf { it.pay.amount }))
                 }
             }
         }

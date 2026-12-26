@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import tw.moneybook.app.AppData
 import tw.moneybook.app.MoneyViewModel
+import tw.moneybook.app.PayRef
 import tw.moneybook.app.ReimbCodec
 import tw.moneybook.app.ReimbItem
 import tw.moneybook.app.ReimbPay
@@ -190,7 +191,7 @@ fun catPath(d: AppData, t: Txn): String {
 }
 
 /** 備註的第一行（太長就截斷）；沒有備註用店家（使用者 12/5 要的）；都沒有回傳空字串 */
-private fun billNote(t: Txn): String {
+internal fun billNote(t: Txn): String {
     val line = t.note.trim().lineSequence().firstOrNull()?.trim().orEmpty().ifEmpty { t.shop.trim() }
     return if (line.length > 24) line.take(24) + "…" else line
 }
@@ -199,10 +200,12 @@ private fun billNote(t: Txn): String {
 private fun billFromShop(t: Txn): Boolean = t.note.isBlank() && t.shop.isNotBlank()
 
 /** 這筆是什麼：有備註就用備註（最能看出實際的項目），沒有用店家，再沒有才用分類路徑，後面接日期 */
-private fun billLabel(d: AppData, t: Txn): String {
+private fun billLabel(d: AppData, t: Txn): String = billNote(t).ifEmpty { catPath(d, t) } + " " + billDate(t)
+
+/** 這筆的日期：今年的只寫月日 */
+private fun billDate(t: Txn): String {
     val date = LocalDate.ofEpochDay(t.day)
-    val md = if (date.year == LocalDate.now().year) "${date.monthValue}/${date.dayOfMonth}" else "${date.year}/${date.monthValue}/${date.dayOfMonth}"
-    return billNote(t).ifEmpty { catPath(d, t) } + " " + md
+    return if (date.year == LocalDate.now().year) "${date.monthValue}/${date.dayOfMonth}" else "${date.year}/${date.monthValue}/${date.dayOfMonth}"
 }
 
 /** 這筆帳的分類圖示（使用者 12/24：報銷／欠款的條目有圖示比較快認出是哪筆） */
@@ -757,7 +760,8 @@ fun ReimbScreen(vm: MoneyViewModel, onEdit: (Long) -> Unit, onImport: () -> Unit
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { vm.reimbGoto = null } }
     val leave = {
         vm.reimbPerson = null; vm.reimbGoto = null; vm.reimbTab = 0; vm.reimbLists.clear(); vm.reimbScrolls.clear()
-        vm.reimbPersonTab.clear(); vm.reimbPersonLists.clear(); vm.reimbOpenFolds.clear(); onBack()
+        vm.reimbPersonTab.clear(); vm.reimbPersonLists.clear(); vm.reimbOpenFolds.clear()
+        vm.reimbOpenRecs = emptySet(); vm.reimbShowSettle = null; vm.reimbGotoKey = null; onBack()
     }
     // 從人頁進去的收款／還款／抵銷，做完回到人頁；從總覽進去的回到總覽
     var fromPerson by remember { mutableStateOf<String?>(null) }
@@ -876,11 +880,12 @@ private fun ReimbHome(
     val d = vm.data
     val cute = LocalCute.current
     // 點了紀錄裡的分帳結清：看這次結清了什麼
-    var showSettle by remember { mutableStateOf<Long?>(null) }
+    var showSettle by vm::reimbShowSettle
     showSettle?.let { id -> SettleDetailDialog(vm, id, onEdit = { showSettle = null; onEditSettle(id) }, onClose = { showSettle = null }) }
+    var editing by remember { mutableStateOf<Triple<Claim, Int, ReimbPay>?>(null) }
+    editing?.let { ReimbPayEditDialog(vm, it, onClose = { editing = null }) }
     var tab by vm::reimbTab
     val pending = d.bookTxns.pendingReimb()
-    val claims = claimsOf(d.bookTxns)
     val people = d.mutuals()
     val oweMe = pending.sumOf { it.reimbOutstanding }
     val iOwe = d.debtGroups().sumOf { it.remainingTwd }
@@ -1027,23 +1032,11 @@ private fun ReimbHome(
                     }
                 }
                 else -> {
-                    val recs = records(d, claims)
+                    val recs = records(d)
                     if (recs.isEmpty()) {
                         item { EmptyHint(d.prefs.mascot, "還沒有收款、還款紀錄") }
                     }
-                    items(recs.size, key = { "p$it" }) { n ->
-                        val r = recs[n]
-                        // 分帳結清不是某一個人的：點了看這次結清了什麼
-                        CuteCard(Modifier.fillMaxWidth().clickable { if (r.settleId != 0L) showSettle = r.settleId else onPerson(r.who) }) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("${dayTimeLabel(r.day, r.time)}　${r.title}", style = MaterialTheme.typography.bodyLarge)
-                                    Text(r.sub, style = MaterialTheme.typography.labelMedium, color = cute.sub)
-                                }
-                                Text(r.amount, style = MaterialTheme.typography.titleMedium, color = r.color(cute))
-                            }
-                        }
-                    }
+                    recItems(recRows(recs)) { r -> RecCard(vm, r, onPerson = { onPerson(r.who) }, onEditPay = { editing = it }, onShowSettle = { showSettle = it }) }
                 }
             }
         }
@@ -1125,122 +1118,215 @@ private fun SettleDetailDialog(vm: MoneyViewModel, id: Long, onEdit: () -> Unit,
     )
 }
 
+/** 一次紀錄裡的一筆帳：side＝「Amy欠我」「我欠Amy」（兩個方向都有時才寫）；ref 有值的可以只刪這一筆，claim、pay 有值的可以修改 */
+private class RecLine(
+    val t: Txn, val amount: String, val side: String = "",
+    val ref: PayRef? = null, val claim: Claim? = null, val pay: ReimbPay? = null,
+)
+
 /**
- * 收款、還款、互相抵銷的一筆紀錄。總覽的「紀錄」分頁：title（對象）、sub、amount；
- * 人頁：line（「收到 $800」「還款 $500」「互相抵銷 $300」）、sub。
+ * 收款、還款、抵銷、免除、分帳結清的一次紀錄（使用者 12/26：一次收款拆成好幾列很亂，草圖 ci-out/records.png ②③）：
+ * 一次動作一列，點開看包含哪幾筆（lines）。kind：0 收款、1 還款、2 抵銷、3 免除、4 分帳結清。
  */
 private class Rec(
-    val who: String, val day: Long, val time: Int, val title: String, val sub: String, val amount: String,
-    val kind: Int, // 0 收款、1 還款、2 抵銷、3 免除
-    val line: String, val personSub: String,
+    /** 哪一次：收款、還款、抵銷跟明細用同一個 key（見 payGroupKey） */
+    val key: String,
+    val who: String, val day: Long, val time: Int, val kind: Int,
+    val title: String, val sub: String, val amount: String, val lines: List<RecLine>,
     val onDelete: (MoneyViewModel) -> Unit,
-    /** 收款可以修改：報銷的哪一筆、第幾筆收款 */
-    val claim: Claim? = null, val payIndex: Int = -1, val pay: ReimbPay? = null,
-    /** 這筆紀錄動到哪幾筆帳（抵銷、結清是兩邊都算）：從記一筆「前往」過來時亮底色 */
-    val txns: Set<Long> = emptySet(),
-    /** 分帳結清的紀錄：哪一次結清（0＝不是） */
+    /** 展開後多寫的一行 */
+    val extra: String = "",
+    /** 分帳結清：哪一次（0＝不是） */
     val settleId: Long = 0L,
+    /** 分帳結清：淨收（true）、淨付（false）；某人的頁面只列那個人的份、不是實際收付（null） */
+    val gain: Boolean? = null,
 ) {
-    fun color(c: Cute) = when (kind) { 0 -> c.income; 1 -> c.expense; else -> c.sub }
+    /** 動到哪幾筆帳（抵銷、結清是兩邊都算）：從記一筆「前往」過來時亮底色 */
+    val txns: Set<Long> get() = lines.map { it.t.id }.toSet()
+    val badge: String get() = listOf("收", "還", "抵", "免", "結")[kind]
+    val what: String get() = listOf("收款", "還款", "抵銷", "免除", "結清")[kind]
+
+    @Composable
+    fun badgeColor(c: Cute) = when (kind) { 0 -> c.income; 1 -> c.expense; 4 -> MaterialTheme.colorScheme.primary; else -> c.sub }
+    fun amountColor(c: Cute) = when { kind == 0 || gain == true -> c.income; kind == 1 || gain == false -> c.expense; else -> c.sub }
 }
 
-/** 某些報銷帳與欠款的收款／還款／抵銷紀錄，新的在前；抵銷兩邊只列一次 */
-/** withTxns：要不要算每筆紀錄動到哪幾筆帳（只有從記一筆前往、要亮底色時才需要） */
-private fun records(d: AppData, claims: List<Claim>, who: String? = null, withTxns: Boolean = false): List<Rec> {
+/** 收款、還款、抵銷、免除、分帳結清的紀錄，一次一列，新的在前；who 有值時只列那個人的（分帳結清只列他的那幾筆） */
+private fun records(d: AppData, who: String? = null): List<Rec> {
     val out = ArrayList<Rec>()
-    // 互相抵銷抵到外幣欠款時，紀錄寫抵掉多少外幣
-    val fxOff = HashMap<Long, MutableList<String>>()
-    d.bookTxns.filter { it.isDebt && it.debtCurrency.isNotEmpty() }.forEach { t ->
-        t.debtItems.forEach { item -> item.pays.forEach { p -> if (p.offsetId != 0L) fxOff.getOrPut(p.offsetId) { ArrayList() }.add(formatFx(p.units, t.debtCurrency)) } }
-    }
-    fun offFx(id: Long): String = fxOff[id]?.let { "・抵掉 " + it.joinToString("＋") } ?: ""
-    // 抵銷、結清的編號動到哪幾筆帳（只有某人的頁面要亮底色時才用到，用到才算）
-    val byOffset by lazy {
-        val m = HashMap<Long, MutableSet<Long>>()
-        d.bookTxns.forEach { t ->
-            (t.items.flatMap { it.pays.map { p -> p.offsetId } } + t.debtItems.flatMap { it.pays.map { p -> p.offsetId } })
-                .filter { it != 0L }.forEach { m.getOrPut(it) { HashSet() }.add(t.id) }
+    fun mine(x: String) = who == null || x.trim() == who
+    fun join(vararg parts: String) = parts.filter { it.isNotEmpty() }.joinToString("・")
+    fun at(time: Int) = if (time >= 0) tw.moneybook.app.formatTime(time) else ""
+    /** 只有一筆時直接寫是哪一筆，好幾筆寫「3 筆」 */
+    fun bills(l: List<RecLine>) = if (l.size == 1) billNote(l[0].t).ifEmpty { catPath(d, l[0].t) } else "${l.size} 筆"
+    fun sorted(l: List<RecLine>) = l.sortedWith(compareBy({ it.t.day }, { it.t.id }))
+
+    // 每一筆收款、還款歸到哪一次；分帳結清的歸到那次結清
+    class Got(val t: Txn, val who: String, val line: RecLine, val pay: ReimbPay, val debt: Boolean, val units: Long)
+    val groups = LinkedHashMap<String, MutableList<Got>>()
+    val settled = HashMap<Long, MutableList<Got>>()
+    d.bookTxns.forEach { t ->
+        fun add(g: Got) {
+            val st = d.settleOf(g.pay.offsetId)
+            if (st != null) settled.getOrPut(st.id) { ArrayList() }.add(g)
+            else groups.getOrPut(tw.moneybook.app.payGroupKey(t.bookId, g.who, g.debt, g.pay.day, g.pay.time, g.pay.accountId, g.pay.offsetId)) { ArrayList() }.add(g)
         }
-        m
+        t.items.forEachIndexed { i, item ->
+            if (mine(item.who)) item.pays.forEachIndexed { n, p ->
+                val line = if (p.offsetId != 0L) RecLine(t, formatMoney(p.amount), "${ownerLabel(item.who.trim())}欠我")
+                else RecLine(t, payText(d, p), ref = PayRef(t.id, i, n, false), claim = Claim(t, i, item), pay = p)
+                add(Got(t, item.who.trim(), line, p, false, 0L))
+            }
+        }
+        t.debtItems.forEachIndexed { i, item ->
+            if (mine(item.who)) item.pays.forEachIndexed { n, p ->
+                val acc = p.accountId?.let { d.accMap[it] }
+                val line = if (p.offsetId != 0L) RecLine(t, if (t.debtCurrency.isEmpty()) formatMoney(p.amount) else formatFx(p.units, t.debtCurrency), "我欠${ownerLabel(item.who.trim())}")
+                else RecLine(t, if (acc != null && acc.isForeign) acc.fmt(p.fxAmount) else formatMoney(p.amount), ref = PayRef(t.id, i, n, true))
+                add(Got(t, item.who.trim(), line, ReimbPay(p.day, p.accountId, p.amount, p.time, p.fxAmount, p.offsetId), true, p.units))
+            }
+        }
     }
-    fun txnsOf(id: Long, oid: Long): Set<Long> = if (!withTxns) emptySet() else setOf(id) + (byOffset[oid] ?: emptySet())
-    // 分帳結清：總覽的紀錄每次結清一列（寫實際轉的錢）；某人的頁面每一項各一列
-    fun movesText(s: tw.moneybook.app.Settle): String = s.moves.joinToString("、") { m ->
-        (if (m.receive) "收 " else "付給 ") + m.who.ifBlank { "對方" } + " " + formatMoney(m.amount) + (m.accountId?.let { d.accMap[it] }?.let { "（${it.name}）" } ?: "")
-    }
-    if (who == null) {
-        d.settles.filter { it.bookId == d.currentBook.id }.forEach { s ->
-            val n = d.bookTxns.sumOf { t -> t.items.count { i -> i.pays.any { it.offsetId == s.id } } + t.debtItems.count { i -> i.pays.any { it.offsetId == s.id } } }
+    groups.forEach { (key, l) ->
+        val g = l.first()
+        val lines = sorted(l.map { it.line })
+        val name = ownerLabel(g.who)
+        if (g.pay.offsetId != 0L) {
+            // 兩邊抵掉的一樣多：寫報銷那邊的合計；抵到外幣欠款的再寫抵掉多少外幣
+            val side = l.filter { !it.debt }.ifEmpty { l }
+            val fx = l.filter { it.debt && it.t.debtCurrency.isNotEmpty() }.joinToString("＋") { formatFx(it.units, it.t.debtCurrency) }
             out.add(Rec(
-                "", s.day, s.time, "分帳結清", movesText(s) + "・結清 $n 筆", (if (s.net >= 0L) "+" else "-") + formatMoney(kotlin.math.abs(s.net)), 2,
-                "分帳結清", movesText(s), { vm -> vm.deleteSettle(s.id) }, settleId = s.id,
+                key, g.who, g.pay.day, g.pay.time, 2, "和 $name 抵銷",
+                join(bills(lines), "沒有動帳戶", if (fx.isEmpty()) "" else "抵掉 $fx", at(g.pay.time)),
+                formatMoney(side.sumOf { it.pay.amount }), lines, { vm -> vm.deleteOffset(g.pay.offsetId) },
             ))
+            return@forEach
         }
-    }
-    // 免除：總覽、人頁都是一次一列
-    d.waives.filter { it.bookId == d.currentBook.id && (who == null || it.who == who) }.forEach { w ->
-        val ids = w.items.keys.mapNotNull { k -> k.drop(1).substringBefore('_').toLongOrNull() }.distinct()
-        val bills = ids.mapNotNull { d.txnMap[it] }.joinToString("、") { billLabel(d, it) }
-        val head = if (w.owedToMe) "${ownerLabel(w.who)} 不用還我" else "我不用還${ownerLabel(w.who)}"
-        val anyFx = !w.owedToMe && ids.any { id -> d.txnMap[id]?.debtCurrency?.isNotEmpty() == true }
-        val amt = (if (anyFx) "約 " else "") + formatMoney(d.waiveTwd(w))
-        val tail = (if (w.owedToMe) "算我自己的支出" else "從那筆支出扣掉") + "・沒有錢進出" + if (w.note.isNotBlank()) "・${w.note}" else ""
+        val acc = g.pay.accountId?.let { d.accMap[it] }
+        val accFx = acc?.takeIf { it.isForeign }
+        val units = l.sumOf { it.pay.fxAmount }
+        val sum = formatMoney(l.sumOf { it.pay.amount })
+        val refs = lines.mapNotNull { it.ref }
+        val accText = (acc?.name ?: "未指定帳戶") + if (!g.debt && accFx != null && units > 0L) "（${formatFx(units, accFx.currency)}）" else ""
         out.add(Rec(
-            w.who, w.day, w.time, "免除・$head", "$bills・$tail", amt, 3,
-            "免除 $amt（$head）", "$bills・$tail", { vm -> vm.deleteWaive(w.id) },
-            txns = if (withTxns) ids.toSet() else emptySet(),
+            key, g.who, g.pay.day, g.pay.time, if (g.debt) 1 else 0,
+            if (g.debt) "還 $name" else if (g.who.isBlank()) "收款（沒填對象）" else "$name 還我",
+            join(bills(lines), accText, at(g.pay.time)),
+            if (g.debt) "-" + (accFx?.fmt(units) ?: sum) else "+$sum",
+            lines, { vm -> vm.deletePays(refs, if (g.debt) "還款" else "收款") },
         ))
     }
-    claims.filter { who == null || it.who == who }.forEach { c ->
-        c.item.pays.forEachIndexed { n, pay ->
-            val acc = pay.accountId?.let { d.accMap[it] }
-            val st = d.settleOf(pay.offsetId)
-            if (st != null) {
-                if (who != null) out.add(Rec(
-                    c.who, pay.day, pay.time, "分帳結清", "${billLabel(d, c.txn)}・${movesText(st)}", formatMoney(pay.amount), 2,
-                    "分帳結清 ${formatMoney(pay.amount)}", "${billLabel(d, c.txn)}・${movesText(st)}", { vm -> vm.deleteSettle(st.id) },
-                    txns = txnsOf(c.txn.id, st.id), settleId = st.id,
-                ))
-                return@forEachIndexed
-            }
-            out.add(
-                if (pay.offsetId != 0L) Rec(
-                    c.who, pay.day, pay.time, "和${ownerLabel(c.who)}互相抵銷", "${billLabel(d, c.txn)}・不動帳戶" + offFx(pay.offsetId), formatMoney(pay.amount), 2,
-                    "互相抵銷 ${formatMoney(pay.amount)}", "${billLabel(d, c.txn)}・不動帳戶" + offFx(pay.offsetId), { vm -> vm.deleteOffset(pay.offsetId) },
-                    txns = txnsOf(c.txn.id, pay.offsetId),
-                )
-                else Rec(
-                    c.who, pay.day, pay.time, ownerLabel(c.who),
-                    "${billLabel(d, c.txn)}・存入 ${acc?.name ?: "未指定帳戶"}" + if (acc != null && acc.isForeign && pay.fxAmount > 0L) "（${formatFx(pay.fxAmount, acc.currency)}）" else "",
-                    "+" + formatMoney(pay.amount), 0,
-                    "收到 ${payText(d, pay)}", "${billLabel(d, c.txn)}・存入 ${acc?.name ?: "未指定帳戶"}",
-                    { vm -> vm.deleteReimbPay(c.txn.id, c.index, n) }, c, n, pay, setOf(c.txn.id),
-                )
-            )
+    d.settles.filter { it.bookId == d.currentBook.id }.forEach { s ->
+        val l = settled[s.id].orEmpty()
+        if (who != null && l.isEmpty()) return@forEach
+        val moves = s.moves.joinToString("、") { m ->
+            (if (m.receive) "收 " else "付給 ") + m.who.ifBlank { "對方" } + " " + formatMoney(m.amount) + (m.accountId?.let { d.accMap[it] }?.let { "（${it.name}）" } ?: "")
         }
+        val lines = sorted(l.map { it.line })
+        val net = if (who == null) s.net else l.sumOf { if (it.debt) -it.pay.amount else it.pay.amount }
+        out.add(Rec(
+            "s${s.id}", who ?: "", s.day, s.time, 4, "分帳結清", join(if (who == null) "一起結清 ${lines.size} 筆" else bills(lines), moves, at(s.time)),
+            (if (who != null) "" else if (net >= 0L) "+" else "-") + formatMoney(kotlin.math.abs(net)), lines, { vm -> vm.deleteSettle(s.id) },
+            settleId = s.id, gain = if (who == null) net >= 0L else null,
+        ))
     }
-    d.bookTxns.filter { it.isDebt }.forEach { t ->
-        t.debtItems.forEachIndexed { i, item ->
-            if (who != null && item.who.trim() != who) return@forEachIndexed
-            item.pays.forEachIndexed { n, p ->
-                val st = d.settleOf(p.offsetId)
-                if (st != null && who != null) out.add(Rec(
-                    item.who.trim(), p.day, p.time, "分帳結清", "${billLabel(d, t)}・${movesText(st)}", formatMoney(p.amount), 2,
-                    "分帳結清 ${formatMoney(p.amount)}", "${billLabel(d, t)}・${movesText(st)}", { vm -> vm.deleteSettle(st.id) },
-                    txns = txnsOf(t.id, st.id), settleId = st.id,
-                ))
-                if (p.offsetId != 0L) return@forEachIndexed
-                val acc = p.accountId?.let { d.accMap[it] }
-                val amt = if (acc != null && acc.isForeign) acc.fmt(p.fxAmount) else formatMoney(p.amount)
-                out.add(Rec(
-                    item.who.trim(), p.day, p.time, "還款給${ownerLabel(item.who.trim())}", "${billLabel(d, t)}・從 ${acc?.name ?: "未指定帳戶"}", "-$amt", 1,
-                    "還款 $amt", "${billLabel(d, t)}・從 ${acc?.name ?: "未指定帳戶"}", { vm -> vm.deleteDebtPay(t.id, i, n) },
-                    txns = setOf(t.id),
-                ))
-            }
-        }
+    d.waives.filter { it.bookId == d.currentBook.id && mine(it.who) }.forEach { w ->
+        val lines = sorted(w.items.mapNotNull { (k, v) ->
+            val t = k.drop(1).substringBefore('_').toLongOrNull()?.let { d.txnMap[it] } ?: return@mapNotNull null
+            RecLine(t, if (w.owedToMe || t.debtCurrency.isEmpty()) formatMoney(v) else formatFx(v, t.debtCurrency))
+        })
+        val anyFx = !w.owedToMe && lines.any { it.t.debtCurrency.isNotEmpty() }
+        out.add(Rec(
+            "w${w.id}", w.who.trim(), w.day, w.time, 3, if (w.owedToMe) "${ownerLabel(w.who)} 不用還我" else "我不用還 ${ownerLabel(w.who)}",
+            join(bills(lines), "沒有動帳戶", w.note.trim(), at(w.time)), (if (anyFx) "約 " else "") + formatMoney(d.waiveTwd(w)), lines,
+            { vm -> vm.deleteWaive(w.id) }, extra = if (w.owedToMe) "算我自己的支出" else "從那筆支出扣掉",
+        ))
     }
     return out.sortedByDescending { it.day * 1440L + maxOf(it.time, 0) }
+}
+
+/** 紀錄照日期分組：日期（Long）和那一天的每一次（Rec）排成一串 */
+private fun recRows(recs: List<Rec>): List<Any> = recs.groupBy { it.day }.flatMap { (day, l) -> listOf<Any>(day) + l }
+
+private fun androidx.compose.foundation.lazy.LazyListScope.recItems(rows: List<Any>, card: @Composable (Rec) -> Unit) {
+    items(rows.size, key = { n -> rows[n].let { if (it is Rec) "p" + it.key else "pd$it" } }) { n ->
+        val r = rows[n]
+        if (r is Rec) card(r)
+        else Text(dayLabel(r as Long), style = MaterialTheme.typography.labelLarge, color = LocalCute.current.sub, modifier = Modifier.padding(start = 4.dp, top = 6.dp))
+    }
+}
+
+/**
+ * 一次紀錄（草圖 ci-out/records.png ②③）：圓圈寫收／還／抵／免／結，點一下展開看包含哪幾筆；
+ * 收款、還款的每一筆右邊「⋯」可以只改、只刪那一筆，最下面整次一起刪。onPerson：總覽才有「看 Amy 的帳」。
+ */
+@Composable
+private fun RecCard(
+    vm: MoneyViewModel, r: Rec, highlight: Boolean = false, onPerson: (() -> Unit)? = null,
+    onEditPay: (Triple<Claim, Int, ReimbPay>) -> Unit, onShowSettle: (Long) -> Unit,
+) {
+    val d = vm.data
+    val cute = LocalCute.current
+    val open = r.key in vm.reimbOpenRecs
+    var menuFor by remember { mutableStateOf<Int?>(null) }
+    val shape = RoundedCornerShape(20.dp)
+    Column(
+        Modifier.fillMaxWidth().clip(shape).background(if (highlight) cute.soft else cute.card)
+            .then(if (highlight) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape) else Modifier),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().clickable { vm.reimbOpenRecs = if (open) vm.reimbOpenRecs - r.key else vm.reimbOpenRecs + r.key }
+                .padding(start = 12.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val bc = r.badgeColor(cute)
+            Box(Modifier.size(38.dp).clip(CircleShape).background(bc.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+                Text(r.badge, style = MaterialTheme.typography.titleSmall, color = bc)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(r.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(r.sub, style = MaterialTheme.typography.labelMedium, color = cute.sub)
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(r.amount, style = MaterialTheme.typography.titleMedium, color = r.amountColor(cute), maxLines = 1)
+            Icon(if (open) AppIcons.ChevronUp else AppIcons.ChevronDown, contentDescription = if (open) "收起這次${r.what}" else "展開這次${r.what}", tint = cute.sub)
+        }
+        if (open) Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, bottom = 12.dp)) {
+            @Composable
+            fun divider() = Box(Modifier.fillMaxWidth().padding(end = 4.dp).height(1.dp).background(cute.sub.copy(alpha = 0.18f)))
+            r.lines.forEachIndexed { n, l ->
+                divider()
+                Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    BillIcon(d, l.t, 30.dp, 10.dp)
+                    Column(Modifier.weight(1f)) {
+                        Text(billNote(l.t).ifEmpty { catPath(d, l.t) }, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(billDate(l.t) + if (l.side.isEmpty()) "" else "・${l.side}", style = MaterialTheme.typography.labelSmall, color = cute.sub)
+                    }
+                    Text(l.amount, style = MaterialTheme.typography.bodyMedium, maxLines = 1, modifier = Modifier.padding(start = 8.dp, end = if (l.ref == null) 6.dp else 0.dp))
+                    if (l.ref != null) Box {
+                        TextButton(onClick = { menuFor = n }) { Text("⋯", style = MaterialTheme.typography.titleLarge) }
+                        DropdownMenu(expanded = menuFor == n, onDismissRequest = { menuFor = null }) {
+                            if (l.claim != null && l.pay != null) {
+                                DropdownMenuItem(text = { Text("修改") }, onClick = { menuFor = null; onEditPay(Triple(l.claim, l.ref.payIndex, l.pay)) })
+                            }
+                            DropdownMenuItem(text = { Text("刪除") }, onClick = {
+                                menuFor = null
+                                if (l.ref.debt) vm.deleteDebtPay(l.ref.txnId, l.ref.itemIndex, l.ref.payIndex) else vm.deleteReimbPay(l.ref.txnId, l.ref.itemIndex, l.ref.payIndex)
+                            })
+                        }
+                    }
+                }
+            }
+            divider()
+            if (r.extra.isNotEmpty()) Text(r.extra, style = MaterialTheme.typography.labelMedium, color = cute.sub, modifier = Modifier.padding(top = 8.dp))
+            Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (onPerson != null && r.settleId == 0L) SoftButton("看${if (r.who.isBlank()) "沒填對象" else " ${r.who} "}的帳", onPerson, compact = true)
+                if (r.settleId != 0L) SoftButton("查看這次結清", { onShowSettle(r.settleId) }, compact = true)
+                SoftButton("刪除這次${r.what}", { r.onDelete(vm) }, compact = true)
+            }
+        }
+    }
 }
 
 // ───────────────────────── 收款 ─────────────────────────
@@ -1756,8 +1842,11 @@ private fun ReimbPersonPage(
     val net = owed - iOwe
     // 從記一筆前往過來的：動到那筆帳的紀錄亮底色
     val hlTxn = vm.reimbGoto?.takeIf { it.first == who }?.second
-    val recs = records(d, claims, who, withTxns = hlTxn != null)
-    var menuFor by remember { mutableStateOf<Int?>(null) }
+    // 從明細點一次收款過來的只亮那一次
+    val hlKey = vm.reimbGotoKey
+    fun lit(r: Rec) = hlTxn != null && (if (hlKey != null) r.key == hlKey else hlTxn in r.txns)
+    val recs = records(d, who)
+    val recRows = recRows(recs)
     var editing by remember { mutableStateOf<Triple<Claim, Int, ReimbPay>?>(null) }
     var showSettle by remember { mutableStateOf<Long?>(null) }
     showSettle?.let { id -> SettleDetailDialog(vm, id, onEdit = { showSettle = null; onEditSettle(id) }, onClose = { showSettle = null }) }
@@ -1780,11 +1869,13 @@ private fun ReimbPersonPage(
     val tabsPx = with(androidx.compose.ui.platform.LocalDensity.current) { 72.dp.roundToPx() }
     var hlScrolled by remember(who) { mutableStateOf(false) }
     LaunchedEffect(who, tab) {
-        val hlN = if (tab == 2 && hlTxn != null && !hlScrolled) recs.indexOfFirst { hlTxn in it.txns } else -1
+        val hlN = if (tab == 2 && hlTxn != null && !hlScrolled) recRows.indexOfFirst { it is Rec && lit(it) } else -1
         if (hlN < 0) return@LaunchedEffect
+        // 亮的先展開：要改、要刪的就在裡面
+        vm.reimbOpenRecs += recs.filter { lit(it) }.map { it.key }
         val total = snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it > 0 }
         hlScrolled = true
-        val i = total - recs.size + hlN
+        val i = total - recRows.size + hlN
         val info = listState.layoutInfo
         if (i >= 0 && info.visibleItemsInfo.none { it.index == i && it.offset >= tabsPx && it.offset + it.size <= info.viewportEndOffset }) {
             listState.animateScrollToItem((i - 1).coerceAtLeast(0))
@@ -1880,41 +1971,12 @@ private fun ReimbPersonPage(
                     }
                     else -> {
                         item(key = "hint") {
-                            Text("點右邊的 ⋯ 可以修改或刪除", style = MaterialTheme.typography.labelSmall, color = cute.sub)
-                            if (recs.isEmpty()) {
+                            if (recs.isNotEmpty()) Text("點一下看包含哪幾筆，可以修改或刪除", style = MaterialTheme.typography.labelSmall, color = cute.sub)
+                            else {
                                 Text(if (debtRefs.isEmpty()) "還沒有收款紀錄" else "還沒有收款、還款紀錄", style = MaterialTheme.typography.bodySmall, color = cute.sub)
                             }
                         }
-                        items(recs.size, key = { "r$it" }) { n ->
-                            val r = recs[n]
-                            val hl = hlTxn != null && hlTxn in r.txns
-                            CuteCard(
-                                Modifier.fillMaxWidth().then(if (hl) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(24.dp)) else Modifier),
-                                color = if (hl) cute.soft else cute.card,
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text("${dayTimeLabel(r.day, r.time)}　${r.line}", style = MaterialTheme.typography.bodyLarge)
-                                        Text(r.personSub, style = MaterialTheme.typography.labelMedium, color = cute.sub)
-                                    }
-                                    Box {
-                                        TextButton(onClick = { menuFor = n }) { Text("⋯", style = MaterialTheme.typography.titleLarge) }
-                                        DropdownMenu(expanded = menuFor == n, onDismissRequest = { menuFor = null }) {
-                                            if (r.claim != null && r.pay != null) {
-                                                DropdownMenuItem(text = { Text("修改") }, onClick = { menuFor = null; editing = Triple(r.claim, r.payIndex, r.pay) })
-                                            }
-                                            if (r.settleId != 0L) {
-                                                DropdownMenuItem(text = { Text("查看這次結清") }, onClick = { menuFor = null; showSettle = r.settleId })
-                                            }
-                                            DropdownMenuItem(
-                                                text = { Text(when (r.kind) { 2 -> "刪除這次抵銷（兩邊一起）"; 3 -> "刪除這次免除"; else -> "刪除" }) },
-                                                onClick = { menuFor = null; r.onDelete(vm) },
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        recItems(recRows) { r -> RecCard(vm, r, highlight = lit(r), onEditPay = { editing = it }, onShowSettle = { showSettle = it }) }
                     }
                 }
             }
