@@ -335,8 +335,7 @@ def t_short_giveup():
     row = next((n for n in ns if "Hua" in n.text), None)
     d.check("已收款分頁有 Hua 的收款", row is not None)
     if row:
-        d.tap(row)
-        f.person_page()
+        f.rec_to_person("Hua")   # 點一列是展開，再按「看 Hua 的帳」
         f.person_tab("欠我")
         f.person_unfold()        # 不追了的帳算結清，收在「已收齊的 N 筆」裡
         ns = d.shot("Hua 的明細")

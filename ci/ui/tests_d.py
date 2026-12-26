@@ -7411,10 +7411,13 @@ def t_quick_holdings_next():
     ed = d.edits()
     d.tap(ed[0])
     d.type_text("2330")
-    d.sh("input keyevent 66")
-    # 模擬器慢的時候游標會晚一點才跳過去：等股數那格拿到游標再打字
+    # 模擬器用實體鍵盤：代號還在輸入中時，輸入法會把第一個 Enter 拿去確定文字，再按一次才會跳到股數
     w = d._screen()[0]
-    d.wait(lambda n: n.cls.endswith("EditText") and n.focused and n.cx > w // 3, 10, "股數的游標")
+    for _ in range(3):
+        d.sh("input keyevent 66")
+        d.time.sleep(1)
+        if any(n.cls.endswith("EditText") and n.focused and n.cx > w // 3 for n in d.nodes()):
+            break
     d.type_text("1000")
     d.sh("input keyevent 66")
     d.time.sleep(1.5)
