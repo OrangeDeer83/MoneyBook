@@ -306,7 +306,7 @@ fun StatsScreen(vm: MoneyViewModel, onSearch: () -> Unit, onDrill: () -> Unit, o
                 LazyColumn(
                     state = vm.statListState,
                     modifier = Modifier.fillMaxHeight().widthIn(max = CardMaxWidth).fillMaxWidth(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = tabBottom(false)),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     header()

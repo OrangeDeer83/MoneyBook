@@ -743,6 +743,9 @@ private fun MainTabs(
     if (pick != null) PickDialogs(vm, pick, pickSt) { vm.homePick = null }
 }
 
+/** 分頁（明細、日曆、帳戶、統計、我的）捲到最底要留的空間：直拿時記一筆的 ＋ 會往上凸出 22dp，再留一點縫隙；寬版的 ＋ 在旁邊，不用多留 */
+internal fun tabBottom(wide: Boolean) = if (wide) 24.dp else 48.dp
+
 @Composable
 private fun BottomBar(tab: Int, onTab: (Int) -> Unit, onAdd: () -> Unit) {
     val cute = LocalCute.current

@@ -120,7 +120,7 @@ fun MeScreen(vm: MoneyViewModel, open: (String) -> Unit) {
     LazyColumn(
         Modifier.fillMaxSize(),
         state = vm.meListState,
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp, top = 12.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = tabBottom(isWide()), top = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item {
@@ -497,8 +497,7 @@ fun AccountsScreen(vm: MoneyViewModel, onOpen: (Long) -> Unit, onAsset: () -> Un
     LazyColumn(
         state = vm.accListState,
         modifier = Modifier.fillMaxSize().dragScrollArea(accScroll),
-        // 底部多留一點空間：記一筆的 + 按鈕會凸出來蓋到清單最底下（約 20dp），再留一點縫隙
-        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 48.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = tabBottom(isWide())),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item {

@@ -1046,7 +1046,7 @@ fun HomeScreen(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = if (wide && !listFirst) 8.dp else 16.dp, end = if (wide && listFirst) 8.dp else 16.dp,
-                top = if (wide) 8.dp else 0.dp, bottom = 24.dp,
+                top = if (wide) 8.dp else 0.dp, bottom = tabBottom(wide),
             ),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -1319,7 +1319,7 @@ fun CalendarScreen(vm: MoneyViewModel, onEdit: (Long) -> Unit) {
           }
         }
     }
-    val calPad = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)
+    val calPad = PaddingValues(start = 16.dp, end = 16.dp, bottom = tabBottom(wideCal))
     if (!wideCal) {
         LazyColumn(state = vm.calListState, modifier = Modifier.fillMaxSize(), contentPadding = calPad, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             calPart()

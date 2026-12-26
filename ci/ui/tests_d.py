@@ -11680,3 +11680,45 @@ def t_dividend_usd():
     d.time.sleep(1.5)
     ns = d.shot("記好之後")
     d.check("現金變成 US$11.90、已領股利 +NT$375", any(n.text.startswith("US$11.90") for n in ns) and d.has(ns, "+NT$375", True), [n.text for n in ns if "$" in n.text][:16])
+
+
+@case(D, "明細、日曆、統計、我的捲到最底：最後一行在記一筆的 ＋ 上面，留一點空隙不會被擋住", visual=True)
+def t_tab_bottom_space():
+    s = empty_seed()
+    for i in range(24):
+        s.expense(0, 100 + i, S.C_FOOD, note=f"n{i}")
+    d.fresh(s.json())
+
+    def bottom(name):
+        """一直往上滑到畫面不再動，回傳最下面那段文字和 ＋ 的距離（像素）"""
+        last = None
+        for _ in range(16):
+            d.swipe(540, 1700, 540, 600, 300)
+            d.time.sleep(0.5)
+            now = [(n.text, n.y1) for n in d.nodes() if n.text]
+            if now == last:
+                break
+            last = now
+        ns = d.shot(name)
+        fab = d.first(ns, "記一筆", True)
+        # 導覽列的字都在 ＋ 的上緣往下 60 像素以後，其他的就是這一頁的內容
+        page = [n for n in ns if n.text and n.y1 < fab.y1 + 50]
+        low = max(page, key=lambda n: n.y2)
+        gap = fab.y1 - low.y2
+        d.check(f"{name}：最後一行「{low.text[:12]}」和 ＋ 至少隔 50 像素", gap >= 50, gap)
+
+    d.wait_text("本月支出", timeout=20)
+    f.tab("日曆")
+    d.time.sleep(1.5)
+    bottom("日曆最底")
+    for _ in range(12):       # 切換明細／日曆的按鈕在最上面
+        d.swipe(540, 700, 540, 1700, 200)
+    f.tab("明細")
+    d.time.sleep(1)
+    bottom("明細最底")
+    f.tab("統計")
+    d.time.sleep(1.5)
+    bottom("統計最底")
+    f.tab("我的")
+    d.time.sleep(1)
+    bottom("我的最底")
