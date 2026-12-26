@@ -66,6 +66,7 @@ class Node:
         self.cls = e.get("class") or ""
         self.checkable = e.get("checkable") == "true"
         self.checked = e.get("checked") == "true"
+        self.focused = e.get("focused") == "true"
         self.clickable = e.get("clickable") == "true"
         self.enabled = e.get("enabled") != "false"
         m = re.match(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", e.get("bounds") or "")

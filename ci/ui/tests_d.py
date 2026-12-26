@@ -5212,8 +5212,12 @@ def t_sub_week_pause():
         if p:
             break
         d.swipe(540, 1700, 540, 900, 400)
-    d.tap(p)
-    d.time.sleep(0.5)
+    # 剛捲完畫面可能還在動，點下去只會停住：確認開關真的打開了，沒有就再點一次
+    for _ in range(3):
+        d.tap(p)
+        p = d.wait(lambda n: n.desc == "暫停", 5, "暫停開關")
+        if p.checked:
+            break
     sub_save()
     d.wait_text("每月固定扣款", timeout=8)
     ns = d.shot("暫停")
@@ -7408,10 +7412,12 @@ def t_quick_holdings_next():
     d.tap(ed[0])
     d.type_text("2330")
     d.sh("input keyevent 66")
-    d.time.sleep(0.8)
+    # 模擬器慢的時候游標會晚一點才跳過去：等股數那格拿到游標再打字
+    w = d._screen()[0]
+    d.wait(lambda n: n.cls.endswith("EditText") and n.focused and n.cx > w // 3, 10, "股數的游標")
     d.type_text("1000")
     d.sh("input keyevent 66")
-    d.time.sleep(1)
+    d.time.sleep(1.5)
     ns = d.shot("股數按下一個：跳出小算盤")
     d.check("代號按下一個跳到股數、股數按下一個跳出「2330 的每股均價」小算盤，有完成和下一檔",
             d.has(ns, "÷", True) and d.has(ns, "2330 的每股均價", True) and d.has(ns, "下一檔 ›", True), [n.text for n in ns if n.text][:30])
