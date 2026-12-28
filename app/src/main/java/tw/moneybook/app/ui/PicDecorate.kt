@@ -508,7 +508,9 @@ class OwnPicFlow internal constructor(internal val corner: Float, internal val c
     /** 重新調整位置時，原本的貼紙、文字帶過去 */
     internal var carry by mutableStateOf<List<PicLayer>>(emptyList())
     internal var launch: () -> Unit = {}
-    val canRecrop: Boolean get() = cropSrc != null
+    /** cropSrc 是哪一張圖示的原圖；選了新的原圖還沒做完就取消時是空白，免得調整到別張 */
+    internal var cropOf by mutableStateOf("")
+    fun canRecrop(current: String): Boolean = cropSrc != null && cropOf.isNotEmpty() && cropOf == current
 
     fun pick() = launch()
     fun recrop(current: String) {
@@ -527,6 +529,7 @@ fun rememberOwnPicFlow(corner: Float, cutout: Boolean): OwnPicFlow {
     flow.launch = rememberPicPicker { b ->
         if (b != null) {
             flow.cropSrc = b
+            flow.cropOf = ""
             flow.carry = emptyList()
             flow.stage = "crop"
         } else {
@@ -541,6 +544,11 @@ fun rememberOwnPicFlow(corner: Float, cutout: Boolean): OwnPicFlow {
 fun OwnPicFlowDialogs(flow: OwnPicFlow, vm: MoneyViewModel, current: String, onResult: (String) -> Unit) {
     val ctx = LocalContext.current
     fun choices(): List<String> = vm.ownPicChoices().filter { it != current }
+    /** 新的圖示交出去；fresh＝這次從原圖做出來的，其他（加貼紙、去背）跟著原本那張 */
+    fun done(icon: String, fresh: Boolean) {
+        if (fresh || flow.cropOf == current) flow.cropOf = icon
+        onResult(icon)
+    }
     when (flow.stage) {
         "crop" -> flow.cropSrc?.let { src ->
             PicCropDialog(src, flow.corner, { out ->
@@ -565,8 +573,8 @@ fun OwnPicFlowDialogs(flow: OwnPicFlow, vm: MoneyViewModel, current: String, onR
         "deco" -> flow.decoBase?.let { base ->
             PicDecorateDialog(
                 base, flow.carry, flow.corner, choices(),
-                { layers, out -> onResult(vm.addPic(out ?: base, flow.decoSrc, base, layers)); flow.stage = "" },
-                { onResult(vm.addPic(base, flow.decoSrc)); flow.stage = "" },
+                { layers, out -> done(vm.addPic(out ?: base, flow.decoSrc, base, layers), true); flow.stage = "" },
+                { done(vm.addPic(base, flow.decoSrc), true); flow.stage = "" },
             )
         }
         "redeco" -> {
@@ -577,7 +585,7 @@ fun OwnPicFlowDialogs(flow: OwnPicFlow, vm: MoneyViewModel, current: String, onR
             } else {
                 PicDecorateDialog(
                     base, UserPics.layers(id), flow.corner, choices(),
-                    { layers, out -> vm.redecoratePic(id, out, layers)?.let(onResult); flow.stage = "" },
+                    { layers, out -> vm.redecoratePic(id, out, layers)?.let { done(it, false) }; flow.stage = "" },
                     { flow.stage = "" },
                     dismissLabel = "取消",
                 )
@@ -604,7 +612,7 @@ fun OwnPicFlowDialogs(flow: OwnPicFlow, vm: MoneyViewModel, current: String, onR
                         // 去背改的是底圖，原本的貼紙、文字照樣貼回去
                         val layers = UserPics.layers(id)
                         val out = if (layers.isEmpty()) null else composePic(ctx, fin, layers)
-                        onResult(vm.addPic(out ?: fin, src, fin, layers))
+                        done(vm.addPic(out ?: fin, src, fin, layers), false)
                         flow.stage = ""
                     },
                     { flow.stage = "" },
@@ -613,51 +621,4 @@ fun OwnPicFlowDialogs(flow: OwnPicFlow, vm: MoneyViewModel, current: String, onR
             }
         }
     }
-}
-
-/**
- * 常用記帳、訂閱自己換的圖示：表情符號、內建圖片、自己的圖片都可以選（自己的圖片一樣可以調整位置、加貼紙）。
- * icon 空白＝用分類的圖示（fallback），換過的話最下面有「用分類的圖示」可以還原。
- * open 時跳出選圖示；調整位置、加貼紙的畫面也在這裡，所以要一直放著
- */
-@Composable
-fun ItemIconPicker(vm: MoneyViewModel, icon: String, fallback: String, open: Boolean, onClose: () -> Unit, onIcon: (String) -> Unit) {
-    val flow = rememberOwnPicFlow(0.3f, cutout = false)
-    val cute = LocalCute.current
-    if (open) EmojiPickerDialog(
-        icon.ifEmpty { fallback }, { onIcon(it); onClose() }, onClose,
-        onOwnPic = { onClose(); flow.pick() },
-        ownExtra = {
-            if (UserPics.isPic(icon)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SoftButton("加貼紙", { onClose(); flow.redecorate() }, Modifier.weight(1f), compact = true)
-                    if (flow.canRecrop) SoftButton("調整位置", { onClose(); flow.recrop(icon) }, Modifier.weight(1f), compact = true)
-                }
-            }
-            val saved = remember { vm.ownPicChoices() }
-            if (saved.isNotEmpty()) {
-                Text("之前存過的", style = MaterialTheme.typography.bodySmall, color = cute.sub)
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(5),
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 160.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    items(saved) { p ->
-                        Box(
-                            Modifier.size(44.dp).clip(RoundedCornerShape(12.dp))
-                                .background(if (p == icon) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
-                                .clickable { onIcon(p); onClose() }
-                                .semantics { contentDescription = "存過的圖片" },
-                            contentAlignment = Alignment.Center,
-                        ) { IconImage(p, 36.dp) }
-                    }
-                }
-            }
-        },
-        footer = if (icon.isNotEmpty()) ({
-            androidx.compose.material3.OutlinedButton(onClick = { onIcon(""); onClose() }, modifier = Modifier.fillMaxWidth()) { Text("用分類的圖示") }
-        }) else null,
-    )
-    OwnPicFlowDialogs(flow, vm, icon, onIcon)
 }

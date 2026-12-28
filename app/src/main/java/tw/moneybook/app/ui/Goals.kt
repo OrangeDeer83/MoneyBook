@@ -419,10 +419,7 @@ fun GoalEditScreen(vm: MoneyViewModel, id: Long?, onSaved: (Long) -> Unit, onClo
         ) {
             GoalField("名稱") {
                 Row {
-                    Box(
-                        Modifier.padding(top = 2.dp).clip(RoundedCornerShape(18.dp)).clickable { dialog = "icon" }
-                            .semantics { contentDescription = "換圖示" },
-                    ) { GoalIconOf(emoji, color, 52.dp) }
+                    EditableIcon({ dialog = "icon" }, Modifier.padding(top = 2.dp)) { GoalIconOf(emoji, color, 52.dp) }
                     Spacer(Modifier.width(10.dp))
                     OutlinedTextField(
                         name, { name = it.take(20) }, placeholder = { Text("例如 日本旅遊、緊急預備金") }, singleLine = true,
@@ -456,7 +453,10 @@ fun GoalEditScreen(vm: MoneyViewModel, id: Long?, onSaved: (Long) -> Unit, onClo
             Spacer(Modifier.height(24.dp))
         }
     }
-    ItemIconPicker(vm, emoji, GOAL_DEFAULT_ICON, dialog == "icon", { if (dialog == "icon") dialog = "" }) { emoji = it }
+    IconPicker(
+        vm, "目標圖示", name, emoji, GOAL_DEFAULT_ICON, dialog == "icon", { if (dialog == "icon") dialog = "" },
+        preview = { e, _ -> GoalIconOf(e.ifEmpty { GOAL_DEFAULT_ICON }, color, 48.dp) },
+    ) { e, _ -> emoji = e }
     when (dialog) {
         "deadline" -> CuteDatePickerDialog(deadline ?: LocalDate.now().plusMonths(6).toEpochDay(), { deadline = it; dialog = "" }, { dialog = "" }, title = "期限")
         "unsaved" -> AlertDialog(

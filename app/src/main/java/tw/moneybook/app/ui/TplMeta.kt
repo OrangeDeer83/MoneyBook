@@ -1,6 +1,5 @@
 package tw.moneybook.app.ui
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,7 +8,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -21,8 +19,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import tw.moneybook.app.MoneyViewModel
@@ -61,10 +57,7 @@ fun TplMetaDialog(
                 if (hint != null) Text(hint, style = MaterialTheme.typography.bodySmall, color = cute.sub)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     // 圖示：點一下換；沒換就用分類的圖示（跟訂閱的名稱左邊一樣）
-                    Box(
-                        Modifier.clip(RoundedCornerShape(18.dp)).clickable { picking = true }
-                            .semantics { contentDescription = "換圖示" },
-                    ) { CatBubble(icon.ifEmpty { fallback }, catColor, 52.dp) }
+                    EditableIcon({ picking = true }) { CatBubble(icon.ifEmpty { fallback }, catColor, 52.dp) }
                     Spacer(Modifier.width(12.dp))
                     Text(
                         if (icon.isEmpty()) "點圖示可以換；沒換就用分類的圖示" else "點圖示可以再換或改回分類的圖示",
@@ -84,5 +77,8 @@ fun TplMetaDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
     )
-    ItemIconPicker(vm, icon, fallback, picking, { picking = false }) { icon = it }
+    IconPicker(
+        vm, "常用記帳圖示", name, icon, fallback, picking, { picking = false }, resettable = true,
+        preview = { e, _ -> CatBubble(e.ifEmpty { fallback }, catColor, 48.dp) },
+    ) { e, _ -> icon = e }
 }

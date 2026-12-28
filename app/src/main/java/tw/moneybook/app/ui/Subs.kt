@@ -411,10 +411,7 @@ fun SubEditScreen(vm: MoneyViewModel, id: Long?, fromTxn: Long?, onClose: () -> 
                 val ic = catId?.let { d.catMap[it] }
                 Row {
                     // 名稱左邊的圖示：點一下換；沒換就用分類的圖示
-                    Box(
-                        Modifier.padding(top = 2.dp).clip(RoundedCornerShape(18.dp)).clickable { dialog = "icon" }
-                            .semantics { contentDescription = "換圖示" },
-                    ) { CatBubble(icon.ifEmpty { ic?.emoji ?: "img:cat_box" }, ic?.color ?: 8, 52.dp) }
+                    EditableIcon({ dialog = "icon" }, Modifier.padding(top = 2.dp)) { CatBubble(icon.ifEmpty { ic?.emoji ?: "img:cat_box" }, ic?.color ?: 8, 52.dp) }
                     Spacer(Modifier.width(10.dp))
                     OutlinedTextField(
                         name, { name = it.take(30) }, placeholder = { Text("例如 Netflix、手機月租") }, singleLine = true,
@@ -567,7 +564,11 @@ fun SubEditScreen(vm: MoneyViewModel, id: Long?, fromTxn: Long?, onClose: () -> 
         }
     }
 
-    ItemIconPicker(vm, icon, catId?.let { d.catMap[it]?.emoji } ?: "img:cat_box", dialog == "icon", { if (dialog == "icon") dialog = "" }) { icon = it }
+    val iconCat = catId?.let { d.catMap[it] }
+    IconPicker(
+        vm, "訂閱圖示", name, icon, iconCat?.emoji ?: "img:cat_box", dialog == "icon", { if (dialog == "icon") dialog = "" }, resettable = true,
+        preview = { e, _ -> CatBubble(e.ifEmpty { iconCat?.emoji ?: "img:cat_box" }, iconCat?.color ?: 8, 48.dp) },
+    ) { e, _ -> icon = e }
     when (dialog) {
         "acc" -> AccountPickDialog(vm, accs, accId, { a ->
             accId = a.id

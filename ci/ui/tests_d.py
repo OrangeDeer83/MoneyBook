@@ -683,8 +683,8 @@ def t_favorite_switch():
     d.tap_text("編輯", exact=True)
     d.wait_text("編輯帳戶", timeout=10)
     ns = d.shot("編輯帳戶")
-    label = d.first(ns, "設為常用帳戶（記一筆選帳戶時固定放最上面）", True)
-    d.check("編輯帳戶有「設為常用帳戶」開關", label is not None)
+    label = d.first(ns, "常用帳戶", True)
+    d.check("編輯帳戶有「常用帳戶」開關", label is not None)
     if label:
         sw = [n for n in ns if n.checkable and abs(n.cy - label.cy) < 100]   # 開關在畫面結構裡是 checkable 的 View
         d.check("找得到那個開關", bool(sw))
@@ -975,22 +975,44 @@ def t_add_uses_calendar_day():
 
 
 # ───────────────────────── 帳戶徽章：銀行／行動支付預設 ─────────────────────────
+def icon_open(ns=None):
+    """點編輯畫面的圖示（右下角有小鉛筆），打開選圖示的視窗"""
+    d.tap(d.wait(lambda n: n.desc == "換圖示", 10, "換圖示"))
+    d.wait_text("選了先在這裡看樣子", timeout=8)
+    d.time.sleep(0.6)
+
+
+def icon_tab(t):
+    d.tap_text(t, exact=True)
+    d.time.sleep(0.8)
+
+
+def icon_ok():
+    """選圖示的視窗按「完成」，回到編輯畫面"""
+    d.tap_text("完成", exact=True, lowest=True)
+    d.time.sleep(1)
+
+
 @case(D, "帳戶徽章可以直接選銀行或行動支付")
 def t_badge_presets():
     d.fresh(f.base_seed())
     open_account("測試銀行")
     d.tap_text("編輯", exact=True)
     d.wait_text("編輯帳戶", timeout=10)
-    d.tap_text("文字徽章", exact=True)
-    d.time.sleep(0.8)
-    ns = d.shot("切到文字徽章")
+    icon_open()
+    icon_tab("文字")
+    ns = d.shot("點圖示 → 文字")
     d.check("有「常見銀行」與「常見行動支付」兩排預設可以選", d.has(ns, "常見銀行", True) and d.has(ns, "常見行動支付", True), [n.text for n in ns][:30])
     d.check("銀行那排有台新，行動支付那排有街口支付", d.has(ns, "台新", True) and d.has(ns, "街口支付", True))
     d.tap_text("台新", exact=True)
     d.time.sleep(0.8)
     ns = d.shot("選了台新")
     texts = [e.text for e in d.edits()]
-    d.check("選了台新：徽章文字變成「台新」，帳戶名稱不變", "台新" in texts and "測試銀行" in texts, texts)
+    d.check("選了台新：文字變成「台新」", "台新" in texts, texts)
+    icon_ok()
+    ns = d.shot("按完成回到編輯帳戶")
+    texts = [e.text for e in d.edits()]
+    d.check("回到編輯帳戶：圖示是「台新」，帳戶名稱不變", d.has(ns, "台新", True) and "測試銀行" in texts, texts)
     d.tap_text("儲存", exact=True)
     d.time.sleep(1.2)
     ns = d.shot("儲存之後")
@@ -998,10 +1020,12 @@ def t_badge_presets():
     # 再改成行動支付
     d.tap_text("編輯", exact=True)
     d.wait_text("編輯帳戶", timeout=10)
+    icon_open()                      # 用文字當圖示：直接打開在「文字」
     d.tap_text("街口支付", exact=True)
     d.time.sleep(0.8)
     texts = [e.text for e in d.edits()]
-    d.check("改選街口支付：徽章文字變成「街口」", "街口" in texts, texts)
+    d.check("改選街口支付：文字變成「街口」", "街口" in texts, texts)
+    icon_ok()
     d.tap_text("儲存", exact=True)
     d.time.sleep(1.2)
     ns = d.shot("改成街口之後")
@@ -2009,8 +2033,8 @@ def t_badge_next_bank():
     open_account("測試銀行")
     d.tap_text("編輯", exact=True)
     d.wait_text("編輯帳戶", timeout=10)
-    d.tap_text("文字徽章", exact=True)
-    d.time.sleep(0.8)
+    icon_open()
+    icon_tab("文字")
     ns = d.nodes()
     lab = d.first(ns, "常見銀行", True)
     w = max([n.x2 for n in ns] + [1])
@@ -2025,7 +2049,10 @@ def t_badge_next_bank():
     d.tap_text("將來銀行", exact=True)
     d.time.sleep(0.8)
     texts = [e.text for e in d.edits()]
-    d.check("選了將來銀行：徽章文字變成「將來」，帳戶名稱不變", "將來" in texts and "測試銀行" in texts, texts)
+    d.check("選了將來銀行：文字變成「將來」", "將來" in texts, texts)
+    icon_ok()
+    texts = [e.text for e in d.edits()]
+    d.check("按完成：帳戶名稱不變", "測試銀行" in texts, texts)
 
 
 @case(D, "帳戶明細右下角可以記一筆，帳戶自動帶入", visual=True)
@@ -5525,8 +5552,12 @@ def t_own_pictures():
     d.tap_text("編輯", exact=True)
     d.wait_text("編輯帳戶", timeout=10)
     ns = d.shot("編輯帳戶")
-    d.check("圖示方式多了「圖片」", d.has(ns, "圖片", True) and d.has(ns, "文字徽章", True), [n.text for n in ns if n.text][:20])
-    d.tap_text("圖片", exact=True)
+    d.check("編輯帳戶只有帳戶資訊，圖示的東西不在這裡", d.has(ns, "帳戶類型", True) and not d.has(ns, "文字徽章", True) and not d.has(ns, "圖片", True), [n.text for n in ns if n.text][:20])
+    icon_open()
+    ns = d.nodes()
+    d.check("選圖示分「圖示」「文字」「圖片」", all(d.has(ns, t, True) for t in ("圖示", "文字", "圖片")), [n.text for n in ns if n.text][:20])
+    icon_tab("圖片")
+    d.tap_text("從相簿選一張", exact=True)
     d.time.sleep(3)
     ok = pick_first_picture("選相片（帳戶）")
     d.check("打開手機內建的選相片、點了第一張", ok)
@@ -5552,14 +5583,15 @@ def t_own_pictures():
             d.check("按「格線」關掉，再按打開", any(n.desc == "格線：關" for n in ns))
             d.tap(next(n for n in ns if n.desc == "格線：關"))
             d.time.sleep(0.6)
-        d.tap_text("完成", exact=True)
+        d.tap_text("完成", exact=True, lowest=True)
         d.wait_text("加貼紙、文字", timeout=8)     # 調整位置之後多一步加貼紙（這裡略過）
         d.tap_text("略過", exact=True)
         d.time.sleep(1.5)
     except TimeoutError:
         d.check("跳出調整位置、加貼紙", False)
     ns = d.shot("帳戶用了圖片")
-    d.check("回到編輯帳戶：有「換一張圖片」「調整位置」", d.has(ns, "換一張圖片", True) and d.has(ns, "調整位置", True), [n.text for n in ns if n.text][:25])
+    d.check("回到選圖示：有「加貼紙」「調整位置」", d.has(ns, "加貼紙", True) and d.has(ns, "調整位置", True), [n.text for n in ns if n.text][:25])
+    icon_ok()
     d.tap_text("儲存", exact=True)
     d.time.sleep(1.5)
     d.shot("存好的帳戶")
@@ -5569,21 +5601,16 @@ def t_own_pictures():
     find_scroll("餐飲")
     d.tap_text("餐飲", exact=True)
     d.wait_text("編輯分類", timeout=8)
-    ns = d.nodes()
-    icon = next((n for n in ns if n.clickable and n.cy < (d.first(ns, "名稱", True) or ns[-1]).cy + 80 and n.x2 - n.x1 < 260 and n.cx < 400), None)
-    if icon:
-        d.tap(icon)
-        d.time.sleep(1)
+    icon_open()
     ns = d.shot("選圖示")
-    d.check("圖示挑選多了「自己的」", d.has(ns, "自己的", True), [n.text for n in ns if n.text][:15])
-    d.tap_text("自己的", exact=True)
-    d.time.sleep(0.8)
+    d.check("分類選圖示分「圖示」「圖片」，沒有「文字」", d.has(ns, "圖示", True) and d.has(ns, "圖片", True) and not d.has(ns, "文字", True), [n.text for n in ns if n.text][:15])
+    icon_tab("圖片")
     d.tap_text("從相簿選一張", exact=True)
     d.time.sleep(3)
     pick_first_picture("選相片（分類）")
     try:
         d.wait_text("調整圖示範圍", timeout=10)
-        d.tap_text("完成", exact=True)
+        d.tap_text("完成", exact=True, lowest=True)
         d.wait_text("去背", timeout=8)
         ns = d.shot("去背")
         d.check("調整位置之後到去背：有點背景、擦掉、補回、不去背", all(d.has(ns, t, True) for t in ("點背景", "擦掉", "補回", "不去背")), [n.text for n in ns if n.text][:20])
@@ -5592,14 +5619,17 @@ def t_own_pictures():
             d.tap_xy(area.x1 + 20, area.y1 + 20)          # 點左上角的淺灰背景
             d.time.sleep(1)
         d.shot("點了背景")
-        d.tap_text("完成", exact=True)
+        d.tap_text("完成", exact=True, lowest=True)
         d.wait_text("加貼紙、文字", timeout=8)
         d.tap_text("略過", exact=True)
         d.time.sleep(1.5)
     except TimeoutError:
         d.check("跳出調整位置、去背、加貼紙", False)
     ns = d.shot("分類用了圖片")
-    d.check("回到編輯分類：有「去背」「換一張」", d.has(ns, "去背", True) and d.has(ns, "換一張", True), [n.text for n in ns if n.text][:25])
+    d.check("回到選圖示：有「去背」「加貼紙」", d.has(ns, "去背", True) and d.has(ns, "加貼紙", True), [n.text for n in ns if n.text][:25])
+    icon_ok()
+    ns = d.shot("按完成回到編輯分類")
+    d.check("編輯分類只有名稱、顏色、預算設定，沒有圖片的按鈕", d.has(ns, "顏色", True) and not d.has(ns, "去背", True), [n.text for n in ns if n.text][:20])
     d.tap_text("儲存", exact=True)
     d.time.sleep(1.5)
     d.shot("分類管理")
@@ -5642,7 +5672,9 @@ def t_crop_clip():
     open_account("測試銀行")
     d.tap_text("編輯", exact=True)
     d.wait_text("編輯帳戶", timeout=10)
-    d.tap_text("圖片", exact=True)
+    icon_open()
+    icon_tab("圖片")
+    d.tap_text("從相簿選一張", exact=True)
     d.time.sleep(3)
     d.check("選了那張很長的圖", pick_first_picture("選相片"))
     try:
@@ -5672,15 +5704,15 @@ def t_crop_clip():
     n = d.first(ns, "取消", True)
     r = orange_ratio(png, n) if n else 1.0
     d.check("拖動之後「取消」還是沒有被蓋住", n is not None and r < 0.05, f"橘色 {r:.0%}")
-    d.tap_text("完成", exact=True)
+    d.tap_text("完成", exact=True, lowest=True)
     try:
         d.wait_text("加貼紙、文字", timeout=8)     # 調整位置之後多一步加貼紙（這裡略過）
         d.tap_text("略過", exact=True)
     except TimeoutError:
         pass
     d.time.sleep(1.5)
-    ns = d.shot("回到編輯帳戶")
-    d.check("按「完成」、略過加貼紙，回到編輯帳戶", d.has(ns, "調整位置", True))
+    ns = d.shot("回到選圖示")
+    d.check("按「完成」、略過加貼紙，回到選圖示", d.has(ns, "調整位置", True))
 
 
 def deco_area():
@@ -5743,11 +5775,13 @@ def t_pic_stickers():
     open_account("測試銀行")
     d.tap_text("編輯", exact=True)
     d.wait_text("編輯帳戶", timeout=10)
-    d.tap_text("圖片", exact=True)
+    icon_open()
+    icon_tab("圖片")
+    d.tap_text("從相簿選一張", exact=True)
     d.time.sleep(3)
     d.check("選了圖片", pick_first_picture("選相片"))
     d.wait_text("調整圖示範圍", timeout=10)
-    d.tap_text("完成", exact=True)
+    d.tap_text("完成", exact=True, lowest=True)
     try:
         d.wait_text("加貼紙、文字", timeout=8)
     except TimeoutError:
@@ -5846,10 +5880,11 @@ def t_pic_stickers():
     area, ns = deco_area()
     d.shot("復原之後")
     d.check("按「復原」回來：2 個", deco_count(area) == 2, area.desc if area else "")
-    d.tap_text("完成", exact=True)
+    d.tap_text("完成", exact=True, lowest=True)
     d.time.sleep(1.5)
-    ns = d.shot("回到編輯帳戶")
-    d.check("回到編輯帳戶：有「加貼紙」「換一張圖片」「調整位置」", all(d.has(ns, t, True) for t in ("加貼紙", "換一張圖片", "調整位置")), [n.text for n in ns if n.text][:25])
+    ns = d.shot("回到選圖示")
+    d.check("回到選圖示：有「加貼紙」「調整位置」", all(d.has(ns, t, True) for t in ("加貼紙", "調整位置")), [n.text for n in ns if n.text][:25])
+    icon_ok()
     d.tap_text("儲存", exact=True)
     d.time.sleep(1.5)
     d.shot("存好的帳戶")
@@ -5858,8 +5893,9 @@ def t_pic_stickers():
     open_account("測試銀行")
     d.tap_text("編輯", exact=True)
     d.wait_text("編輯帳戶", timeout=10)
+    icon_open()
     ns = d.nodes()
-    d.check("重開後編輯帳戶還有「加貼紙」（沒有這次選的原圖，所以沒有「調整位置」）", d.has(ns, "加貼紙", True) and not d.has(ns, "調整位置", True))
+    d.check("重開後打開在「圖片」、還有「加貼紙」（沒有這次選的原圖，所以沒有「調整位置」）", d.has(ns, "加貼紙", True) and not d.has(ns, "調整位置", True))
     d.tap_text("加貼紙", exact=True)
     try:
         d.wait_text("加貼紙、文字", timeout=8)
@@ -5871,7 +5907,7 @@ def t_pic_stickers():
         d.time.sleep(1)
     except TimeoutError:
         d.check("重開後按「加貼紙」打開加貼紙畫面", False)
-    d.tap_text("取消", exact=True)
+    d.tap_text("取消", exact=True, lowest=True)
 
 
 @case(D, "分類、帳本的自己的圖片也能加貼紙；再去背後貼紙還在", visual=True)
@@ -5883,19 +5919,14 @@ def t_pic_stickers_cat_book():
     find_scroll("餐飲")
     d.tap_text("餐飲", exact=True)
     d.wait_text("編輯分類", timeout=8)
-    ns = d.nodes()
-    icon = next((n for n in ns if n.clickable and n.cy < (d.first(ns, "名稱", True) or ns[-1]).cy + 80 and n.x2 - n.x1 < 260 and n.cx < 400), None)
-    if icon:
-        d.tap(icon)
-        d.time.sleep(1)
-    d.tap_text("自己的", exact=True)
-    d.time.sleep(0.8)
+    icon_open()
+    icon_tab("圖片")
     d.tap_text("從相簿選一張", exact=True)
     d.time.sleep(3)
     pick_first_picture("選相片（分類）")
     try:
         d.wait_text("調整圖示範圍", timeout=10)
-        d.tap_text("完成", exact=True)
+        d.tap_text("完成", exact=True, lowest=True)
         d.wait_text("不去背", timeout=8)
         d.tap_text("不去背", exact=True)
         d.wait_text("加貼紙、文字", timeout=8)
@@ -5907,13 +5938,13 @@ def t_pic_stickers_cat_book():
         d.check("分類：調整位置 → 去背 → 加貼紙", False)
         return
     ns = d.shot("分類用了圖片")
-    d.check("編輯分類有「去背」「加貼紙」「換一張」「調整位置」", all(d.has(ns, t, True) for t in ("去背", "加貼紙", "換一張", "調整位置")), [n.text for n in ns if n.text][:25])
+    d.check("選圖示有「去背」「加貼紙」「調整位置」", all(d.has(ns, t, True) for t in ("去背", "加貼紙", "調整位置")), [n.text for n in ns if n.text][:25])
     d.tap_text("加貼紙", exact=True)
     d.wait_text("加貼紙、文字", timeout=8)
     deco_add_sticker("吉祥物")
     area, ns = deco_area()
     d.check("分類的圖加了一個吉祥物貼紙", deco_count(area) == 1 and "mascot:" in area.desc, area.desc if area else "")
-    d.tap_text("完成", exact=True)
+    d.tap_text("完成", exact=True, lowest=True)
     d.time.sleep(1.2)
     # 再去背：點背景後貼紙還在
     d.tap_text("去背", exact=True)
@@ -5925,7 +5956,7 @@ def t_pic_stickers_cat_book():
             d.tap_xy(a.x1 + 20, a.y1 + 20)
             d.time.sleep(1)
         d.shot("再去背")
-        d.tap_text("完成", exact=True)
+        d.tap_text("完成", exact=True, lowest=True)
         d.time.sleep(1.2)
     except TimeoutError:
         d.check("按「去背」打開去背畫面", False)
@@ -5939,6 +5970,7 @@ def t_pic_stickers_cat_book():
         d.time.sleep(1)
     except TimeoutError:
         d.check("去背後還能加貼紙", False)
+    icon_ok()
     d.tap_text("儲存", exact=True)
     d.time.sleep(1.5)
     d.shot("分類管理")
@@ -5947,34 +5979,28 @@ def t_pic_stickers_cat_book():
     f.me_page("帳本管理")
     d.tap_text("我的帳本", exact=True)
     d.wait_text("編輯帳本", timeout=8)
-    ns = d.nodes()
-    name = d.first(ns, "名稱", True)
-    icon = next((n for n in ns if n.clickable and name and abs(n.cy - name.cy) < 120 and n.cx < name.x1 and n.x2 - n.x1 < 260), None)
-    d.check("帳本的圖示點得到", icon is not None)
-    if icon:
-        d.tap(icon)
-        d.time.sleep(1)
+    icon_open()
     ns = d.shot("帳本選圖示")
-    d.check("帳本的圖示挑選多了「自己的」", d.has(ns, "自己的", True))
-    d.tap_text("自己的", exact=True)
-    d.time.sleep(0.8)
+    d.check("帳本選圖示分「圖示」「圖片」", d.has(ns, "圖示", True) and d.has(ns, "圖片", True))
+    icon_tab("圖片")
     d.tap_text("從相簿選一張", exact=True)
     d.time.sleep(3)
     pick_first_picture("選相片（帳本）")
     try:
         d.wait_text("調整圖示範圍", timeout=10)
-        d.tap_text("完成", exact=True)
+        d.tap_text("完成", exact=True, lowest=True)
         d.wait_text("加貼紙、文字", timeout=8)
         deco_add_text("GO")
         area, ns = deco_area()
         d.shot("帳本加文字")
         d.check("帳本的圖加了文字", deco_count(area) == 1 and "文字「GO」" in area.desc, area.desc if area else "")
-        d.tap_text("完成", exact=True)
+        d.tap_text("完成", exact=True, lowest=True)
         d.time.sleep(1.2)
     except TimeoutError:
         d.check("帳本：調整位置 → 加貼紙", False)
     ns = d.shot("帳本用了圖片")
-    d.check("編輯帳本有「加貼紙」「換一張」「調整位置」", all(d.has(ns, t, True) for t in ("加貼紙", "換一張", "調整位置")), [n.text for n in ns if n.text][:20])
+    d.check("帳本選圖示有「加貼紙」「調整位置」、沒有「去背」", all(d.has(ns, t, True) for t in ("加貼紙", "調整位置")) and not d.has(ns, "去背", True), [n.text for n in ns if n.text][:20])
+    icon_ok()
     d.tap_text("儲存", exact=True)
     d.time.sleep(1.5)
     d.shot("帳本管理")
@@ -6031,7 +6057,14 @@ def tap_lowest(label):
     d.tap(max(b, key=lambda n: n.cy))
 
 
-@case(D, "常用記帳可以換圖示：表情符號、自己的圖片（可以加貼紙）、改回分類的圖示；清單和記一筆的常用都顯示", visual=True)
+def pick_builtin(nth=2):
+    """選圖示的「圖示」頁：點看得到的第 nth 個還沒選的內建圖片"""
+    c = [n for n in d.nodes() if n.desc.startswith("內建圖片") and "選了" not in n.desc]
+    d.tap(c[nth])
+    d.time.sleep(0.8)
+
+
+@case(D, "常用記帳可以換圖示：內建圖片、自己的圖片（可以加貼紙）、改回分類的圖示；清單和記一筆的常用都顯示", visual=True)
 def t_tpl_icon():
     # 使用者 12/21：名稱和圖示改在清單的彈出視窗改（點圖示或三個點）
     d.fresh(tpl_seed().json())
@@ -6043,42 +6076,37 @@ def t_tpl_icon():
     ns = d.shot("點早餐的圖示：改名稱和圖示")
     d.check("點清單的圖示跳出「改名稱和圖示」，名稱是早餐、圖示跟分類一樣",
             d.has(ns, "改名稱和圖示", True) and any(e.text == "早餐" for e in d.edits()) and tpl_meta_hint(ns) == "沒換過", [n.text for n in ns if n.text][:20])
-    d.tap(d.wait(lambda n: n.desc == "換圖示", 8, "換圖示"))
-    d.wait_text("選一個圖示", timeout=8)
+    icon_open()
     ns = d.shot("選圖示（還沒換過）")
-    d.check("三個分頁都有，還沒換過時沒有「用分類的圖示」",
-            all(d.has(ns, t, True) for t in ("表情符號", "圖片", "自己的")) and not d.has(ns, "用分類的圖示", True))
-    d.tap_text("表情符號", exact=True)
-    d.time.sleep(0.6)
-    d.tap_text("🍜", exact=True)
-    d.time.sleep(0.8)
-    d.check("選了表情符號：說明變「點圖示可以再換或改回分類的圖示」", tpl_meta_hint() == "換過了")
+    d.check("有「圖示」「圖片」兩頁、下面可以自己輸入表情符號，還沒換過時沒有「用分類的圖示」",
+            all(d.has(ns, t, True) for t in ("圖示", "圖片", "自己輸入表情符號")) and not d.has(ns, "用分類的圖示", True))
+    pick_builtin()
+    icon_ok()
+    d.check("選了內建圖片按完成：說明變「點圖示可以再換或改回分類的圖示」", tpl_meta_hint() == "換過了")
     # 換成自己的圖片
-    d.tap(d.wait(lambda n: n.desc == "換圖示", 8, "換圖示"))
-    d.wait_text("選一個圖示", timeout=8)
+    icon_open()
     d.check("換過之後有「用分類的圖示」", d.has(d.nodes(), "用分類的圖示", True))
-    d.tap_text("自己的", exact=True)
-    d.time.sleep(0.6)
+    icon_tab("圖片")
     d.tap_text("從相簿選一張", exact=True)
     d.time.sleep(3)
     pick_first_picture("選相片（常用記帳）")
     try:
         d.wait_text("調整圖示範圍", timeout=10)
-        d.tap_text("完成", exact=True)
+        d.tap_text("完成", exact=True, lowest=True)
         d.wait_text("加貼紙、文字", timeout=8)
         d.check("自己的圖片：調整位置 → 加貼紙（不去背）", True)
         deco_add_text("AM")
-        d.tap_text("完成", exact=True)
+        d.tap_text("完成", exact=True, lowest=True)
         d.time.sleep(1.2)
     except TimeoutError:
         d.check("自己的圖片：調整位置 → 加貼紙", False)
         return
+    icon_ok()
     ns = d.shot("選好自己的圖片，回到改名稱和圖示")
     d.check("回到改名稱和圖示的視窗，名稱還是早餐", d.has(ns, "改名稱和圖示", True) and any(e.text == "早餐" for e in d.edits()), [n.text for n in ns if n.text][:20])
-    d.tap(d.wait(lambda n: n.desc == "換圖示", 8, "換圖示"))
-    d.wait_text("選一個圖示", timeout=8)
-    ns = d.shot("自己的分頁")
-    d.check("自己的分頁：有「加貼紙」「調整位置」", d.has(ns, "加貼紙", True) and d.has(ns, "調整位置", True), [n.text for n in ns if n.text][:20])
+    icon_open()
+    ns = d.shot("圖片分頁")
+    d.check("圖片分頁：有「加貼紙」「調整位置」", d.has(ns, "加貼紙", True) and d.has(ns, "調整位置", True), [n.text for n in ns if n.text][:20])
     d.tap_text("加貼紙", exact=True)
     try:
         d.wait_text("加貼紙、文字", timeout=8)
@@ -6093,6 +6121,7 @@ def t_tpl_icon():
         d.time.sleep(1)
     except TimeoutError:
         d.check("從選圖示打開加貼紙", False)
+    icon_ok()
     d.tap_text("儲存", exact=True)
     d.wait_text("＋ 新增常用記帳", timeout=10)
     d.time.sleep(1)
@@ -6117,12 +6146,12 @@ def t_tpl_icon():
     d.time.sleep(0.8)
     tpl_meta_open("早餐", via_menu=True)
     d.check("重開後從三個點打開：還是換過的圖示", tpl_meta_hint() == "換過了")
-    d.tap(d.wait(lambda n: n.desc == "換圖示", 8, "換圖示"))
-    d.wait_text("選一個圖示", timeout=8)
+    icon_open()
     ns = d.shot("重開後選圖示")
-    d.check("自己的分頁有「之前存過的」圖片", d.has(ns, "之前存過的", True) and any(n.desc == "存過的圖片" for n in ns))
+    d.check("圖片分頁有「之前存過的」圖片", d.has(ns, "之前存過的", True) and any(n.desc == "存過的圖片" for n in ns))
     d.tap_text("用分類的圖示", exact=True)
     d.time.sleep(0.8)
+    icon_ok()
     d.check("按「用分類的圖示」：說明變回「沒換就用分類的圖示」", tpl_meta_hint() == "沒換過")
     d.tap_text("儲存", exact=True)
     d.wait_text("＋ 新增常用記帳", timeout=10)
@@ -6153,21 +6182,22 @@ def t_sub_icon():
     if not ic:
         return
     d.tap(ic)
-    d.wait_text("選一個圖示", timeout=8)
-    d.tap_text("自己的", exact=True)
+    d.wait_text("選了先在這裡看樣子", timeout=8)
     d.time.sleep(0.6)
+    icon_tab("圖片")
     d.tap_text("從相簿選一張", exact=True)
     d.time.sleep(3)
     pick_first_picture("選相片（訂閱）")
     try:
         d.wait_text("調整圖示範圍", timeout=10)
-        d.tap_text("完成", exact=True)
+        d.tap_text("完成", exact=True, lowest=True)
         d.wait_text("加貼紙、文字", timeout=8)
         d.tap_text("略過", exact=True)
         d.time.sleep(1.2)
     except TimeoutError:
         d.check("自己的圖片：調整位置 → 加貼紙", False)
         return
+    icon_ok()
     ns = d.shot("換好圖示")
     ic = next((n for n in ns if n.desc == "換圖示"), None)
     r = orange_ratio(last_png(), ic) if ic else 0
@@ -6196,11 +6226,13 @@ def t_sub_icon():
         d.check("重開後名稱左邊還有圖示", False)
         return
     d.tap(ic)
-    d.wait_text("選一個圖示", timeout=8)
+    d.wait_text("選了先在這裡看樣子", timeout=8)
+    d.time.sleep(0.6)
     ns = d.shot("重開後選圖示")
-    d.check("重開後還是自己的圖：打開在「自己的」、有「用分類的圖示」", d.has(ns, "從相簿選一張", True) and d.has(ns, "用分類的圖示", True))
+    d.check("重開後還是自己的圖：打開在「圖片」、有「用分類的圖示」", d.has(ns, "從相簿選一張", True) and d.has(ns, "用分類的圖示", True))
     d.tap_text("用分類的圖示", exact=True)
     d.time.sleep(0.8)
+    icon_ok()
     d.check("改回後提示變回「點圖示可以換；沒換就用分類的圖示」", d.has(d.nodes(), "點圖示可以換；沒換就用分類的圖示", True))
     sub_save()
     d.wait_text("每月固定扣款", timeout=8)
@@ -10598,13 +10630,8 @@ def t_pic_threebutton():
         find_scroll("餐飲")
         d.tap_text("餐飲", exact=True)
         d.wait_text("編輯分類", timeout=8)
-        ns = d.nodes()
-        icon = next((n for n in ns if n.clickable and n.cy < (d.first(ns, "名稱", True) or ns[-1]).cy + 80 and n.x2 - n.x1 < 260 and n.cx < 400), None)
-        if icon:
-            d.tap(icon)
-            d.time.sleep(1)
-        d.tap_text("自己的", exact=True)
-        d.time.sleep(0.8)
+        icon_open()
+        icon_tab("圖片")
         d.tap_text("從相簿選一張", exact=True)
         d.time.sleep(3)
         pick_first_picture("選相片")
@@ -10619,7 +10646,7 @@ def t_pic_threebutton():
         d.wait_text("調整圖示範圍", timeout=10)
         d.time.sleep(0.8)
         check_bottom("調整圖示範圍", ["重來", "完成"])
-        d.tap_text("完成", exact=True)
+        d.tap_text("完成", exact=True, lowest=True)
         d.wait_text("不去背", timeout=8)
         d.time.sleep(0.8)
         check_bottom("去背", ["完成"])
@@ -10629,8 +10656,8 @@ def t_pic_threebutton():
         check_bottom("加貼紙", ["略過", "完成"])
         d.tap_text("略過", exact=True)
         d.time.sleep(1.2)
-        ns = d.shot("回到編輯分類")
-        d.check("按得到略過，回到編輯分類", d.has(ns, "編輯分類", True))
+        ns = d.shot("回到選圖示")
+        d.check("按得到略過，回到選圖示", d.has(ns, "選了先在這裡看樣子", True))
     finally:
         if was:
             d.sh(f"cmd overlay enable-exclusive --category {was}")
@@ -11792,3 +11819,102 @@ def t_rec_bill_dialog():
     d.time.sleep(1)
     ns = d.shot("刪掉 movie 那筆收款")
     d.check("只刪那一筆：剩 +$800，別人欠我 $400", d.has(ns, "+$800", True) and d.has(ns, "$400", True) and not d.has(ns, "這一筆帳", True), [n.text for n in ns if n.text][:25])
+
+
+def emoji_box():
+    """選圖示「圖示」頁最下面自己輸入表情符號的那一格"""
+    e = [n for n in d.nodes() if n.cls.endswith("EditText")]
+    return max(e, key=lambda n: n.cy) if e else None
+
+
+@case(D, "選圖示的視窗：表情符號只收一個（打文字亮紅框、不能完成），取消不改；文字頁沒改就切走會還原；存錢目標、帳本也是同一個視窗", visual=True)
+def t_icon_picker():
+    # 使用者 12/28：圖示的東西都收進點圖示的視窗；草圖 acc_edit3.png、acc_edit4.png
+    import json as _json
+    root = _json.loads(f.base_seed())
+    for a in root["accounts"]:
+        if a["id"] == S.BANK:
+            a["emoji"] = "🍜"
+    d.fresh(_json.dumps(root, ensure_ascii=False))
+    open_account("測試銀行")
+    d.tap_text("編輯", exact=True)
+    d.wait_text("編輯帳戶", timeout=10)
+    d.time.sleep(0.6)
+    d.shot("編輯帳戶（圖示右下角有小鉛筆）")
+    icon_open()
+    d.shot("點圖示：以前選的表情符號帶在輸入格")
+    b = emoji_box()
+    d.check("輸入格帶著原本的 🍜", b is not None and b.text == "🍜", b.text if b else None)
+    # 複製貼上一次＝兩個表情符號
+    d.tap(b)
+    d.time.sleep(0.8)
+    d.sh("input keycombination 113 29")
+    d.sh("input keycombination 113 31")
+    d.sh("input keyevent 123")
+    d.sh("input keycombination 113 50")
+    d.time.sleep(0.8)
+    b = emoji_box()
+    d.check("再貼上一個：還是只有一個", b is not None and b.text == "🍜", b.text if b else None)
+    d.type_text("ab")
+    d.time.sleep(0.6)
+    ns = d.shot("打了文字")
+    d.check("打文字：紅框寫「請輸入一個表情符號，或清空改選圖片」", d.has(ns, "請輸入一個表情符號，或清空改選圖片", True), [n.text for n in ns if n.text][:20])
+    d.tap_text("完成", exact=True, lowest=True)
+    d.time.sleep(0.8)
+    d.check("這時按完成不會關掉", d.has(d.nodes(), "選了先在這裡看樣子", True))
+    d.select_all_delete()
+    d.time.sleep(0.6)
+    ns = d.shot("清空")
+    d.check("清空：紅框不見，回到內建圖片", not d.has(ns, "請輸入一個表情符號，或清空改選圖片", True))
+    d.tap_text("取消", exact=True, lowest=True)
+    d.time.sleep(1)
+    icon_open()
+    b = emoji_box()
+    d.check("按取消：什麼都沒改，還是 🍜", b is not None and b.text == "🍜", b.text if b else None)
+    # 文字頁：先帶名稱前兩個字看樣子，沒改就切走會還原
+    icon_tab("文字")
+    ns = d.shot("切到文字：先帶「測試」")
+    d.check("文字頁先帶名稱的前兩個字", any(e.text == "測試" for e in d.edits()), [e.text for e in d.edits()])
+    icon_tab("圖示")
+    b = emoji_box()
+    d.check("沒改就切回圖示：還是 🍜", b is not None and b.text == "🍜" and not d.has(d.nodes(), "測試", True), b.text if b else None)
+    # 橫拿時視窗還在、按得到完成
+    d.sh("settings put system accelerometer_rotation 0")
+    d.sh("settings put system user_rotation 1")
+    d.time.sleep(2.5)
+    ns = d.shot("轉成橫向")
+    d.check("轉成橫向視窗還在、按得到完成", d.has(ns, "帳戶圖示", True) and d.has(ns, "完成", True), [n.text for n in ns if n.text][:15])
+    d.sh("settings put system user_rotation 0")
+    d.time.sleep(2.5)
+    pick_builtin(3)
+    ns = d.shot("改選內建圖片")
+    d.check("選了圖片：輸入格清空", emoji_box() is not None and "🍜" not in emoji_box().text)
+    icon_ok()
+    d.shot("按完成回到編輯帳戶")
+    d.tap_text("儲存", exact=True)
+    d.time.sleep(1.2)
+    ns = d.shot("存好的帳戶")
+    d.check("帳戶不再用 🍜", not d.has(ns, "🍜", True))
+    # 帳本
+    to_main()
+    f.me_page("帳本管理")
+    d.tap_text("我的帳本", exact=True)
+    d.wait_text("編輯帳本", timeout=8)
+    icon_open()
+    ns = d.shot("帳本圖示")
+    d.check("帳本：同一個視窗，分「圖示」「圖片」", d.has(ns, "帳本圖示", True) and d.has(ns, "圖片", True) and not d.has(ns, "文字", True))
+    d.tap_text("取消", exact=True, lowest=True)
+    d.time.sleep(0.8)
+    d.tap_text("取消", exact=True)
+    d.time.sleep(0.8)
+    # 存錢目標
+    to_main()
+    f.me_page("存錢目標")
+    d.time.sleep(0.8)
+    d.tap_text("＋ 新增目標", exact=True)
+    icon_open()
+    pick_builtin(1)
+    ns = d.shot("目標圖示")
+    d.check("存錢目標：同一個視窗", d.has(ns, "目標圖示", True) and d.has(ns, "圖片", True))
+    icon_ok()
+    d.shot("新增目標換了圖示")

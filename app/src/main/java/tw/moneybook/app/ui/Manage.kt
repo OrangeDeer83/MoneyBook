@@ -417,8 +417,6 @@ fun BooksScreen(vm: MoneyViewModel, onBack: () -> Unit) {
 private fun BookDialog(book: Book?, vm: MoneyViewModel, onSave: (String, String, Long) -> Unit, onDelete: (() -> Unit)?, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf(book?.name ?: "") }
     var emoji by remember { mutableStateOf(book?.emoji ?: "img:extra_passport") }
-    // 自己的圖片：選好 → 調整位置 → 加貼紙、文字（可以略過）
-    val picFlow = rememberOwnPicFlow(0.3f, cutout = false)
     var budget by remember { mutableStateOf(if ((book?.budget ?: 0L) > 0) book?.budget.toString() else "") }
     var pick by remember { mutableStateOf(false) }
     var confirmDel by remember { mutableStateOf(false) }
@@ -431,19 +429,12 @@ private fun BookDialog(book: Book?, vm: MoneyViewModel, onSave: (String, String,
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    EmojiButton(emoji) { pick = true }
+                    EditableIcon({ pick = true }) { BookIcon(emoji, 52.dp) }
                     Spacer(Modifier.width(10.dp))
                     OutlinedTextField(
                         name, { name = it.take(12) }, label = { Text("名稱") }, singleLine = true,
                         isError = nv.on("name"), supportingText = nv.supporting("name"), modifier = Modifier.weight(1f),
                     )
-                }
-                if (UserPics.isPic(emoji)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        SoftButton("加貼紙", { picFlow.redecorate() }, Modifier.weight(1f), compact = true)
-                        SoftButton("換一張", { picFlow.pick() }, Modifier.weight(1f), compact = true)
-                        if (picFlow.canRecrop) SoftButton("調整位置", { picFlow.recrop(emoji) }, Modifier.weight(1f), compact = true)
-                    }
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("每月預算（選填）", style = MaterialTheme.typography.labelMedium, color = LocalCute.current.sub)
@@ -459,19 +450,21 @@ private fun BookDialog(book: Book?, vm: MoneyViewModel, onSave: (String, String,
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
     )
-    if (pick) EmojiPickerDialog(emoji, { emoji = it; pick = false }, { pick = false }, onOwnPic = { pick = false; picFlow.pick() })
-    OwnPicFlowDialogs(picFlow, vm, emoji) { emoji = it }
+    IconPicker(
+        vm, "帳本圖示", name, emoji, "img:extra_passport", pick, { pick = false },
+        preview = { e, _ -> BookIcon(e, 48.dp) },
+    ) { e, _ -> emoji = e }
     if (confirmDel && onDelete != null) {
         ConfirmDialog("刪除帳本？", "帳本裡的所有記錄都會一起刪除，無法復原。", "刪除", { confirmDel = false; onDelete() }, { confirmDel = false })
     }
 }
 
 @Composable
-fun EmojiButton(emoji: String, onClick: () -> Unit) {
+private fun BookIcon(emoji: String, size: androidx.compose.ui.unit.Dp) {
     Box(
-        Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(LocalCute.current.soft).clickable(onClick = onClick),
+        Modifier.size(size).clip(RoundedCornerShape(16.dp)).background(LocalCute.current.soft),
         contentAlignment = Alignment.Center,
-    ) { IconGlyph(emoji, 26.sp) }
+    ) { IconGlyph(emoji, (size.value * 0.5f).sp) }
 }
 
 // ───────────────────────── 帳戶 ─────────────────────────
@@ -712,9 +705,6 @@ fun AccountDialog(
     var type by remember { mutableStateOf(acc?.type ?: AccountType.BANK) }
     var emoji by remember { mutableStateOf(acc?.emoji ?: AccountType.BANK.emoji) }
     var useBadge by remember { mutableStateOf((acc?.badge ?: "").isNotBlank()) }
-    // 自己的圖片（「圖片」）：選好、調整位置後存成 pic:<id>
-    var usePic by remember { mutableStateOf((acc?.badge ?: "").isBlank() && UserPics.isPic(acc?.emoji ?: "")) }
-    val picFlow = rememberOwnPicFlow(0.32f, cutout = false)
     var badge by remember { mutableStateOf(acc?.badge ?: "") }
     var badgeCol by remember { mutableStateOf(acc?.badgeColor ?: 0) }
     // 雙色漸層的起點／終點（0 = 沒有漸層，用 badgeCol 的單色）
@@ -823,7 +813,7 @@ fun AccountDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.clickable { if (usePic) picFlow.pick() else if (!useBadge) pick = true }) { AccountIcon(build(), 52.dp) }
+                    EditableIcon({ pick = true }) { AccountIcon(build(), 52.dp) }
                     Spacer(Modifier.width(10.dp))
                     OutlinedTextField(
                         name,
@@ -836,76 +826,6 @@ fun AccountDialog(
                         modifier = Modifier.weight(1f).needInView(nv, "name"),
                     )
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("設為常用帳戶（記一筆選帳戶時固定放最上面）", modifier = Modifier.weight(1f))
-                    Switch(checked = favorite, onCheckedChange = { favorite = it })
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    CuteChip("表情符號", !useBadge && !usePic, {
-                        useBadge = false
-                        usePic = false
-                        if (UserPics.isPic(emoji)) emoji = type.emoji
-                    })
-                    CuteChip("文字徽章", useBadge, {
-                        useBadge = true
-                        usePic = false
-                        if (badge.isBlank()) badge = name.take(2)
-                    })
-                    if (vm != null) CuteChip("圖片", usePic, {
-                        useBadge = false
-                        usePic = true
-                        if (!UserPics.isPic(emoji)) picFlow.pick()
-                    })
-                }
-                if (useBadge) {
-                    // 銀行、行動支付的預設：點一下就帶入簡稱和雙色漸層（名稱不會被改）
-                    fun usePreset(p: BadgePreset) { badge = p.badge; gradFrom = p.from; gradTo = p.to }
-                    Text("常見銀行", style = MaterialTheme.typography.labelMedium, color = cute.sub)
-                    PresetRow(BadgePresets.banks) { usePreset(it) }
-                    Text("常見行動支付", style = MaterialTheme.typography.labelMedium, color = cute.sub)
-                    PresetRow(BadgePresets.pays) { usePreset(it) }
-                    OutlinedTextField(
-                        badge, { badge = it.take(4) },
-                        label = { Text("徽章文字（最多 4 個字）") }, singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("雙色漸層", modifier = Modifier.weight(1f))
-                        Switch(
-                            checked = gradFrom != 0L,
-                            onCheckedChange = { on ->
-                                if (on) {
-                                    val (f, t) = BadgePresets.autoGradient(badgeColor(badgeCol).toArgb().toLong() and 0xFFFFFFFFL)
-                                    gradFrom = f; gradTo = t
-                                } else { gradFrom = 0L; gradTo = 0L }
-                            },
-                        )
-                    }
-                    Text("自選顏色：", style = MaterialTheme.typography.labelMedium, color = cute.sub)
-                    ColorDots(BadgeColors, if (gradFrom == 0L) badgeCol else -1) { i ->
-                        badgeCol = i
-                        if (gradFrom != 0L) {
-                            val (f, t) = BadgePresets.autoGradient(badgeColor(i).toArgb().toLong() and 0xFFFFFFFFL)
-                            gradFrom = f; gradTo = t
-                        }
-                    }
-                    Text(
-                        "可以點上面的銀行或行動支付，也可以自己打字（例如「悠遊」）再選顏色；開「雙色漸層」會用你選的顏色自動配漸層。",
-                        style = MaterialTheme.typography.labelSmall, color = cute.sub,
-                    )
-                } else if (usePic) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (UserPics.isPic(emoji)) SoftButton("加貼紙", { picFlow.redecorate() }, Modifier.weight(1f), compact = true)
-                        SoftButton(if (UserPics.isPic(emoji)) "換一張圖片" else "選一張圖片", { picFlow.pick() }, Modifier.weight(1f), compact = true)
-                        if (picFlow.canRecrop && UserPics.isPic(emoji)) SoftButton("調整位置", { picFlow.recrop(emoji) }, Modifier.weight(1f), compact = true)
-                    }
-                    Text(
-                        "用手機裡的圖片當圖示（例如卡片的照片、喜歡的圖案），只存在記帳本的資料裡、會跟著備份。",
-                        style = MaterialTheme.typography.labelSmall, color = cute.sub,
-                    )
-                } else {
-                    SoftButton("換一個表情符號", { pick = true }, Modifier.fillMaxWidth())
-                }
                 // 已經存在的帳戶不能在台幣和外幣之間改類型（記錄的金額單位不一樣）
                 val types = when {
                     acc == null -> AccountType.values().toList()
@@ -914,6 +834,7 @@ fun AccountDialog(
                     acc.isForeign -> listOf(AccountType.FOREIGN)
                     else -> AccountType.values().filter { it != AccountType.FOREIGN }
                 }
+                Text("帳戶類型", style = MaterialTheme.typography.labelMedium, color = cute.sub)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     types.forEach { t ->
                         CuteChip(iconLabel(t.emoji, t.label), type == t, {
@@ -1135,6 +1056,13 @@ fun AccountDialog(
                     }
                     CardNoSection(cardNos, acc?.id ?: 0L, cards) { cardNos = it }
                 }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("常用帳戶")
+                        Text("記一筆選帳戶時固定放最上面", style = MaterialTheme.typography.bodySmall, color = cute.sub)
+                    }
+                    Switch(checked = favorite, onCheckedChange = { favorite = it }, modifier = Modifier.semantics { contentDescription = "常用帳戶" })
+                }
                 if (acc != null) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("隱藏這個帳戶", modifier = Modifier.weight(1f))
@@ -1151,8 +1079,24 @@ fun AccountDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
     )
-    if (pick) EmojiPickerDialog(emoji, { emoji = it; pick = false }, { pick = false })
-    if (vm != null) OwnPicFlowDialogs(picFlow, vm, emoji) { emoji = it }
+    // 圖示的東西（內建圖片、表情符號、文字徽章、自己的圖片）都在點圖示跳出的視窗（使用者 12/28）
+    if (vm != null) IconPicker(
+        vm, "帳戶圖示", name, emoji, type.emoji, pick, { pick = false }, corner = 0.32f,
+        badge = BadgeDraft(useBadge, badge, badgeCol, gradFrom, gradTo),
+        preview = { e, b ->
+            val on = b?.on == true
+            AccountIcon(
+                build().copy(
+                    emoji = e, badge = if (on) b?.text.orEmpty().trim() else "", badgeColor = b?.color ?: 0,
+                    badgeFrom = if (on) b?.from ?: 0L else 0L, badgeTo = if (on) b?.to ?: 0L else 0L,
+                ),
+                48.dp,
+            )
+        },
+    ) { e, b ->
+        emoji = e
+        if (b != null) { useBadge = b.on; badge = b.text; badgeCol = b.color; gradFrom = b.from; gradTo = b.to }
+    }
     if (confirmDel && onDelete != null) {
         ConfirmDialog(
             "刪除帳戶？", "如果這個帳戶還有記錄，會改成隱藏，不會真的刪掉。", "刪除",
@@ -1278,8 +1222,6 @@ private fun CategoryDialog(
     var confirmDel by remember { mutableStateOf(false) }
     // 支出分類：預算外設定；收入分類：1＝不算收入
     var mode by remember { mutableStateOf(if (kind == TxType.INCOME) (if (cat?.noIncome == true) 1 else 0) else cat?.budgetMode ?: 0) }
-    // 自己的圖片：選好 → 調整位置 → 去背（可以不去背）→ 加貼紙、文字（可以略過）
-    val picFlow = rememberOwnPicFlow(0.36f, cutout = true)
     val tries = rememberNeedTries()
     val need = firstNeed(if (name.isBlank()) Need("name", "請輸入分類名稱") else null)
     val nv = NeedView(need, tries.count)
@@ -1297,24 +1239,12 @@ private fun CategoryDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(catColor(color).copy(alpha = 0.35f)).clickable { pick = true },
-                        contentAlignment = Alignment.Center,
-                    ) { IconGlyph(emoji, 26.sp) }
+                    EditableIcon({ pick = true }) { CatBubble(emoji, color, 52.dp) }
                     Spacer(Modifier.width(10.dp))
                     OutlinedTextField(
                         name, { name = it.take(10) }, label = { Text("名稱") }, singleLine = true,
                         isError = nv.on("name"), supportingText = nv.supporting("name"), modifier = Modifier.weight(1f),
                     )
-                }
-                if (UserPics.isPic(emoji)) {
-                    // 自己的圖片：再去背、加貼紙、換一張、調整位置（調整位置要剛選的那張原圖，所以只有這次選的才有）
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        SoftButton("去背", { picFlow.recut() }, Modifier.weight(1f), compact = true)
-                        SoftButton("加貼紙", { picFlow.redecorate() }, Modifier.weight(1f), compact = true)
-                        SoftButton("換一張", { picFlow.pick() }, Modifier.weight(1f), compact = true)
-                        if (picFlow.canRecrop) SoftButton("調整位置", { picFlow.recrop(emoji) }, Modifier.weight(1f), compact = true)
-                    }
                 }
                 if (parent == null) {
                     Text("顏色", style = MaterialTheme.typography.labelMedium, color = LocalCute.current.sub)
@@ -1355,8 +1285,10 @@ private fun CategoryDialog(
         confirmButton = { TextButton(onClick = { if (need != null) tries.count++ else onSave(name.trim(), emoji, color, mode) }) { Text("儲存") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
     )
-    if (pick) EmojiPickerDialog(emoji, { emoji = it; pick = false }, { pick = false }, onOwnPic = { pick = false; picFlow.pick() })
-    OwnPicFlowDialogs(picFlow, vm, emoji) { emoji = it }
+    IconPicker(
+        vm, "分類圖示", name, emoji, parent?.emoji ?: "img:cat_box", pick, { pick = false }, corner = 0.36f, cutout = true,
+        preview = { e, _ -> CatBubble(e, color, 48.dp) },
+    ) { e, _ -> emoji = e }
     if (confirmDel && onDelete != null) {
         ConfirmDialog(
             "刪除「${cat?.name ?: ""}」？",
