@@ -72,6 +72,7 @@ import tw.moneybook.app.text
  * 第二版（使用者 12/24，草圖 ci-out/share2.png）：分享時對方的名字也能改（會記住）；匯入時選我是訊息裡的哪一個、
  * 對方用填的（下面列名字有一樣字的現有的人，打新的名字就是新的人）；每一筆和選分類都有圖示
  * 第三版（使用者 12/24，草圖 ci-out/share_alias.png）：匯入時訊息裡的名字記成誰會記住，跟分享的「對方叫什麼」同一份
+ * 第四版（使用者 1/1，草圖 ci-out/share_code.png）：對方沒有用記帳本時可以不附代碼，只傳清單
  */
 
 /** 分享給 who：還沒結清的「他欠我」「我欠他」可以各自勾要不要分享 */
@@ -88,6 +89,8 @@ fun ShareDebtDialog(vm: MoneyViewModel, who: String, onDismiss: () -> Unit) {
     var other by rememberSaveable { mutableStateOf(d.prefs.shareAlias[who] ?: who) }
     var withA by rememberSaveable { mutableStateOf(true) }
     var withB by rememberSaveable { mutableStateOf(true) }
+    // 附不附代碼：預設關掉，對方也用記帳本再打開，每個人分開記（使用者 1/1，草圖 ci-out/share_code.png）
+    var code by rememberSaveable { mutableStateOf(who.trim() in d.prefs.shareCode) }
     val tries = rememberNeedTries()
     val need = firstNeed(
         if (name.isBlank()) Need("name", "請輸入你在${who}那邊的名字") else null,
@@ -135,8 +138,13 @@ fun ShareDebtDialog(vm: MoneyViewModel, who: String, onDismiss: () -> Unit) {
                 if (a.isNotEmpty()) pick("${who}欠我 ${a.size} 筆 ${total(a)}", withA) { withA = it }
                 if (b.isNotEmpty()) pick("我欠${who} ${b.size} 筆 ${total(b)}", withB) { withB = it }
                 nv.Message("pick")
+                SwitchLine(
+                    "附上記帳本的代碼",
+                    if (code) "${who}也用記帳本，可以一次匯入" else "${who}沒有用記帳本，只傳看得懂的清單",
+                    code,
+                ) { code = it }
                 Text(
-                    "會變成一段文字，用 LINE 等傳給${who}；${who}也用記帳本的話，可以一次匯入。不會上傳到任何地方。",
+                    "會變成一段文字，用 LINE 等傳給${who}。不會上傳到任何地方。",
                     style = MaterialTheme.typography.bodySmall, color = cute.sub, modifier = Modifier.padding(top = 4.dp),
                 )
             }
@@ -144,9 +152,9 @@ fun ShareDebtDialog(vm: MoneyViewModel, who: String, onDismiss: () -> Unit) {
         confirmButton = {
             if (all.isNotEmpty()) TextButton(onClick = {
                 if (need != null) { tries.count++; return@TextButton }
-                val id = vm.prepareShare(name, who, other)
+                val id = vm.prepareShare(name, who, other, code)
                 val items = vm.data.shareItems(who, id, oweMe = withA, iOwe = withB)
-                val text = SharePack(name.trim(), other.trim(), LocalDate.now().toEpochDay(), items).text()
+                val text = SharePack(name.trim(), other.trim(), LocalDate.now().toEpochDay(), items).text(code)
                 val send = Intent(Intent.ACTION_SEND).apply {
                     type = "text/plain"
                     putExtra(Intent.EXTRA_TEXT, text)
@@ -191,14 +199,14 @@ fun ShareImportScreen(vm: MoneyViewModel, onDone: (String) -> Unit, onBack: () -
         if (pack == null) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "朋友用記帳本按「分享」傳給你的訊息，長按訊息 → 分享 → 記帳本就能直接匯入；也可以複製整則訊息貼在下面。",
+                    "朋友用記帳本按「分享」、打開「附上記帳本的代碼」傳給你的訊息，長按訊息 → 分享 → 記帳本就能直接匯入；也可以複製整則訊息貼在下面。",
                     style = MaterialTheme.typography.bodySmall, color = cute.sub,
                 )
                 var input by rememberSaveable { mutableStateOf("") }
                 val bad = pasteTries > 0
                 OutlinedTextField(
                     input, { input = it }, label = { Text("貼上訊息") },
-                    isError = bad, supportingText = if (bad) ({ Text("這段文字裡沒有記帳本分享的帳，請貼上整則訊息（最後一行是 #MB1: 開頭的代碼）") }) else null,
+                    isError = bad, supportingText = if (bad) ({ Text("這段文字裡沒有記帳本的代碼（最後一行 #MB1: 開頭）。請貼上整則訊息，或請對方分享時打開「附上記帳本的代碼」") }) else null,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp).semantics { contentDescription = "貼上訊息" },
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

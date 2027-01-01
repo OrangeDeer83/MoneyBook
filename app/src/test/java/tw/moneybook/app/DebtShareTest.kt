@@ -212,20 +212,38 @@ class DebtShareTest {
     @Test
     fun newFieldsSurviveSaveAndOldDataReads() {
         val d = base(debt(1, 450, 20, "小明").copy(shareKey = "abc:1:0:0"))
-            .let { it.copy(prefs = it.prefs.copy(myName = "Amy", shareId = "abc", shareAlias = mapOf("小明" to "Ming"))) }
+            .let { it.copy(prefs = it.prefs.copy(myName = "Amy", shareId = "abc", shareAlias = mapOf("小明" to "Ming"), shareCode = setOf("Ken", "阿姨"))) }
         val back = Codec.decode(Codec.encode(d))
         assertEquals("abc:1:0:0", back.txns.first { it.id == 1L }.shareKey)
         assertEquals("Amy", back.prefs.myName)
         assertEquals("abc", back.prefs.shareId)
         assertEquals(mapOf("小明" to "Ming"), back.prefs.shareAlias)
+        assertEquals(setOf("Ken", "阿姨"), back.prefs.shareCode)
         // 舊資料沒有這些欄位
         val old = Codec.decode(Codec.encode(base(debt(1, 450, 20, "小明"))))
         assertEquals("", old.txns.first().shareKey)
         assertEquals("", old.prefs.myName)
         assertEquals("", old.prefs.shareId)
         assertEquals(emptyMap<String, String>(), old.prefs.shareAlias)
+        assertEquals(emptySet<String>(), old.prefs.shareCode)
         assertFalse(Codec.encode(base(debt(1, 450, 20, "小明"))).contains("shareAlias"))
         assertFalse(Codec.encode(base(debt(1, 450, 20, "小明"))).contains("shareKey"))
+    }
+
+    @Test
+    fun textWithoutCodeIsJustTheList() {
+        val pack = SharePack("小明", "Amy", java.time.LocalDate.of(2027, 1, 1).toEpochDay(), listOf(
+            ShareItem("k1", 0, java.time.LocalDate.of(2026, 12, 20).toEpochDay(), "晚餐", "", "餐飲", "晚餐", 450),
+            ShareItem("k2", 1, java.time.LocalDate.of(2026, 12, 30).toEpochDay(), "飲料", "", "餐飲", "", 120),
+        ))
+        val t = pack.text(code = false)
+        assertEquals(
+            "小明 和 Amy 的帳（1/1）\n\nAmy 欠 小明 1 筆，共 $450：\n・12/20 晚餐 $450\n\n小明 欠 Amy 1 筆，共 $120：\n・12/30 飲料 $120\n\n相抵後 Amy 還欠 小明 $330", t,
+        )
+        assertNull(parseShare(t))
+        // 附代碼的：清單一模一樣，只是前面多【記帳本】、後面多說明和代碼
+        assertTrue(pack.text().startsWith("【記帳本】$t\n\n有用記帳本的話"))
+        assertNotNull(parseShare(pack.text()))
     }
 
     @Test

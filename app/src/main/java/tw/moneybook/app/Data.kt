@@ -356,6 +356,8 @@ data class Prefs(
     val shareId: String = "",
     /** 分享給某個人時訊息裡寫的對方名字（使用者 12/24：可以改、要記住）；只存跟這邊記的名字不同的，key 是這邊記的名字 */
     val shareAlias: Map<String, String> = emptyMap(),
+    /** 分享給這些人時附上代碼（使用者 1/1：對方也用記帳本才打開，預設關掉）；存這邊記的名字 */
+    val shareCode: Set<String> = emptySet(),
 )
 
 /**

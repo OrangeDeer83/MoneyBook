@@ -170,7 +170,7 @@ fun PrivacyScreen(vm: MoneyViewModel, onBack: () -> Unit) {
 }
 
 @Composable
-private fun SwitchLine(title: String, sub: String, on: Boolean, onChange: (Boolean) -> Unit) {
+internal fun SwitchLine(title: String, sub: String, on: Boolean, onChange: (Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleMedium)

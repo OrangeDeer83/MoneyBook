@@ -11000,7 +11000,7 @@ def t_debt_share():
     d.time.sleep(0.8)
     ns = d.shot("貼上讀不懂的文字")
     d.check("貼上不是分享的文字：提示沒有記帳本分享的帳",
-            any(n.text.startswith("這段文字裡沒有記帳本分享的帳") for n in ns), [n.text for n in ns if n.text][:25])
+            any(n.text.startswith("這段文字裡沒有記帳本的代碼") for n in ns), [n.text for n in ns if n.text][:25])
     # 代碼很長，adb 一次打完會掉字：分段打
     d.tap(d.wait(lambda n: n.desc == "貼上訊息", 5, "貼上訊息"))
     d.select_all_delete()
@@ -11984,3 +11984,75 @@ def t_mascot_moves():
         d.check("手機關掉動畫：吉祥物不動", mascot_diff(a, b, box) < 0.001, f"{mascot_diff(a, b, box):.4f}")
     finally:
         d.sh("settings put global animator_duration_scale 0")
+
+
+@case(D, "欠款分享附不附代碼：分享視窗的「附上記帳本的代碼」預設關掉，傳出去只有清單；打開再分享就有【記帳本】；每個人分開記，按取消不記", visual=True)
+def t_debt_share_nocode():
+    # 使用者 1/1（草圖 ci-out/share_code.png）
+    t = f.today()
+    s = S.Seed(t)
+    for who, amt in (("Ming", 450), ("Ken", 200)):
+        s.expense(-3, amt, S.C_FOOD, note="r" + who, reimb=1, reimb_amount=amt, items=[S.reimb_item(who, amt)])
+    d.fresh(s.json())
+    f.open_reimb_home()
+
+    def open_share(who):
+        f.tap_person(who)
+        f.person_page()
+        d.tap_text("分享", exact=True)
+        d.wait_text("分享給" + who, timeout=8)
+        d.time.sleep(0.6)
+
+    def switch():
+        return d.wait(lambda n: n.desc == "附上記帳本的代碼" and n.checkable, 5, "附上記帳本的代碼")
+
+    def share(label):
+        d.tap_text("分享", exact=True, lowest=True)
+        d.time.sleep(2.5)
+        ns = d.shot(label)
+        txt = "\n".join(n.text for n in ns)
+        d.back()
+        d.time.sleep(1)
+        if not d.has(d.nodes(), "分享", True):
+            d.back()
+            d.time.sleep(1)
+        return txt
+
+    open_share("Ming")
+    d.fill(d.wait(lambda n: n.desc == "我的名字", 5, "我的名字"), "Amy")
+    d.hide_ime()
+    d.time.sleep(0.4)
+    ns = d.shot("分享給 Ming：預設關掉")
+    d.check("第一次：開關是關的，寫「Ming沒有用記帳本，只傳看得懂的清單」", not switch().checked and d.has(ns, "Ming沒有用記帳本，只傳看得懂的清單", True), [n.text for n in ns if n.text][:25])
+    txt = share("關掉：Android 分享選單")
+    d.check("關掉：傳出去的是清單", "Amy 和 Ming 的帳" in txt, txt[:200])
+    d.check("關掉：沒有【記帳本】、沒有代碼", "【記帳本】" not in txt and "#MB1" not in txt and "有用記帳本的話" not in txt, txt[:300])
+    d.tap_text("分享", exact=True)
+    d.wait_text("分享給Ming", timeout=8)
+    d.tap(switch())
+    d.time.sleep(0.5)
+    ns = d.shot("打開開關")
+    d.check("打開：寫「Ming也用記帳本，可以一次匯入」", switch().checked and d.has(ns, "Ming也用記帳本，可以一次匯入", True), [n.text for n in ns if n.text][:25])
+    d.tap_text("取消", exact=True)
+    d.time.sleep(0.8)
+    d.tap_text("分享", exact=True)
+    d.wait_text("分享給Ming", timeout=8)
+    d.time.sleep(0.5)
+    d.check("按取消：不會記住，還是關的", not switch().checked)
+    d.tap(switch())
+    d.time.sleep(0.5)
+    txt = share("打開：Android 分享選單")
+    d.check("打開：傳出去的有【記帳本】", "【記帳本】" in txt, txt[:200])
+    d.tap_text("分享", exact=True)
+    d.wait_text("分享給Ming", timeout=8)
+    d.time.sleep(0.5)
+    d.shot("再打開 Ming：記住是開的")
+    d.check("再分享給 Ming：記住是開的", switch().checked)
+    d.tap_text("取消", exact=True)
+    d.time.sleep(0.8)
+    d.tap_back()
+    d.time.sleep(1)
+    open_share("Ken")
+    d.shot("分享給 Ken")
+    d.check("換成 Ken：還是預設關掉（每個人分開記）", not switch().checked)
+    d.tap_text("取消", exact=True)

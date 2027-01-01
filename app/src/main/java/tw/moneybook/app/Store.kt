@@ -187,6 +187,7 @@ object Codec {
                 .put("reviewSeen", p.reviewSeen)
                 .apply { if (p.myName.isNotEmpty()) put("myName", p.myName); if (p.shareId.isNotEmpty()) put("shareId", p.shareId) }
                 .apply { if (p.shareAlias.isNotEmpty()) put("shareAlias", JSONObject().apply { p.shareAlias.forEach { (k, v) -> put(k, v) } }) }
+                .apply { if (p.shareCode.isNotEmpty()) put("shareCode", JSONArray(p.shareCode.toList())) }
                 .apply {
                     p.customPal?.let { c ->
                         put("customPal", JSONObject().put("name", c.name).put("primary", c.primary).put("accentMode", c.accentMode)
@@ -393,6 +394,7 @@ object Codec {
             myName = po.optString("myName", ""),
             shareId = po.optString("shareId", ""),
             shareAlias = po.optJSONObject("shareAlias")?.let { ao -> ao.keys().asSequence().associateWith { ao.optString(it, "") }.filterValues { it.isNotBlank() } } ?: emptyMap(),
+            shareCode = strings(po.optJSONArray("shareCode")).toSet(),
             customPal = po.optJSONObject("customPal")?.let { o ->
                 CustomPal(
                     name = o.optString("name", "我的配色"),

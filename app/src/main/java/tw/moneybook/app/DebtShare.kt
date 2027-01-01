@@ -107,11 +107,14 @@ private fun ShareItem.line(): String {
     return "・${d.monthValue}/${d.dayOfMonth} $what ${amountText()}"
 }
 
-/** 分享出去的整段文字：人看得懂的清單＋最後一行給 App 讀的代碼 */
-fun SharePack.text(): String {
+/**
+ * 分享出去的整段文字：人看得懂的清單＋最後一行給 App 讀的代碼。
+ * [code] 關掉（使用者 1/1：對方沒有用記帳本）就只有清單，不寫【記帳本】、怎麼匯入和代碼
+ */
+fun SharePack.text(code: Boolean = true): String {
     val sb = StringBuilder()
     val d = LocalDate.ofEpochDay(day)
-    sb.append("【記帳本】$from 和 $to 的帳（${d.monthValue}/${d.dayOfMonth}）\n")
+    sb.append(if (code) "【記帳本】" else "").append("$from 和 $to 的帳（${d.monthValue}/${d.dayOfMonth}）\n")
     val a = items.filter { it.dir == 0 }
     val b = items.filter { it.dir == 1 }
     fun total(l: List<ShareItem>) = (if (l.any { it.cur.isNotEmpty() }) "約 " else "") + shareMoney(l.sumOf { it.amount })
@@ -134,6 +137,7 @@ fun SharePack.text(): String {
             }
         ).append('\n')
     }
+    if (!code) return sb.toString().trimEnd()
     sb.append("\n有用記帳本的話，長按這則訊息 → 分享 → 記帳本，就能一次記好。\n")
     sb.append(SHARE_MARK).append(encode())
     return sb.toString()
