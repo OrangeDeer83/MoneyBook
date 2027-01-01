@@ -24,8 +24,8 @@
 
 ## 吉祥物重畫＋動畫（1/1，進行中）
 
-- [x] 小鹿、小貓、小熊各五種表情，和動畫的程式（`MascotMotionTest`、`TC389`）。使用者確認：六隻的樣子可以、動作幅度照示範、首頁「偶爾動」、除了小狗和雪納瑞耳朵都不折。做法：ui/MascotMotion.kt（算每個部位怎麼動）、ui/MascotAnim.kt（一張圖切成網格變形；閉眼、沒有泡泡的想睡是另外的圖）
-- [ ] 小兔、小狗、雪納瑞的開心、擔心、想睡、歡呼（12 張，Google 額度用完，1/2 早上接著畫）。畫好後：ci-out/mascot4/assets.py 產生圖、MascotMotion.kt 補 HEADS／EARS／ARMS、MascotAnim.kt 補閉眼和想睡的圖、CHANGELOG 改成六隻
+- [x] 小鹿、小貓、小熊、小兔各五種表情，和動畫的程式（`MascotMotionTest`、`TC389`）。使用者確認：六隻的樣子可以、動作幅度照示範、首頁「偶爾動」、除了小狗和雪納瑞耳朵都不折。做法：ui/MascotMotion.kt（算每個部位怎麼動）、ui/MascotAnim.kt（一張圖切成網格變形；閉眼、沒有泡泡的想睡是另外的圖）
+- [ ] 小狗的想睡、歡呼，雪納瑞的開心、擔心、想睡、歡呼（6 張，等 Google 額度；小狗的開心、擔心已經畫好）。畫好後：ci-out/mascot4/assets.py 產生圖、MascotMotion.kt 補 HEADS／EARS／ARMS、MascotAnim.kt 補閉眼和想睡的圖、CHANGELOG 改成六隻
 - [ ] 六隻都好了再給使用者新的 APK
 
 ## 等使用者在手機上確認

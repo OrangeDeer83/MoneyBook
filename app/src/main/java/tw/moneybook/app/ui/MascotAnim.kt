@@ -117,7 +117,7 @@ internal fun MovingMascot(kind: String, mood: Mood, rig: MascotRig, modifier: Mo
                 canvas.nativeCanvas.drawBitmapMesh(bmp, MESH, MESH, verts, 0, null, 0, paint)
                 pics.bubble?.let { b ->
                     // 泡泡是另一張小圖：跟著鼻子走，從鼻子那一點放大縮小
-                    mascotWarp(rig, pose, MASCOT_BUBBLE_X, MASCOT_BUBBLE_Y, spot)
+                    mascotWarp(rig, pose, MASCOT_BUBBLE_X + rig.bubbleDx, MASCOT_BUBBLE_Y + rig.bubbleDy, spot)
                     val k = side / b.width
                     matrix.setScale(k, k)
                     matrix.postTranslate(-MASCOT_BUBBLE_X * u, -MASCOT_BUBBLE_Y * u)
@@ -142,6 +142,9 @@ private fun mascotBlink(kind: String, mood: Mood): Int? = when ("$kind/$mood") {
     "bear/NORMAL" -> R.drawable.mascot_bear_normal_blink
     "bear/WORRIED" -> R.drawable.mascot_bear_worried_blink
     "bear/CHEER" -> R.drawable.mascot_bear_cheer_blink
+    "bunny/NORMAL" -> R.drawable.mascot_bunny_normal_blink
+    "bunny/WORRIED" -> R.drawable.mascot_bunny_worried_blink
+    "bunny/CHEER" -> R.drawable.mascot_bunny_cheer_blink
     else -> null
 }
 
@@ -150,5 +153,6 @@ private fun mascotSleepyBase(kind: String): Int = when (kind) {
     "deer" -> R.drawable.mascot_deer_sleepy_base
     "cat" -> R.drawable.mascot_cat_sleepy_base
     "bear" -> R.drawable.mascot_bear_sleepy_base
+    "bunny" -> R.drawable.mascot_bunny_sleepy_base
     else -> mascotRes(kind, Mood.SLEEPY)
 }

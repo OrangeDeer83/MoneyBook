@@ -11942,7 +11942,7 @@ def t_mascot_moves():
     d.sh("settings put global animator_duration_scale 1")
     try:
         sheet = []
-        for kind, name in (("deer", "小鹿"), ("cat", "小貓"), ("bear", "小熊")):
+        for kind, name in (("deer", "小鹿"), ("cat", "小貓"), ("bear", "小熊"), ("bunny", "小兔")):
             d.fresh(S.Seed(f.today(), mascot=kind).json())
             d.time.sleep(8)  # 一打開會先做一次動作（4 秒），等牠做完
             ns = d.shot(f"{name}：平常")
