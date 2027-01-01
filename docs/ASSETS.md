@@ -11,7 +11,8 @@
 | 貼紙圖示：帳戶 | `img_acc_*.png` | 18 |
 | 貼紙圖示：其他（可以自己選的圖示） | `img_extra_*.png`、`img_pick_*.png` | 19 |
 | 貼紙圖示：畫面用（帳本、轉帳…）、統計 | `img_ui_*.png`、`img_stat_*.png` | 8 |
-| 吉祥物（6 隻 × 5 種表情） | `mascot_*.png` | 30 |
+| 吉祥物（6 隻 × 5 種表情；小鹿、小貓、小熊 1/1 重畫成半身） | `mascot_*.webp`、`mascot_*.png` | 30 |
+| 吉祥物動畫用（閉眼 `_blink`、沒有泡泡的想睡 `_base`、泡泡）：用上面的圖以程式改的 | `mascot_*_blink.webp`、`mascot_*_base.webp`、`mascot_bubble.webp` | 13 |
 | 吉祥物備用的表情（沒有放進 App） | `docs/mascot-extra/` | 3 |
 | App 圖示 | `ic_launcher_fg.png`（底色在 `values/colors.xml` 的 `ic_bg`） | 1 |
 

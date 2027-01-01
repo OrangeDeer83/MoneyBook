@@ -11918,3 +11918,68 @@ def t_icon_picker():
     d.check("存錢目標：同一個視窗", d.has(ns, "目標圖示", True) and d.has(ns, "圖片", True))
     icon_ok()
     d.shot("新增目標換了圖示")
+
+
+def mascot_diff(a, b, box):
+    """兩張截圖裡吉祥物那一塊有多少比例的點不一樣"""
+    from PIL import Image, ImageChops
+    d1 = ImageChops.difference(Image.open(a).convert("L").crop(box), Image.open(b).convert("L").crop(box)).point(lambda v: 255 if v > 40 else 0)
+    return d1.histogram()[255] / float(d1.width * d1.height)
+
+
+def mascot_snap(name):
+    """只截圖、不抓畫面結構（抓結構要好幾秒，動作早就做完了）"""
+    p = os.path.join(d.CURRENT.dir, name + ".raw.png")
+    with open(p, "wb") as fp:
+        fp.write(d.adb("exec-out", "screencap", "-p", binary=True))
+    return p
+
+
+@case(D, "吉祥物會動：平常只有呼吸和眨眼，點首頁的吉祥物會做一次動作、做完停下來；五種表情都看得到；手機關掉動畫時不動", visual=True, time_at=(10, 10, 12, 0))
+def t_mascot_moves():
+    from PIL import Image
+    d.sh("settings put global animator_duration_scale 1")
+    try:
+        sheet = []
+        for kind, name in (("deer", "小鹿"), ("cat", "小貓"), ("bear", "小熊")):
+            d.fresh(S.Seed(f.today(), mascot=kind).json())
+            d.time.sleep(8)  # 一打開會先做一次動作（4 秒），等牠做完
+            ns = d.shot(f"{name}：平常")
+            n = d.first(ns, name)
+            d.check(f"首頁有{name}", n is not None, d.texts(ns)[:10])
+            w = n.x1 * 2 // 3
+            box = (0, max(n.y1 - w // 3, 0), n.x1 - 8, n.y1 + w)
+            cx, cy = (box[0] + box[2]) // 2, n.y1 + w // 3
+            still = [mascot_snap(f"{kind}_still{i}") for i in range(3)]
+            quiet = min(mascot_diff(still[0], still[1], box), mascot_diff(still[1], still[2], box), mascot_diff(still[0], still[2], box))
+            d.sh(f"input tap {cx} {cy}")
+            moves = [mascot_snap(f"{kind}_move{i}") for i in range(6)]
+            act = max(mascot_diff(still[0], m, box) for m in moves)
+            d.check(f"點了{name}會動（跟平常不一樣的點變多）", act > quiet + 0.01, f"平常 {quiet:.3f}、點了 {act:.3f}")
+            sheet.append([Image.open(p).convert("RGB").crop(box) for p in still[:1] + moves])
+            d.check("點吉祥物不會跳到別頁", d.has(d.nodes(), name))
+        # 動作的每一格排成一張，方便看有沒有破圖
+        cw, ch = sheet[0][0].size
+        im = Image.new("RGB", (cw * 7, ch * len(sheet)), (255, 255, 255))
+        for r, row in enumerate(sheet):
+            for c, p in enumerate(row):
+                im.paste(p.resize((cw, ch)), (c * cw, r * ch))
+        im.save(os.path.join(d.CURRENT.dir, "moves.raw.png"))
+        d.fresh(S.budget_case(f.today(), 0, spent=100, mascot="cat").json())
+        d.time.sleep(2.2)
+        d.shot("小貓：開心")
+        f.me_page("外觀與吉祥物")
+        d.time.sleep(1.5)
+        d.shot("外觀與吉祥物")
+        d.sh("settings put global animator_duration_scale 0")
+        d.fresh(S.Seed(f.today(), mascot="deer").json())
+        d.time.sleep(2)
+        n = d.first(d.shot("關掉動畫"), "小鹿")
+        w = n.x1 * 2 // 3
+        box = (0, max(n.y1 - w // 3, 0), n.x1 - 8, n.y1 + w)
+        a = mascot_snap("off0")
+        d.time.sleep(1.5)
+        b = mascot_snap("off1")
+        d.check("手機關掉動畫：吉祥物不動", mascot_diff(a, b, box) < 0.001, f"{mascot_diff(a, b, box):.4f}")
+    finally:
+        d.sh("settings put global animator_duration_scale 0")

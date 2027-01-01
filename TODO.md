@@ -22,6 +22,12 @@
 - [x] App 內建的舊 App 匯入（`LegacyImport`）也認得「退款&報銷」欄（12/26 使用者同意；`LegacyImportTest`）。用測試者的檔案確認過意思跟「報銷」欄一樣：49 筆的合計剛好等於 49 筆「報銷入帳」；「收回」欄只是借出那筆的附註，收回的錢有自己的一列，不用讀
 - [ ] `convert-import` skill（`.claude/skills/convert-import/`）還沒 commit（使用者 12/14 說先不用）
 
+## 吉祥物重畫＋動畫（1/1，進行中）
+
+- [x] 小鹿、小貓、小熊各五種表情，和動畫的程式（`MascotMotionTest`、`TC389`）。使用者確認：六隻的樣子可以、動作幅度照示範、首頁「偶爾動」、除了小狗和雪納瑞耳朵都不折。做法：ui/MascotMotion.kt（算每個部位怎麼動）、ui/MascotAnim.kt（一張圖切成網格變形；閉眼、沒有泡泡的想睡是另外的圖）
+- [ ] 小兔、小狗、雪納瑞的開心、擔心、想睡、歡呼（12 張，Google 額度用完，1/2 早上接著畫）。畫好後：ci-out/mascot4/assets.py 產生圖、MascotMotion.kt 補 HEADS／EARS／ARMS、MascotAnim.kt 補閉眼和想睡的圖、CHANGELOG 改成六隻
+- [ ] 六隻都好了再給使用者新的 APK
+
 ## 等使用者在手機上確認
 
 - [ ] 圖示收進點圖示的視窗（12/28 使用者：編輯帳戶挺亂的，圖片全都放在點擊圖片後顯示；草圖 ci-out/acc_edit3.png、acc_edit4.png，使用者選：帳戶分圖示／文字／圖片、其他分圖示／圖片、只留小鉛筆、不放表情符號清單但可以自己輸入一個、打文字亮紅框、分類顏色留在編輯畫面；`EmojiInputTest`、`TC388`）。做法：ui/IconPicker.kt，六個地方共用；選了按完成才套用

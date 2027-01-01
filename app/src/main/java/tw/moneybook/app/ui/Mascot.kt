@@ -24,8 +24,6 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.YearMonth
 
-enum class Mood { HAPPY, NORMAL, WORRIED, SLEEPY, CHEER }
-
 /** 可選的吉祥物：key 與預設名字 */
 val MascotKinds: List<Pair<String, String>> = listOf(
     "deer" to "小鹿",
@@ -156,9 +154,13 @@ internal fun mascotRes(kind: String, mood: Mood): Int {
     }
 }
 
-/** 吉祥物：貼紙圖，依心情換表情，會輕輕上下晃動 */
+/** 吉祥物：貼紙圖，依心情換表情，會呼吸、眨眼、偶爾做動作；[tap] 打開時點牠也會動（動作見 MascotMotion.kt） */
 @Composable
-fun Mascot(kind: String, mood: Mood, modifier: Modifier = Modifier, animate: Boolean = true) {
+fun Mascot(kind: String, mood: Mood, modifier: Modifier = Modifier, animate: Boolean = true, tap: Boolean = false) {
+    mascotRig(kind, mood)?.let {
+        MovingMascot(kind, mood, it, modifier, animate, tap)
+        return
+    }
     val t = rememberInfiniteTransition(label = "bob")
     val bob by t.animateFloat(
         initialValue = 0f,

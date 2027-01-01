@@ -793,7 +793,7 @@ fun HomeScreen(
             item {
                 val mood = moodOf(d)
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
-                    Mascot(mascot, mood, Modifier.size(68.dp))
+                    Mascot(mascot, mood, Modifier.size(68.dp), tap = true)
                     Spacer(Modifier.width(8.dp))
                     Column(
                         Modifier
