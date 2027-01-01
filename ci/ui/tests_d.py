@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """0.2.0 之後新增的用例：帳戶分頁、明細／日曆切換、更新餘額、投資帳戶與持股、帳本切換、記一筆選帳戶……
 每個用例都用自己的小資料（seed.py），結果寫進 cases.json 對應的編號。"""
+import os
 import driver as d
 import flows as f
 import seed as S
