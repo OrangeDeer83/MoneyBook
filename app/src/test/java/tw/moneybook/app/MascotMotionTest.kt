@@ -16,7 +16,7 @@ import kotlin.math.abs
 import kotlin.math.hypot
 
 class MascotMotionTest {
-    private val kinds = listOf("deer", "cat", "bear", "bunny")
+    private val kinds = listOf("deer", "cat", "bear", "bunny", "dog", "schnauzer")
     private fun at(kind: String, mood: Mood, p: MascotPose, x: Float, y: Float) =
         FloatArray(2).also { mascotWarp(mascotRig(kind, mood)!!, p, x, y, it) }
 

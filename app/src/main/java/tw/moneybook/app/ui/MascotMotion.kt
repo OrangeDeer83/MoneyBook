@@ -29,7 +29,7 @@ class MascotRig(
     val ears: List<MascotEar>,
     val arms: List<MascotArm> = emptyList(),
     val drop: MascotDrop? = null,
-    /** 耳朵擺動的幅度；小兔耳朵長，同樣的角度耳尖會甩太快 */
+    /** 耳朵擺動的幅度；小兔耳朵長、小狗和雪納瑞的折耳垂得遠，同樣的角度會甩太快 */
     val earSwing: Float = 1f,
     /** 想睡的泡泡要比共用的位置往右、往下移多少（小兔的鼻子比較低） */
     val bubbleDx: Float = 0f,
@@ -172,6 +172,8 @@ private val HEADS = mapOf(
     "cat" to MascotHead(49.5f, 44f, 27.5f, 24f),
     "bear" to MascotHead(47.5f, 43f, 32.5f, 27f),
     "bunny" to MascotHead(48f, 50.5f, 26.7f, 22.5f),
+    "dog" to MascotHead(49.7f, 44.5f, 27.3f, 24.5f),
+    "schnauzer" to MascotHead(49f, 45.5f, 28.5f, 28.5f),
 )
 
 private class Ears(val up: List<MascotEar>, val worried: List<MascotEar>, val sleepy: List<MascotEar>)
@@ -179,6 +181,17 @@ private class Ears(val up: List<MascotEar>, val worried: List<MascotEar>, val sl
 private fun ears(a: List<Number>, b: List<Number>) = listOf(a, b).map { l -> l.map { it.toFloat() }.let { MascotEar(it[0], it[1], it[2], it[3], it[4]) } }
 
 private val EARS = mapOf(
+    // 小狗、雪納瑞是折耳，尖端在下面
+    "dog" to Ears(
+        ears(listOf(30, 20, 17, 32, 7.5), listOf(72, 23, 85, 38, 7.5)),
+        ears(listOf(28, 25, 16, 45, 8), listOf(74, 29, 84, 54, 8)),
+        ears(listOf(30, 20, 17, 32, 7.5), listOf(72, 23, 85, 38, 7.5)),
+    ),
+    "schnauzer" to Ears(
+        ears(listOf(29, 19, 17, 34, 8), listOf(73, 22, 84, 39, 8)),
+        ears(listOf(29, 19, 17, 34, 8), listOf(73, 22, 84, 39, 8)),
+        ears(listOf(29, 19, 17, 34, 8), listOf(73, 22, 84, 39, 8)),
+    ),
     "bunny" to Ears(
         ears(listOf(34, 31, 26, 4, 11), listOf(64, 31, 80, 7, 11)),
         ears(listOf(34, 31, 22, 6, 11), listOf(64, 31, 82, 10, 11)),
@@ -207,23 +220,30 @@ private val ARMS = mapOf(
     "cat" to (MascotArm(33f, 70f, 21f, 60f, 10f) to MascotArm(66f, 74f, 75f, 62f, 9f)),
     "bear" to (MascotArm(29f, 75f, 17f, 61f, 11f) to MascotArm(66f, 76f, 79f, 62f, 10f)),
     "bunny" to (MascotArm(32f, 80f, 20f, 65f, 10f) to MascotArm(64f, 80f, 76f, 65f, 10f)),
+    "dog" to (MascotArm(33f, 72f, 21f, 61f, 10f) to MascotArm(66f, 76f, 75f, 64f, 9.5f)),
+    "schnauzer" to (MascotArm(32f, 78f, 21f, 65f, 10f) to MascotArm(66f, 78f, 77f, 65f, 10f)),
 )
 
-/** 這隻這個表情的部位設定；還沒有新圖的動物是 null，照舊只會輕輕上下晃 */
+/** 這隻這個表情的部位設定；沒有設定的動物是 null，只會輕輕上下晃 */
 fun mascotRig(kind: String, mood: Mood): MascotRig? {
     val head = HEADS[kind] ?: return null
     val e = EARS.getValue(kind)
     val (left, right) = ARMS.getValue(kind)
-    val swing = if (kind == "bunny") .6f else 1f
+    val swing = if (kind in setOf("bunny", "dog", "schnauzer")) .6f else 1f
     return when (mood) {
         Mood.NORMAL -> MascotRig(head, e.up, listOf(right), earSwing = swing)
         Mood.HAPPY -> MascotRig(head, e.up, listOf(left, right), earSwing = swing)
         Mood.WORRIED -> MascotRig(head, e.worried, earSwing = swing, drop = when (kind) {
             "bear" -> MascotDrop(66.5f, 32.5f, 5.5f)
             "bunny" -> MascotDrop(66f, 43.5f, 5f)
+            "schnauzer" -> MascotDrop(67.5f, 29.5f, 5f)
             else -> MascotDrop(66f, 32f, 5f)
         })
-        Mood.SLEEPY -> if (kind == "bunny") MascotRig(head, e.sleepy, earSwing = swing, bubbleDx = .6f, bubbleDy = 3.4f) else MascotRig(head, e.sleepy)
+        Mood.SLEEPY -> when (kind) {
+            "bunny" -> MascotRig(head, e.sleepy, earSwing = swing, bubbleDx = .6f, bubbleDy = 3.4f)
+            "schnauzer" -> MascotRig(head, e.sleepy, earSwing = swing, bubbleDx = 1.2f)
+            else -> MascotRig(head, e.sleepy, earSwing = swing)
+        }
         Mood.CHEER -> MascotRig(head, e.up, earSwing = swing)
     }
 }

@@ -145,6 +145,12 @@ private fun mascotBlink(kind: String, mood: Mood): Int? = when ("$kind/$mood") {
     "bunny/NORMAL" -> R.drawable.mascot_bunny_normal_blink
     "bunny/WORRIED" -> R.drawable.mascot_bunny_worried_blink
     "bunny/CHEER" -> R.drawable.mascot_bunny_cheer_blink
+    "dog/NORMAL" -> R.drawable.mascot_dog_normal_blink
+    "dog/WORRIED" -> R.drawable.mascot_dog_worried_blink
+    "dog/CHEER" -> R.drawable.mascot_dog_cheer_blink
+    "schnauzer/NORMAL" -> R.drawable.mascot_schnauzer_normal_blink
+    "schnauzer/WORRIED" -> R.drawable.mascot_schnauzer_worried_blink
+    "schnauzer/CHEER" -> R.drawable.mascot_schnauzer_cheer_blink
     else -> null
 }
 
@@ -154,5 +160,7 @@ private fun mascotSleepyBase(kind: String): Int = when (kind) {
     "cat" -> R.drawable.mascot_cat_sleepy_base
     "bear" -> R.drawable.mascot_bear_sleepy_base
     "bunny" -> R.drawable.mascot_bunny_sleepy_base
+    "dog" -> R.drawable.mascot_dog_sleepy_base
+    "schnauzer" -> R.drawable.mascot_schnauzer_sleepy_base
     else -> mascotRes(kind, Mood.SLEEPY)
 }
